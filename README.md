@@ -1,37 +1,70 @@
 # Noxmera Launcher
 
-Noxmera es un launcher de Minecraft Java para Windows. Puedes administrar tus modpacks, reutilizar tus teclas y ajustes entre instancias e instalar instancias compartidas desde **Global**. Cada instancia mantiene su propia versión de Minecraft, mods y mundos.
+Noxmera es un launcher de Minecraft Java para Windows. Tienes todas tus instancias en un solo lugar, cada una con su versión de Minecraft, sus mods y sus mundos. Instala mods y modpacks sin salir del launcher, trae lo que ya usas en otros launchers y lleva tus teclas y ajustes a todas tus instancias.
 
-## Descarga y primeros pasos
+## Descarga
 
-1. Abre la [última versión para Windows x64](https://github.com/cchelooo/noxmera-downloads/releases/latest). Elige el instalador `Noxmera-Setup` o extrae el [ZIP portable](https://github.com/cchelooo/noxmera-downloads/releases/latest/download/Noxmera-windows-x64.zip) y abre `Noxmera.exe`.
-2. En **Ajustes → Cuentas**, añade tu cuenta de Microsoft con Minecraft Java.
-3. Abre **Global** para instalar una instancia compartida, **Nueva instancia** para empezar de cero o **Importar** para traer un modpack que ya usas.
+1. Abre la [última versión para Windows x64](https://github.com/cchelooo/noxmera-downloads/releases/latest) y descarga el instalador `Noxmera-Setup`. Si prefieres no instalar nada, usa el [ZIP portable](https://github.com/cchelooo/noxmera-downloads/releases/latest/download/Noxmera-windows-x64.zip) y abre `Noxmera.exe`.
+2. Si Windows muestra «Windows protegió su PC», pulsa **Más información → Ejecutar de todas formas**. Solo pasa la primera vez.
+3. En **Ajustes → Cuentas**, inicia sesión con tu cuenta de Microsoft que tiene Minecraft Java. Puedes añadir varias y elegir con cuál jugar.
 
-Si ya tienes Noxmera, puedes actualizarlo desde **Ajustes → General → Actualizador**.
+Noxmera se actualiza solo: cuando hay una versión nueva, te avisa y la instalas desde **Ajustes → General → Actualizador**.
 
-## Global
+## Tus instancias
 
-**Global** reúne las instancias que publica el equipo de Noxmera y otros publicadores autorizados. Selecciona una instancia y pulsa **Descargar seleccionada**. Tu copia aparece en la biblioteca y queda vinculada a la publicación. Si hay una revisión nueva, Noxmera te avisa. Puedes descargar los cambios desde Global con **Pull changes**.
+- **Nueva instancia** crea una instancia con la versión de Minecraft y el modloader que elijas: Vanilla, Fabric, Forge o NeoForge. Noxmera descarga el Java que necesita cada versión.
+- Ordena la biblioteca en grupos y elige cómo se ve: tamaño de las tarjetas, filas o cuadrícula y orden por nombre o por última partida.
+- Pulsa una instancia para jugar. Con clic derecho tienes todo lo demás: editar, renombrar, cambiar el icono o el grupo, exportar, compartir o eliminar.
+- Lo eliminado va a la Papelera de Windows, así que puedes recuperarlo.
 
-El equipo puede publicar mods, packs de recursos, configuraciones del modpack y un servidor por defecto. Tus mundos, tus cuentas y tus teclas se quedan en tu equipo.
+## Mods y modpacks
 
-**Noxmera SMP distribuirá su instancia por Global.** Cuando abra, podrás descargarla desde Global y encontrar el servidor en **Multijugador**. Para entrar a Noxmera SMP, verifica tu cuenta con `/verify` en **#whitelist** de Discord. Los pasos completos estarán en **#como-entrar**.
+- **Catálogo.** Busca mods, modpacks, packs de recursos, shaders y data packs de Modrinth y CurseForge, con filtros por versión, modloader y categoría. Noxmera instala también las dependencias que faltan.
+- **Modpacks.** Instala un modpack como instancia nueva o añádelo a una instancia que ya tienes. Antes de aplicar ves qué mods se añaden, cuáles ya tenías y, si hay dos versiones del mismo mod, eliges cuál mantener. Tu configuración se respeta.
+- **Mods que no funcionan juntos.** Si dos mods chocan, Noxmera te avisa antes de aplicar y te propone arreglos: no añadir uno, usar otra versión, desactivar uno de los tuyos o descargar una versión que funcione con ambos.
+- **Actualizar un modpack.** En los modpacks instalados desde el catálogo, **Buscar actualización** trae la versión nueva y conserva tus archivos.
+- **Optimizar instancia.** En **Editar → Ajustes** te sugiere mods de rendimiento compatibles con tu instancia.
 
-## Sincroniza tus teclas
+## Editor de instancias
 
-1. En la barra lateral, abre **Sincronizar (Sync) → Ajustes de Minecraft → Atajos**. Configura tus teclas ahí o usa **Importar desde instancia** en Sync para traer ajustes de una instancia que ya configuraste.
-2. Activa **Aplicar a instancias nuevas** y guarda tus cambios. Tus instancias nuevas y las que descargues de Global podrán usar ese perfil personal desde el primer arranque.
-3. Para aplicar el perfil a una instancia que ya tienes, abre **Editar → Ajustes → General → Aplicar mi Sync** y confirma con Minecraft cerrado.
+Abre **Editar** en cualquier instancia para gestionar todo lo que tiene:
 
-En Sync también puedes guardar ajustes y atajos compatibles de mods como Xaero, Litematica, JEI, REI y EMI. Sodium y Sodium Extra se ajustan juntos en **Ajustes de Sodium Mods**.
+- **Mods**, packs de recursos y shaders: añade, activa, desactiva o elimina, también arrastrando archivos a la ventana. Puedes hacerlo con Minecraft abierto.
+- **Mundos**: copias de seguridad, también automáticas antes de cambios importantes, para restaurarlos cuando quieras; y data packs de cada mundo.
+- **Servidores**, **capturas** y **schematics** de Litematica.
+- **Consola**: si Minecraft se cierra con un error, Noxmera te explica la causa en simple y, cuando puede, te ofrece descargar o desactivar el mod culpable y volver a intentarlo.
+- **Ajustes** de la instancia: memoria, Java, tamaño de la ventana del juego y más.
 
-## Más herramientas
+## Sync: tus teclas y ajustes en todas tus instancias
 
-- **Catálogo.** Busca mods, modpacks, packs de recursos y shaders de Modrinth y CurseForge desde el launcher.
-- **Importación.** Trae instancias de Prism Launcher o Modrinth App, o instala un archivo `.mrpack` o ZIP de CurseForge.
-- **Compartir enlace.** Desde el menú de una instancia puedes crear un enlace válido durante dos horas. Tu amigo lo abre o lo pega en **Importar → Importar desde enlace** para instalar una copia independiente.
-- **Editor de instancias.** Gestiona tus mods y mundos, crea copias de seguridad y revisa dependencias que falten.
-- **Apariencia.** Personaliza la biblioteca e importa, exporta o edita temas en **Ajustes → Apariencia**.
+Configura tus teclas y ajustes una vez y úsalos en todas tus instancias, también en las nuevas y en las que descargues.
 
-Si algo falla, cuéntanos en **#ayuda-y-feedback** de Discord qué intentabas hacer y qué mensaje apareció. Las novedades están en las [notas de cada versión](https://github.com/cchelooo/noxmera-downloads/releases).
+1. Abre **Sync** en la barra lateral. En **Ajustes de Minecraft → Atajos** configura tus teclas, o pulsa **Importar desde instancia** para traerlas de una instancia que ya tienes configurada.
+2. Marca **Aplicar a instancias nuevas** y guarda. Desde ahí, cada instancia nueva empieza con tus teclas y ajustes desde la primera partida.
+3. Para una instancia que ya tienes, abre **Editar → Ajustes → General → Aplicar mi Sync**.
+
+Sync también guarda los ajustes y teclas de Sodium, Sodium Extra, Xaero's Minimap y World Map, Litematica, JEI, REI y EMI, y las teclas de cualquier otro mod en **Ajustes extra**. Si activas **Sincronizar los cambios hechos en el juego**, lo que cambies dentro de Minecraft llega a tus otras instancias.
+
+## Importar y exportar
+
+- **Importar** trae tus instancias de Prism Launcher, CurseForge, MultiMC y Modrinth App, con sus mods, mundos y ajustes. También instala archivos `.mrpack` de Modrinth y ZIP de CurseForge.
+- **Exportar ZIP**, desde el clic derecho de una instancia, guarda una copia completa para moverla o guardarla.
+
+## Juega con tus amigos
+
+- **Compartir enlace.** Desde el clic derecho de una instancia, crea un enlace válido durante dos horas. Tu amigo lo abre o lo pega en **Importar → Importar desde enlace** y recibe una copia igual, con su icono.
+- **Global.** Reúne instancias publicadas para descargar. Elige una y pulsa **Descargar seleccionada**. Tu copia queda vinculada: cuando hay cambios, Noxmera te avisa y los traes con **Traer cambios**. Tus mundos, cuentas y teclas siempre se quedan en tu equipo.
+
+## Skins y capas
+
+En **Skins** ves tu skin en 3D, la cambias por una de tu biblioteca, la añades desde un archivo o la copias de otro jugador, y eliges tu capa.
+
+## A tu manera
+
+- **Apariencia**: tema oscuro, claro o uno propio, que puedes editar, importar y exportar; paquetes de iconos y, si quieres, un gato que acompaña tu biblioteca.
+- **Atajos de teclado** configurables, y **Ctrl+K** para ir a cualquier página, ajuste o instancia escribiendo su nombre.
+- En español o en inglés.
+
+## Ayuda
+
+Si algo falla, cuéntanos en **#ayuda-y-feedback** de Discord qué intentabas hacer y qué mensaje apareció. Las novedades de cada versión están en sus [notas](https://github.com/cchelooo/noxmera-downloads/releases).
