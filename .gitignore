@@ -1,0 +1,12 @@
+# Local build products and editor/system files
+/target/
+/.wrangler/
+.DS_Store
+__pycache__/
+*.pyc
+**/*.rs.bk
+
+# Local logs and profiling artifacts (never accounts or user data in Git)
+/logs/
+**/*.log
+/docs/performance/local/

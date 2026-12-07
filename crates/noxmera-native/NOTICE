@@ -1,0 +1,1 @@
+The input widget in src/input.rs is adapted from the GPUI input example by Zed Industries and contributors, revision fc9258b4632544c0819953c59e2c31b9e92ea362, licensed under Apache-2.0. The rest of Noxmera retains its own license. See ../../licenses/GPUI-APACHE.txt.

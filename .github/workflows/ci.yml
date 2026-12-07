@@ -1,0 +1,55 @@
+# Same checks as the local Verify (scripts/verify-windows.ps1): formatting,
+# Clippy with warnings as errors, workspace tests and script parsing. Plus the
+# Global service: its Node tests and the Rust client against the real Worker
+# module (loopback fixture, no network credentials).
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# A new push to the same PR cancels the run in progress (Windows minutes count double).
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Verify (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Node for the Global service tests
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Rust toolchain (rust-toolchain.toml)
+        run: rustup show
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Verify (fmt, Clippy, tests, scripts)
+        shell: pwsh
+        run: ./scripts/verify-windows.ps1
+
+      - name: Global service tests (Node)
+        run: node --test services/global/tests/worker.test.mjs
+
+      - name: Rust client against the Worker (loopback fixture)
+        shell: pwsh
+        run: |
+          $env:NOXMERA_GLOBAL_TEST_NODE = (Get-Command node).Source
+          cargo test --locked -p noxmera-core --features network --lib worker_ -- --ignored --test-threads=1

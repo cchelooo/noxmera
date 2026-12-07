@@ -1,0 +1,54 @@
+[package]
+name = "noxmera-native"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+# Diagnostic allocator for memory investigations; never part of release bundles.
+alloc-probe = []
+
+[dependencies]
+noxmera-core = { workspace = true, features = ["network"] }
+gpui.workspace = true
+gpui_platform.workspace = true
+tokio = { version = "1", features = ["rt-multi-thread", "time"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp", "ico"] }
+roxmltree = "0.21"
+usvg = { version = "0.46", default-features = false }
+unicode-segmentation = "1"
+sys-locale = "0.3.2"
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+futures = "0.3"
+pulldown-cmark = { version = "0.13", default-features = false }
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+log = "0.4"
+regex = "1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+gpui_platform = { workspace = true, features = ["font-kit", "runtime_shaders"] }
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSGeometry", "NSObject"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "block2", "NSApplication", "NSEvent", "NSView", "NSWindow", "NSVisualEffectView", "NSResponder", "objc2-quartz-core"] }
+objc2-quartz-core = { version = "0.3", default-features = false, features = ["std", "CALayer", "CAMetalLayer"] }
+block2 = "0.6"
+raw-window-handle = "0.6"
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
+gpui_platform = { workspace = true, features = ["wayland", "x11"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_EnhancedStorage", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Rpc", "Win32_System_Variant", "Win32_System_Wmi", "Win32_UI_Shell", "Win32_UI_Shell_PropertiesSystem"] }
+raw-window-handle = "0.6"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_SystemInformation", "Win32_Graphics_Gdi", "Win32_UI_Controls", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_UI_HiDpi", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_Security"] }
+
+[dev-dependencies]
+zip = { version = "9", default-features = false }
+gpui = { workspace = true, features = ["test-support"] }
+gpui_platform = { workspace = true, features = ["test-support"] }
+noxmera-core = { workspace = true, features = ["network", "test-support"] }
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+metal = "0.33"

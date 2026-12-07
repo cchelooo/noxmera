@@ -4,7 +4,7 @@ Noxmera es un launcher de Minecraft Java para Windows. Tienes todas tus instanci
 
 ## Descarga
 
-1. Abre la [última versión para Windows x64](https://github.com/cchelooo/noxmera-downloads/releases/latest) y descarga el instalador `Noxmera-Setup`. Si prefieres no instalar nada, usa el [ZIP portable](https://github.com/cchelooo/noxmera-downloads/releases/latest/download/Noxmera-windows-x64.zip) y abre `Noxmera.exe`.
+1. Abre la [última versión para Windows x64](https://github.com/cchelooo/noxmera/releases/latest) y descarga el instalador `Noxmera-Setup`. Si prefieres no instalar nada, usa el [ZIP portable](https://github.com/cchelooo/noxmera/releases/latest/download/Noxmera-windows-x64.zip) y abre `Noxmera.exe`.
 2. Si Windows muestra «Windows protegió su PC», pulsa **Más información → Ejecutar de todas formas**. Solo pasa la primera vez.
 3. En **Ajustes → Cuentas**, inicia sesión con tu cuenta de Microsoft que tiene Minecraft Java. Puedes añadir varias y elegir con cuál jugar.
 
@@ -19,7 +19,7 @@ Noxmera se actualiza solo: cuando hay una versión nueva, te avisa y la instalas
 
 ## Mods y modpacks
 
-- **Catálogo.** Busca mods, modpacks, packs de recursos, shaders y data packs de Modrinth y CurseForge, con filtros por versión, modloader y categoría. Noxmera instala también las dependencias que faltan.
+- **Catálogo.** Busca mods, modpacks, packs de recursos, shaders y data packs de Modrinth y CurseForge, con filtros por versión, modloader y categoría. Noxmera instala también las dependencias que faltan. En la ficha de un modpack, la pestaña **Mods** muestra qué mods trae la versión elegida.
 - **Modpacks.** Instala un modpack como instancia nueva o añádelo a una instancia que ya tienes. Antes de aplicar ves qué mods se añaden, cuáles ya tenías y, si hay dos versiones del mismo mod, eliges cuál mantener. Tu configuración se respeta.
 - **Mods que no funcionan juntos.** Si dos mods chocan, Noxmera te avisa antes de aplicar y te propone arreglos: no añadir uno, usar otra versión, desactivar uno de los tuyos o descargar una versión que funcione con ambos.
 - **Actualizar un modpack.** En los modpacks instalados desde el catálogo, **Buscar actualización** trae la versión nueva y conserva tus archivos.
@@ -29,7 +29,7 @@ Noxmera se actualiza solo: cuando hay una versión nueva, te avisa y la instalas
 
 Abre **Editar** en cualquier instancia para gestionar todo lo que tiene:
 
-- **Mods**, packs de recursos y shaders: añade, activa, desactiva o elimina, también arrastrando archivos a la ventana. Puedes hacerlo con Minecraft abierto.
+- **Mods**, packs de recursos y shaders: añade, activa, desactiva o elimina, también arrastrando archivos a la ventana. Puedes hacerlo con Minecraft abierto. Pulsa el título de una columna para ordenar por nombre, versión, fecha, autor o estado.
 - **Mundos**: copias de seguridad, también automáticas antes de cambios importantes, para restaurarlos cuando quieras; y data packs de cada mundo.
 - **Servidores**, **capturas** y **schematics** de Litematica.
 - **Consola**: si Minecraft se cierra con un error, Noxmera te explica la causa en simple y, cuando puede, te ofrece descargar o desactivar el mod culpable y volver a intentarlo.
@@ -53,7 +53,7 @@ Sync también guarda los ajustes y teclas de Sodium, Sodium Extra, Xaero's Minim
 ## Juega con tus amigos
 
 - **Compartir enlace.** Desde el clic derecho de una instancia, crea un enlace válido durante dos horas. Tu amigo lo abre o lo pega en **Importar → Importar desde enlace** y recibe una copia igual, con su icono.
-- **Global.** Reúne instancias publicadas para descargar. Elige una y pulsa **Descargar seleccionada**. Tu copia queda vinculada: cuando hay cambios, Noxmera te avisa y los traes con **Traer cambios**. Tus mundos, cuentas y teclas siempre se quedan en tu equipo.
+- **Global.** Reúne instancias publicadas para descargar. Elige una y pulsa **Descargar seleccionada**. Tu copia queda vinculada: al abrir Noxmera revisa si hay cambios y, si los hay, los instala con **Actualizar y lanzar**. Tus mundos, cuentas y teclas siempre se quedan en tu equipo.
 
 ## Skins y capas
 
@@ -67,4 +67,18 @@ En **Skins** ves tu skin en 3D, la cambias por una de tu biblioteca, la añades 
 
 ## Ayuda
 
-Si algo falla, cuéntanos en **#ayuda-y-feedback** de Discord qué intentabas hacer y qué mensaje apareció. Las novedades de cada versión están en sus [notas](https://github.com/cchelooo/noxmera-downloads/releases).
+Si algo falla, cuéntanos en **#ayuda-y-feedback** de Discord qué intentabas hacer y qué mensaje apareció. Las novedades de cada versión están en sus [notas](https://github.com/cchelooo/noxmera/releases).
+
+## Código fuente
+
+Noxmera es software libre con licencia [GPL-3.0](LICENSE): puedes ver el código, compilarlo y modificarlo, y quien distribuya una versión modificada debe compartir también su código con la misma licencia.
+
+Para compilarlo en Windows necesitas [Rust](https://rustup.rs) (la versión exacta está en `rust-toolchain.toml`) y Visual Studio Build Tools con el SDK de Windows:
+
+```powershell
+./scripts/doctor-windows.ps1                 # comprueba los requisitos
+cargo build --release -p noxmera-native      # target/release/noxmera-native.exe
+./scripts/verify-windows.ps1                 # formato, Clippy y pruebas
+```
+
+`services/global/` tiene el servicio de Global y Compartir enlace (Cloudflare Worker); el launcher compilado por tu cuenta usa el mismo servicio de Noxmera.

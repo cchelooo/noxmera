@@ -1,0 +1,147 @@
+{
+  "basics": {
+    "favorites": [],
+    "hiddenFavorites": [],
+    "displayHistory": [],
+    "keyBindings": {
+      "useNativeKeybinds": false,
+      "recipeKeybind": {
+        "keyCode": "key.keyboard.r",
+        "modifier": 0
+      },
+      "usageKeybind": {
+        "keyCode": "key.keyboard.u",
+        "modifier": 0
+      },
+      "hideKeybind": {
+        "keyCode": "key.keyboard.o",
+        "modifier": 2
+      },
+      "previousPageKeybind": {
+        "keyCode": "key.keyboard.unknown",
+        "modifier": 0
+      },
+      "nextPageKeybind": {
+        "keyCode": "key.keyboard.unknown",
+        "modifier": 0
+      },
+      "focusSearchFieldKeybind": {
+        "keyCode": "key.keyboard.unknown",
+        "modifier": 0
+      },
+      "copyRecipeIdentifierKeybind": {
+        "keyCode": "key.mouse.middle",
+        "modifier": 0
+      },
+      "favoriteKeybind": {
+        "keyCode": "key.keyboard.a",
+        "modifier": 0
+      },
+      "exportImageKeybind": {
+        "keyCode": "key.keyboard.f8",
+        "modifier": 0
+      },
+      "previousScreenKeybind": {
+        "keyCode": "key.keyboard.backspace",
+        "modifier": 0
+      }
+    },
+    "cheating": false,
+    "favoritesEnabled": true,
+    "reduceMotion": false,
+    "overlayVisible": true,
+    "cheatingStyle": "GRAB"
+  },
+  "appearance": {
+    "recipeScreenType": "UNSET",
+    "theme": "LIGHT",
+    "layout": {
+      "searchFieldLocation": "CENTER",
+      "configButtonLocation": "LOWER",
+      "showCraftableOnlyButton": true
+    },
+    "recipeBorder": "DEFAULT",
+    "scrollingEntryListWidget": false,
+    "hideEntryPanelIfIdle": false,
+    "rainbow": false,
+    "horizontalEntriesBoundaries": 1,
+    "verticalEntriesBoundaries": 1,
+    "horizontalEntriesBoundariesColumns": 50,
+    "verticalEntriesBoundariesRows": 1000,
+    "horizontalEntriesBoundariesAlignment": 1,
+    "verticalEntriesBoundariesAlignment": 0.5,
+    "favoritesHorizontalEntriesBoundaries": 1,
+    "favoritesHorizontalEntriesBoundariesColumns": 50,
+    "syntaxHighlightingMode": "COLORFUL",
+    "isFocusModeZoomed": false
+  },
+  "functionality": {
+    "inputMethod": null,
+    "disableRecipeBook": false,
+    "leftSideMobEffects": false,
+    "isSubsetsEnabled": false,
+    "allowInventoryHighlighting": true,
+    "inventoryHighlightingDarkenOpacity": 0.85,
+    "inventoryHighlightingOpacity": 1,
+    "itemCheatingMode": "REI_LIKE"
+  },
+  "advanced": {
+    "commands": {
+      "gamemodeCommand": "/gamemode {gamemode}",
+      "giveCommand": "/give {player_name} {item_identifier}{nbt} {count}",
+      "weatherCommand": "/weather {weather}",
+      "timeCommand": "/time set {time}"
+    },
+    "miscellaneous": {
+      "categorySettings": {
+        "filteringQuickCraftCategories": {},
+        "categoryOrdering": [],
+        "hiddenCategories": []
+      },
+      "clickableRecipeArrows": true,
+      "registerRecipesInAnotherThread": true,
+      "cachingFastEntryRendering": false,
+      "cachingDisplayLookup": true,
+      "forceLocalRecipes": "AUTO"
+    },
+    "filtering": {
+      "filteredStacks": [],
+      "filteringRules": [
+        "{id:\"roughlyenoughitems:manual\",rule:{}}",
+        "{id:\"roughlyenoughitems:basic\",rule:{}}"
+      ],
+      "shouldFilterDisplays": true
+    },
+    "tooltips": {
+      "appendModNames": true,
+      "displayFavoritesTooltip": false,
+      "displayIMEHints": true
+    },
+    "layout": {
+      "entryPanelOrdering": "REGISTRY_ASCENDING",
+      "maxRecipesPerPage": 8,
+      "maxRecipesPageHeight": 300,
+      "debugRenderTimeRequired": false,
+      "mergeDisplayUnderOne": true,
+      "favoriteAddWidgetMode": "ALWAYS_VISIBLE"
+    },
+    "accessibility": {
+      "entrySize": 1,
+      "displayPanelLocation": "RIGHT",
+      "compositeScrollBarPermanent": false,
+      "toastDisplayedOnCopyIdentifier": true,
+      "useCompactTabs": true,
+      "useCompactTabButtons": false
+    },
+    "search": {
+      "debugSearchTimeRequired": false,
+      "asyncSearch": true,
+      "asyncSearchPartitionSize": 100,
+      "patchAsyncThreadCrash": true,
+      "tooltipSearch": "ALWAYS",
+      "tagSearch": "PREFIX",
+      "identifierSearch": "ALWAYS",
+      "modSearch": "PREFIX"
+    }
+  }
+}

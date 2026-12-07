@@ -1,0 +1,23 @@
+Noxmera Cat Pack artwork
+
+Source: PrismLauncher/PrismLauncher, commit
+6f5723937f558b06eb6795d16e0994299ba9c040
+https://github.com/PrismLauncher/PrismLauncher/tree/6f5723937f558b06eb6795d16e0994299ba9c040/launcher/resources/backgrounds
+
+Kitteh, Rory, and Rory Flat (including birthday, Halloween and Christmas variants)
+are copied unmodified from the Prism Launcher repository. Preserve the upstream
+GPL-3.0.txt, COPYING.md and backgrounds.qrc notices with these artwork files.
+
+Teawie and its variants: copyright (c) SympathyTea 2023, CC BY-SA 4.0.
+These files are unmodified from Prism's downscaled copies. The upstream resource
+manifest records the original artwork and attribution:
+https://commons.wikimedia.org/wiki/File:Teawie.png
+https://commons.wikimedia.org/wiki/File:Teawie_Holiday.png
+https://commons.wikimedia.org/wiki/File:Teawie_Party.png
+https://commons.wikimedia.org/wiki/File:Teawie_Halloween.png
+License: https://creativecommons.org/licenses/by-sa/4.0/
+Full license text: CC-BY-SA-4.0.txt
+
+sources.json records each downloaded file's source URL and SHA-256.
+fetch-cat-assets.ps1 is a manual maintenance tool; builds and startup need no
+network access to load this artwork.

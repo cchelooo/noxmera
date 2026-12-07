@@ -1,0 +1,142 @@
+[
+  {
+    "file": "kitteh.png",
+    "source": "https://raw.githubusercontent.com/PrismLauncher/PrismLauncher/6f5723937f558b06eb6795d16e0994299ba9c040/launcher/resources/backgrounds/kitteh.png",
+    "license": "Prism repository artwork; see GPL-3.0.txt and COPYING.md",
+    "modification": "unmodified",
+    "sha256": "ac1a52a1a755f477b0852ed4a43c23595d0d1bc5866a0985f21618a6187e6abc"
+  },
+  {
+    "file": "kitteh-bday.png",
+    "source": "https://raw.githubusercontent.com/PrismLauncher/PrismLauncher/6f5723937f558b06eb6795d16e0994299ba9c040/launcher/resources/backgrounds/kitteh-bday.png",
+    "license": "Prism repository artwork; see GPL-3.0.txt and COPYING.md",
+    "modification": "unmodified",
+    "sha256": "a00fd194dd2a1d7e86d7ea33ecee13b90b397aa1223463ccfdd328a074aa47bb"
+  },
+  {
+    "file": "kitteh-spooky.png",
+    "source": "https://raw.githubusercontent.com/PrismLauncher/PrismLauncher/6f5723937f558b06eb6795d16e0994299ba9c040/launcher/resources/backgrounds/kitteh-spooky.png",
+    "license": "Prism repository artwork; see GPL-3.0.txt and COPYING.md",
+    "modification": "unmodified",
+    "sha256": "772a6a4e1dc0db8074975ef8ffb1e043e0a7dcee71c1b446bd9fbab42bcf7312"
+  },
+  {
+    "file": "kitteh-xmas.png",
+    "source": "https://raw.githubusercontent.com/PrismLauncher/PrismLauncher/6f5723937f558b06eb6795d16e0994299ba9c040/launcher/resources/backgrounds/kitteh-xmas.png",
+    "license": "Prism repository artwork; see GPL-3.0.txt and COPYING.md",
+    "modification": "unmodified",
+    "sha256": "a4b9f16f8f41cef7a38aaaa8ea771581ae011e87fb2857c2d78ff986e19b103d"
+  },
+  {
+    "file": "rory.png",
+    "source": "https://raw.githubusercontent.com/PrismLauncher/PrismLauncher/6f5723937f558b06eb6795d16e0994299ba9c040/launcher/resources/backgrounds/rory.png",
+    "license": "Prism repository artwork; see GPL-3.0.txt and COPYING.md",
+    "modification": "unmodified",
+    "sha256": "3262c7f875a95fba01e4b93ea295e7e0d27c5bf05223bfaa82c8df45479ae791"
+  },
+  {
+    "file": "rory-bday.png",
+    "source": "https://raw.githubusercontent.com/PrismLauncher/PrismLauncher/6f5723937f558b06eb6795d16e0994299ba9c040/launcher/resources/backgrounds/rory-bday.png",
+    "license": "Prism repository artwork; see GPL-3.0.txt and COPYING.md",
+    "modification": "unmodified",
+    "sha256": "59cbeb2e26c2ad02222e3bb7ce6087284356fbdf5e49fc8a25e66ef6e2873686"
+  },
+  {
+    "file": "rory-spooky.png",
+    "source": "https://raw.githubusercontent.com/PrismLauncher/PrismLauncher/6f5723937f558b06eb6795d16e0994299ba9c040/launcher/resources/backgrounds/rory-spooky.png",
+    "license": "Prism repository artwork; see GPL-3.0.txt and COPYING.md",
+    "modification": "unmodified",
+    "sha256": "46b2dcb7faa2e9c0cf4c3cdad669f67e72222f89ba9d8cf816f57482e9fc5c66"
+  },
+  {
+    "file": "rory-xmas.png",
+    "source": "https://raw.githubusercontent.com/PrismLauncher/PrismLauncher/6f5723937f558b06eb6795d16e0994299ba9c040/launcher/resources/backgrounds/rory-xmas.png",
+    "license": "Prism repository artwork; see GPL-3.0.txt and COPYING.md",
+    "modification": "unmodified",
+    "sha256": "66945238cea7b149f69a79405fb148edd5ec5a56261a728fa4d9ab1a68151f55"
+  },
+  {
+    "file": "rory-flat.png",
+    "source": "https://raw.githubusercontent.com/PrismLauncher/PrismLauncher/6f5723937f558b06eb6795d16e0994299ba9c040/launcher/resources/backgrounds/rory-flat.png",
+    "license": "Prism repository artwork; see GPL-3.0.txt and COPYING.md",
+    "modification": "unmodified",
+    "sha256": "42678e0a4eb33249abab890d04b0b97916d3bc9397ff8979e8bd848b67f12cda"
+  },
+  {
+    "file": "rory-flat-bday.png",
+    "source": "https://raw.githubusercontent.com/PrismLauncher/PrismLauncher/6f5723937f558b06eb6795d16e0994299ba9c040/launcher/resources/backgrounds/rory-flat-bday.png",
+    "license": "Prism repository artwork; see GPL-3.0.txt and COPYING.md",
+    "modification": "unmodified",
+    "sha256": "95f5e631508411c93cab47f00b99fe4fc888c9c968fb726bcf222a231c1a71b8"
+  },
+  {
+    "file": "rory-flat-spooky.png",
+    "source": "https://raw.githubusercontent.com/PrismLauncher/PrismLauncher/6f5723937f558b06eb6795d16e0994299ba9c040/launcher/resources/backgrounds/rory-flat-spooky.png",
+    "license": "Prism repository artwork; see GPL-3.0.txt and COPYING.md",
+    "modification": "unmodified",
+    "sha256": "8c0db3aeb6dabf8fd8cd1abd2a34dfd06ce26472242fabff1027e5c5529be872"
+  },
+  {
+    "file": "rory-flat-xmas.png",
+    "source": "https://raw.githubusercontent.com/PrismLauncher/PrismLauncher/6f5723937f558b06eb6795d16e0994299ba9c040/launcher/resources/backgrounds/rory-flat-xmas.png",
+    "license": "Prism repository artwork; see GPL-3.0.txt and COPYING.md",
+    "modification": "unmodified",
+    "sha256": "9f5f4f98bd24f4237c1b0c15c76a775d90b9ff2c6e26a5ac9a0fe7eb080993e7"
+  },
+  {
+    "file": "teawie.png",
+    "source": "https://raw.githubusercontent.com/PrismLauncher/PrismLauncher/6f5723937f558b06eb6795d16e0994299ba9c040/launcher/resources/backgrounds/teawie.png",
+    "license": "CC-BY-SA-4.0; SympathyTea, 2023",
+    "modification": "unmodified",
+    "sha256": "b1ec021973e77687bed123d428f1cea140a492154b5e4342087f448a6ff3176d"
+  },
+  {
+    "file": "teawie-bday.png",
+    "source": "https://raw.githubusercontent.com/PrismLauncher/PrismLauncher/6f5723937f558b06eb6795d16e0994299ba9c040/launcher/resources/backgrounds/teawie-bday.png",
+    "license": "CC-BY-SA-4.0; SympathyTea, 2023",
+    "modification": "unmodified",
+    "sha256": "144983952e171fd347fb999f2406a7b16a4e68b27bc8199bf14ec03ddf6b77ce"
+  },
+  {
+    "file": "teawie-spooky.png",
+    "source": "https://raw.githubusercontent.com/PrismLauncher/PrismLauncher/6f5723937f558b06eb6795d16e0994299ba9c040/launcher/resources/backgrounds/teawie-spooky.png",
+    "license": "CC-BY-SA-4.0; SympathyTea, 2023",
+    "modification": "unmodified",
+    "sha256": "36314c74e82eeba29ec215fde3be758d2d23cac0310f8fcf258b5287c4c99b4a"
+  },
+  {
+    "file": "teawie-xmas.png",
+    "source": "https://raw.githubusercontent.com/PrismLauncher/PrismLauncher/6f5723937f558b06eb6795d16e0994299ba9c040/launcher/resources/backgrounds/teawie-xmas.png",
+    "license": "CC-BY-SA-4.0; SympathyTea, 2023",
+    "modification": "unmodified",
+    "sha256": "543ae86b49f963cdfdb76ca16fb20ea2add02ec26902a391db96e9d0363587cb"
+  },
+  {
+    "file": "backgrounds.qrc",
+    "source": "https://raw.githubusercontent.com/PrismLauncher/PrismLauncher/6f5723937f558b06eb6795d16e0994299ba9c040/launcher/resources/backgrounds/backgrounds.qrc",
+    "license": "Upstream artwork notices",
+    "modification": "unmodified",
+    "sha256": "e6f7646f4a407e5260a4daa0564afe97826e7e74c945cfdb88e4121704db039a"
+  },
+  {
+    "file": "GPL-3.0.txt",
+    "source": "https://raw.githubusercontent.com/PrismLauncher/PrismLauncher/6f5723937f558b06eb6795d16e0994299ba9c040/LICENSE",
+    "license": "GPL-3.0-only",
+    "modification": "unmodified",
+    "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+  },
+  {
+    "file": "COPYING.md",
+    "source": "https://raw.githubusercontent.com/PrismLauncher/PrismLauncher/6f5723937f558b06eb6795d16e0994299ba9c040/COPYING.md",
+    "license": "Upstream notices",
+    "modification": "unmodified",
+    "sha256": "9729ddd9ab5896561e181ef8e1d4271f938e4f9716df0053aa6ccc41381fd40e"
+  },
+  {
+    "file": "CC-BY-SA-4.0.txt",
+    "source": "https://creativecommons.org/licenses/by-sa/4.0/legalcode.txt",
+    "license": "CC-BY-SA-4.0",
+    "modification": "unmodified",
+    "sha256": "28a9529c7d0bb4dc51f4bf5c116a3d16ef247a052f7591466768ddf563fd1cf5"
+  }
+]

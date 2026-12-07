@@ -1,0 +1,16 @@
+{
+  "name": "noxmera-global",
+  "main": "src/worker.mjs",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "vars": {
+    "GITHUB_REPOSITORY": "cchelooo/noxmera",
+    "GITHUB_BRANCH": "main",
+    "GLOBAL_STORAGE": "r2",
+    "GLOBAL_UPLOAD_SLOTS": "1",
+    "PUBLISHER_UUID": "REPLACE_WITH_YOUR_32_CHARACTER_MINECRAFT_UUID"
+  },
+  "r2_buckets": [{"binding":"GLOBAL_BUCKET","bucket_name":"REPLACE_WITH_YOUR_PRIVATE_R2_BUCKET"}],
+  "d1_databases": [{ "binding": "DB", "database_name": "noxmera-global", "database_id": "REPLACE_WITH_DATABASE_ID" }]
+}

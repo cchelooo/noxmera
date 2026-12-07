@@ -1,0 +1,236 @@
+[
+  {
+    "file": "lucide/minimize.svg",
+    "source": "https://raw.githubusercontent.com/lucide-icons/lucide/f12b0de177fbc2a6795e99be065887e72b237123/icons/minus.svg",
+    "modification": "lucide-stroke",
+    "sha256": "bce36eb861b9d8df9cdf22209aba123b5f7f1acec270f787b196ac2c84db31fd"
+  },
+  {
+    "file": "phosphor-bold/minimize.svg",
+    "source": "https://raw.githubusercontent.com/phosphor-icons/core/2b75f3ad12b420c9504ef05df8d2564a28f8500e/raw/bold/minus-bold.svg",
+    "modification": "",
+    "sha256": "ec912ee836d44c0e94e2493e7efbf9c4b93ee9c0dd9193d19cf86448b7e31dcd"
+  },
+  {
+    "file": "lucide/maximize.svg",
+    "source": "https://raw.githubusercontent.com/lucide-icons/lucide/f12b0de177fbc2a6795e99be065887e72b237123/icons/square.svg",
+    "modification": "lucide-stroke",
+    "sha256": "63695d7840c4630f6a2f1fd7abd7b5c78f8a62a2d3d2a8e1344e06138452b59a"
+  },
+  {
+    "file": "phosphor-bold/maximize.svg",
+    "source": "https://raw.githubusercontent.com/phosphor-icons/core/2b75f3ad12b420c9504ef05df8d2564a28f8500e/raw/bold/square-bold.svg",
+    "modification": "",
+    "sha256": "d8284370bac0b7ccb3760fc1cd214f36f716e2724e4abd63eb2696bc345bdc45"
+  },
+  {
+    "file": "lucide/restore.svg",
+    "source": "https://raw.githubusercontent.com/lucide-icons/lucide/f12b0de177fbc2a6795e99be065887e72b237123/icons/copy.svg",
+    "modification": "lucide-stroke",
+    "sha256": "b76466c2beaf30903973adbc1f1a2240c649a7a52203c3c258b1b692ccad1162"
+  },
+  {
+    "file": "phosphor-bold/restore.svg",
+    "source": "https://raw.githubusercontent.com/phosphor-icons/core/2b75f3ad12b420c9504ef05df8d2564a28f8500e/raw/bold/copy-bold.svg",
+    "modification": "",
+    "sha256": "488ee7e04c2d17a32d7d180d9dd0a3473031b1cdd536abb3b9fb257e08dff6fb"
+  },
+  {
+    "file": "lucide/close.svg",
+    "source": "https://raw.githubusercontent.com/lucide-icons/lucide/f12b0de177fbc2a6795e99be065887e72b237123/icons/x.svg",
+    "modification": "lucide-stroke",
+    "sha256": "2b24e716bf3bd9b6f3fc694ee04f12da6a8d73cfd2fd1af97f605f490322ca81"
+  },
+  {
+    "file": "phosphor-bold/close.svg",
+    "source": "https://raw.githubusercontent.com/phosphor-icons/core/2b75f3ad12b420c9504ef05df8d2564a28f8500e/raw/bold/x-bold.svg",
+    "modification": "",
+    "sha256": "394ad30f37b493b58cc7c26e816d7ec0bf7acc4a583fa39c9aed438c19b5fc57"
+  },
+  {
+    "file": "lucide/sign-in.svg",
+    "source": "https://raw.githubusercontent.com/lucide-icons/lucide/f12b0de177fbc2a6795e99be065887e72b237123/icons/log-in.svg",
+    "modification": "lucide-stroke",
+    "sha256": "da9a9ca6a78736675a1dc050dd7af0ecfde506aefa21b24a1fa1874922043411"
+  },
+  {
+    "file": "phosphor-bold/sign-in.svg",
+    "source": "https://raw.githubusercontent.com/phosphor-icons/core/2b75f3ad12b420c9504ef05df8d2564a28f8500e/raw/bold/sign-in-bold.svg",
+    "modification": "",
+    "sha256": "6f9c5a2e67f3fa143a3aa6894a8c4246721a7d7b4aa9439b4a8c7cb19955983f"
+  },
+  {
+    "file": "lucide/sign-out.svg",
+    "source": "https://raw.githubusercontent.com/lucide-icons/lucide/f12b0de177fbc2a6795e99be065887e72b237123/icons/log-out.svg",
+    "modification": "lucide-stroke",
+    "sha256": "36e743db76e98e9a9a2680b158e969e8a20d23387aa2fae055939ed4705c5ab8"
+  },
+  {
+    "file": "phosphor-bold/sign-out.svg",
+    "source": "https://raw.githubusercontent.com/phosphor-icons/core/2b75f3ad12b420c9504ef05df8d2564a28f8500e/raw/bold/sign-out-bold.svg",
+    "modification": "",
+    "sha256": "b672e97cc2321647a5b93e1d75fba9296f0863e2e7afe88baf67354376494807"
+  },
+  {
+    "file": "lucide/settings.svg",
+    "source": "https://raw.githubusercontent.com/lucide-icons/lucide/f12b0de177fbc2a6795e99be065887e72b237123/icons/settings.svg",
+    "modification": "lucide-stroke",
+    "sha256": "63ff533516ed5af026e8f2b96674d05b6469c57b4351b5bb9ca56c9cac1730e4"
+  },
+  {
+    "file": "phosphor-bold/settings.svg",
+    "source": "https://raw.githubusercontent.com/phosphor-icons/core/2b75f3ad12b420c9504ef05df8d2564a28f8500e/raw/bold/gear-bold.svg",
+    "modification": "",
+    "sha256": "efb1e267ca4e138093d6f3bcac3c7859a0e70b66b38f2ba7d742b827b725599d"
+  },
+  {
+    "file": "lucide/package.svg",
+    "source": "https://raw.githubusercontent.com/lucide-icons/lucide/f12b0de177fbc2a6795e99be065887e72b237123/icons/box.svg",
+    "modification": "lucide-stroke",
+    "sha256": "3627eaa42b1b3d6522fecc8264c3a6984296dee59c5fac5a23cb04728ab939ba"
+  },
+  {
+    "file": "phosphor-bold/package.svg",
+    "source": "https://raw.githubusercontent.com/phosphor-icons/core/2b75f3ad12b420c9504ef05df8d2564a28f8500e/raw/bold/cube-bold.svg",
+    "modification": "",
+    "sha256": "6738288aeaa9a873a2c1fe9ee476bec687ced00bcb4bfed42ebc00e58ce2ac98"
+  },
+  {
+    "file": "lucide/arrow-left.svg",
+    "source": "https://raw.githubusercontent.com/lucide-icons/lucide/f12b0de177fbc2a6795e99be065887e72b237123/icons/arrow-left.svg",
+    "modification": "lucide-stroke",
+    "sha256": "d8ddfdfd54b2e897b0fe086fa043f9e1744d1acce621d558bcc755e0c4d2bbb9"
+  },
+  {
+    "file": "phosphor-bold/arrow-left.svg",
+    "source": "https://raw.githubusercontent.com/phosphor-icons/core/2b75f3ad12b420c9504ef05df8d2564a28f8500e/raw/bold/arrow-left-bold.svg",
+    "modification": "",
+    "sha256": "eeec2547a0e36001d904c8b738f001fd022618ae9f57ea60ac3f2a710f1a670d"
+  },
+  {
+    "file": "lucide/arrow-right.svg",
+    "source": "https://raw.githubusercontent.com/lucide-icons/lucide/f12b0de177fbc2a6795e99be065887e72b237123/icons/arrow-right.svg",
+    "modification": "lucide-stroke",
+    "sha256": "2ae33cbb3b484475a9cc332a4a500d5355ee5b30ee01250a38f1868217b6371a"
+  },
+  {
+    "file": "phosphor-bold/arrow-right.svg",
+    "source": "https://raw.githubusercontent.com/phosphor-icons/core/2b75f3ad12b420c9504ef05df8d2564a28f8500e/raw/bold/arrow-right-bold.svg",
+    "modification": "",
+    "sha256": "b492748a91b86554c2c541ae81fd46a887e80a9094b74040948bd609096d91b2"
+  },
+  {
+    "file": "lucide/chevron-up.svg",
+    "source": "https://raw.githubusercontent.com/lucide-icons/lucide/f12b0de177fbc2a6795e99be065887e72b237123/icons/chevron-up.svg",
+    "modification": "lucide-stroke",
+    "sha256": "7e7abc62c20eaf672b883f9906d42eb5421ef51ee79313fd24ee3207d478c44d"
+  },
+  {
+    "file": "phosphor-bold/chevron-up.svg",
+    "source": "https://raw.githubusercontent.com/phosphor-icons/core/2b75f3ad12b420c9504ef05df8d2564a28f8500e/raw/bold/caret-up-bold.svg",
+    "modification": "",
+    "sha256": "4972f25fc4f9ba97ad2ca65de7c853ac75db0b7331f86d78d9b99cbd3ff2593a"
+  },
+  {
+    "file": "lucide/chevron-down.svg",
+    "source": "https://raw.githubusercontent.com/lucide-icons/lucide/f12b0de177fbc2a6795e99be065887e72b237123/icons/chevron-down.svg",
+    "modification": "lucide-stroke",
+    "sha256": "5af3d508200c4e7266f7afd959ead694d769d5278fd0d9fc304c20387de1e666"
+  },
+  {
+    "file": "phosphor-bold/chevron-down.svg",
+    "source": "https://raw.githubusercontent.com/phosphor-icons/core/2b75f3ad12b420c9504ef05df8d2564a28f8500e/raw/bold/caret-down-bold.svg",
+    "modification": "",
+    "sha256": "2fa374bc2b3c9cf1065a5a2f85f257ee111e43278b890683a109082c2a2428b1"
+  },
+  {
+    "file": "lucide/reset.svg",
+    "source": "https://raw.githubusercontent.com/lucide-icons/lucide/f12b0de177fbc2a6795e99be065887e72b237123/icons/rotate-ccw.svg",
+    "modification": "lucide-stroke",
+    "sha256": "aeb6b7568809e67bbaaa84ce66316920bb43218dd09b5c0e8903528f9ba6407c"
+  },
+  {
+    "file": "phosphor-bold/reset.svg",
+    "source": "https://raw.githubusercontent.com/phosphor-icons/core/2b75f3ad12b420c9504ef05df8d2564a28f8500e/raw/bold/arrow-counter-clockwise-bold.svg",
+    "modification": "",
+    "sha256": "9dfb1b5703e29951ed1fd7aa3cb661e802cd120d23bf1f56aaa6c914ba656d7f"
+  },
+  {
+    "file": "lucide/trash.svg",
+    "source": "https://raw.githubusercontent.com/lucide-icons/lucide/f12b0de177fbc2a6795e99be065887e72b237123/icons/trash-2.svg",
+    "modification": "lucide-stroke",
+    "sha256": "25f1cc2dfdc017a2e33524c0676e80d49f069d2c1723a825d046ddee00ff7165"
+  },
+  {
+    "file": "phosphor-bold/trash.svg",
+    "source": "https://raw.githubusercontent.com/phosphor-icons/core/2b75f3ad12b420c9504ef05df8d2564a28f8500e/raw/bold/trash-bold.svg",
+    "modification": "",
+    "sha256": "f694b39c3e14f553361645769a2e8be4224788efc7f99f7250dcc094a0f7ae62"
+  },
+  {
+    "file": "lucide/help.svg",
+    "source": "https://raw.githubusercontent.com/lucide-icons/lucide/f12b0de177fbc2a6795e99be065887e72b237123/icons/circle-help.svg",
+    "modification": "lucide-stroke",
+    "sha256": "ec3f2c9febfa79f3d2bb2e5ccd16f61a9e70254b56e91d16b76105e66e1f54f0"
+  },
+  {
+    "file": "phosphor-bold/help.svg",
+    "source": "https://raw.githubusercontent.com/phosphor-icons/core/2b75f3ad12b420c9504ef05df8d2564a28f8500e/raw/bold/question-bold.svg",
+    "modification": "",
+    "sha256": "49fd9a435e6a4bf0cc9782cdecddd5f69209eca713926600b644919f317a7e73"
+  },
+  {
+    "file": "licenses/Lucide.txt",
+    "source": "https://raw.githubusercontent.com/lucide-icons/lucide/f12b0de177fbc2a6795e99be065887e72b237123/LICENSE",
+    "modification": "",
+    "sha256": "1e7290b35280a048667bbf0ebabac1c7fd52a75300e8b2946ac165715997f2bc"
+  },
+  {
+    "file": "licenses/Phosphor.txt",
+    "source": "https://raw.githubusercontent.com/phosphor-icons/core/2b75f3ad12b420c9504ef05df8d2564a28f8500e/LICENSE",
+    "modification": "",
+    "sha256": "b5b1f1da112d18ea2147decfd48ddc1bf2b5aeb6c265381579340e95b15a2bb2"
+  },
+  {
+    "file": "instances/fabric.svg",
+    "source": "https://raw.githubusercontent.com/PrismLauncher/PrismLauncher/6f5723937f558b06eb6795d16e0994299ba9c040/launcher/resources/multimc/scalable/instances/fabricmc.svg",
+    "modification": "renamed only",
+    "sha256": "6408d0366e33f9ded6a7155e6d6d8d4fb67cc0cb48d5e931d1225aca06b9361c"
+  },
+  {
+    "file": "instances/neoforge.svg",
+    "source": "https://raw.githubusercontent.com/PrismLauncher/PrismLauncher/6f5723937f558b06eb6795d16e0994299ba9c040/launcher/resources/multimc/scalable/instances/neoforged.svg",
+    "modification": "renamed only",
+    "sha256": "f991e2d7ad3ea92f370177ab8363c5d66d3dbf616ebf40d410262206864adc5c"
+  },
+  {
+    "file": "instances/quilt.svg",
+    "source": "https://raw.githubusercontent.com/PrismLauncher/PrismLauncher/6f5723937f558b06eb6795d16e0994299ba9c040/launcher/resources/multimc/scalable/instances/quiltmc.svg",
+    "modification": "renamed only",
+    "sha256": "956b8ae32a1e9b4331d8752daea945794b525677ba32b9b071d60ca607b494a4"
+  },
+  {
+    "file": "licenses/Prism-GPL-3.0.txt",
+    "source": "https://raw.githubusercontent.com/PrismLauncher/PrismLauncher/6f5723937f558b06eb6795d16e0994299ba9c040/LICENSE",
+    "modification": "",
+    "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+  },
+  {
+    "file": "licenses/Prism-COPYING.md",
+    "source": "https://raw.githubusercontent.com/PrismLauncher/PrismLauncher/6f5723937f558b06eb6795d16e0994299ba9c040/COPYING.md",
+    "modification": "",
+    "sha256": "9729ddd9ab5896561e181ef8e1d4271f938e4f9716df0053aa6ccc41381fd40e"
+  },
+  {
+    "file": "instances/forge.png",
+    "source": "https://raw.githubusercontent.com/PrismLauncher/PrismLauncher/6f5723937f558b06eb6795d16e0994299ba9c040/launcher/resources/multimc/128x128/instances/forge.png",
+    "modification": "",
+    "sha256": "df1d14d4ba8143fd1f9535d5ec649afe557d4280608c261c485ac176a6f09b16"
+  },
+  {
+    "file": "instances/minecraft.png",
+    "source": "https://resources.download.minecraft.net/b6/b62ca8ec10d07e6bf5ac8dae0c8c1d2e6a1e3356",
+    "modification": "unmodified; Minecraft Java 1.21.4 asset icons/icon_128x128.png",
+    "sha256": "be785e1c671c5f8a8ef39aa8b8bcdd116804626ba03f5b1bc3700d399fb45bc3"
+  }
+]

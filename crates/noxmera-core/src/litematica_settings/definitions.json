@@ -1,0 +1,2883 @@
+[
+ {
+  "category": "Generic",
+  "name": "debugHudMode",
+  "english": "Debug hud mode",
+  "spanish": "Debug hud mode",
+  "description": "Change the behavior of the Debug Information that is displayed under the F3 screen for the Litematica World Renderer. [Default]: Fixed injection above `F3 + F6` help text. (Classic behavior) [Vanilla Configurable]: Allow the Litematica F3 Debug Hud to be `F3 + F6` configurable. [OFF]: Turn OFF the Litematica F3 Debug Hud. NOTE: Making this Vanilla configurable may shift other Debug lines around. This is how the `F3 + F6` works based on the height of the text that is shown on screen. The results will vary and can be unpredictable based on how many that are enabled.",
+  "spanishDescription": "Cambia el comportamiento de la información de depuración mostrada bajo la pantalla F3 para el renderizador de Litematica. [Default]: Inyección fija sobre el texto de ayuda de `F3 + F6` (comportamiento clásico). [Vanilla Configurable]: Permite que el HUD de depuración F3 de Litematica sea configurable en `F3 + F6`. [OFF]: Desactiva el HUD de depuración F3 de Litematica. NOTA: Hacer que sea configurable en vanilla puede desplazar otras líneas de depuración. Así es como funciona `F3 + F6` según la altura del texto mostrado en pantalla. Los resultados variarán y pueden ser impredecibles según cuántos estén habilitados.",
+  "kind": "choice",
+  "default": "default",
+  "choices": [
+   {
+    "value": "default",
+    "english": "Default",
+    "spanish": "Por defecto"
+   },
+   {
+    "value": "vanilla",
+    "english": "Vanilla Configurable",
+    "spanish": "Configurable vainilla"
+   },
+   {
+    "value": "none",
+    "english": "None",
+    "spanish": "Ninguno"
+   }
+  ]
+ },
+ {
+  "category": "Generic",
+  "name": "easyPlaceProtocolVersion",
+  "english": "Easy place protocol version",
+  "spanish": "Easy place protocol version",
+  "description": "The type of \"accurate placement protocol\" to use. - Auto: Uses v3 in single player, and by default Slabs-only in multiplayer, unless the server has Carpet mod that sends a 'carpet:hello' packet, in which case v2 is used on that server. - Version 3: Only supported by Litematica itself (in single player) or with Servux. - Version 2: Compatible with servers with the Carpet mod (either QuickCarpet by skyrising and DeadlyMC, or CarpetExtra in addition to FabricCarpet. And in both cases the 'accurateBlockPlacement' Carpet rule needs to be enabled on the server). - Slabs only: Only fixes top slabs. Compatible with Paper servers. - None: Does not modify coordinates.",
+  "spanishDescription": "El tipo de \"protocolo de colocación precisa\" a utilizar. - Automático: Usa v3 en un jugador, y por defecto solo losas en multijugador, a menos que el servidor tenga el mod Carpet que envíe un paquete 'carpet:hello', en cuyo caso se usa v2 en ese servidor. - Versión 3: Solo compatible con Litematica en sí (en un jugador) o con Servux. - Versión 2: Compatible con servidores con el mod Carpet (ya sea QuickCarpet de skyrising y DeadlyMC, o CarpetExtra además de FabricCarpet, y en ambos casos la regla 'accurateBlockPlacement' de Carpet debe estar habilitada en el servidor). - Solo losas: Solo corrige la parte superior de las losas. Compatible con servidores Paper. - Ninguno: No modifica las coordenadas.",
+  "kind": "choice",
+  "default": "auto",
+  "choices": [
+   {
+    "value": "auto",
+    "english": "Auto",
+    "spanish": "Automático"
+   },
+   {
+    "value": "v3",
+    "english": "Version 3",
+    "spanish": "Versión 3"
+   },
+   {
+    "value": "v2",
+    "english": "Version 2",
+    "spanish": "Versión 2"
+   },
+   {
+    "value": "slabs_only",
+    "english": "Slabs only",
+    "spanish": "Solo losas"
+   },
+   {
+    "value": "none",
+    "english": "None",
+    "spanish": "Ninguno"
+   }
+  ]
+ },
+ {
+  "category": "Generic",
+  "name": "pasteNbtRestoreBehavior",
+  "english": "Paste nbt restore behavior",
+  "spanish": "Paste nbt restore behavior",
+  "description": "Whether or not the NBT data of blocks is attempted to be restored, and which method is used for that. - Place & Data Modify will try to place the \"NBT-picked\" block near the player, and then use the data modify command to transfer the NBT data to the setblock'ed block - Place & Clone will try to place the \"NBT-picked\" block near the player, and then clone it to the final location. - Teleport & Place will try to teleport the player nearby and then directly place the NBT-picked item in the correct position. Note that the teleport & place method doesn't currently work correctly/at all. The recommended method is Place & Data Modify, however for that to work you will probably need to lower the pasteCommandLimit to 1 per tick and increase the pasteCommandInterval to 1-4 ticks or something. Thus you should only use this for pasting important blocks that need the data, for example by making a schematic of just the inventories, and then paste that with replace behavior set to None.",
+  "spanishDescription": "Si se intenta restaurar o no los datos NBT de los bloques, y qué método se utiliza para ello. - Colocar y Modificar Datos intentará poner el bloque \"elegido por NBT\" cerca del jugador, y luego usar el comando de modificar datos para transferir los datos NBT al bloque \"establecido\". - Colocar y Clonar intentará colocar el bloque \"elegido por NBT\" cerca del jugador, y luego clonarlo a la ubicación final. - Teletransportar y Colocar intentará teletransportar al jugador cerca y luego colocar directamente el objeto \"elegido por NBT\" en la posición correcta. Ten en cuenta que el método de teletransportar y colocar no funciona actualmente bien o en absoluto. El método recomendado es Colocar y Modificar Datos, sin embargo, para que eso funcione, es probable que debas reducir el límite de comandos de pegado a 1 por tick y aumentar el intervalo de comandos de pegado a 1-4 ticks o algo así. Así que deberías usar esto solo para pegar bloques importantes que necesiten los datos, por ejemplo, creando un esquema de solo los inventarios, y luego pegar eso con el comportamiento reemplazar configurado en Ninguno.",
+  "kind": "choice",
+  "default": "none",
+  "choices": [
+   {
+    "value": "none",
+    "english": "None",
+    "spanish": "Ninguno"
+   },
+   {
+    "value": "place_data_modify",
+    "english": "Place & Data Modify",
+    "spanish": "Colocar y Modificar Datos"
+   },
+   {
+    "value": "place_clone",
+    "english": "Place & Clone",
+    "spanish": "Colocar y Clonar"
+   }
+  ]
+ },
+ {
+  "category": "Generic",
+  "name": "pasteReplaceBehavior",
+  "english": "Paste replace behavior",
+  "spanish": "Paste replace behavior",
+  "description": "The behavior of replacing existing blocks in the Paste schematic tool mode",
+  "spanishDescription": "El comportamiento de reemplazar los bloques existentes en la herramienta de esquema de pegado",
+  "kind": "choice",
+  "default": "none",
+  "choices": [
+   {
+    "value": "none",
+    "english": "None",
+    "spanish": "Ninguno"
+   },
+   {
+    "value": "all",
+    "english": "All",
+    "spanish": "Todo"
+   },
+   {
+    "value": "with_non_air",
+    "english": "With non-air",
+    "spanish": "Con bloques que no sean aire"
+   }
+  ]
+ },
+ {
+  "category": "Generic",
+  "name": "pasteLayerBehavior",
+  "english": "Paste layer behavior",
+  "spanish": "Paste layer behavior",
+  "description": "The behavior of pasting rendered layers in the Paste schematic tool mode",
+  "spanishDescription": "El comportamiento al pegar capas renderizadas en el modo de herramienta Pegar esquema",
+  "kind": "choice",
+  "default": "all",
+  "choices": [
+   {
+    "value": "all",
+    "english": "All Layers",
+    "spanish": "Todas las capas"
+   },
+   {
+    "value": "rendered_only",
+    "english": "Rendered Layers Only",
+    "spanish": "Solo capas renderizadas"
+   }
+  ]
+ },
+ {
+  "category": "Generic",
+  "name": "placementReplaceBehavior",
+  "english": "Placement replace behavior",
+  "spanish": "Placement replace behavior",
+  "description": "The block replace behavior when adding blocks to the schematic world. This allows using overlapped placements without the later handled placement always overwriting earlier ones with air. On the other hand some blocks like light blocks are considered to be air, so they would need the \"All\" replace behavior to get placed at all.",
+  "spanishDescription": "Comportamiento de reemplazo de bloques al añadir bloques al mundo del esquema. Permite usar colocaciones superpuestas sin que la colocación procesada después sobrescriba siempre con aire a las anteriores. Por otro lado, algunos bloques como los de luz se consideran aire, por lo que requerirían el comportamiento \"Todo\" para colocarse.",
+  "kind": "choice",
+  "default": "all",
+  "choices": [
+   {
+    "value": "none",
+    "english": "None",
+    "spanish": "Ninguno"
+   },
+   {
+    "value": "all",
+    "english": "All",
+    "spanish": "Todo"
+   },
+   {
+    "value": "with_non_air",
+    "english": "With non-air",
+    "spanish": "Con bloques que no sean aire"
+   }
+  ]
+ },
+ {
+  "category": "Generic",
+  "name": "placementRestrictionWarn",
+  "english": "Placement restriction warn",
+  "spanish": "Placement restriction warn",
+  "description": "Selects which type of warning message to show (if any) when either the Easy Place mode or Placement Restriction prevent placing a block",
+  "spanishDescription": "Selecciona qué tipo de mensaje de advertencia mostrar (si hay alguno) cuando el modo Asistente Colocación o la Restricción de Colocación impide colocar un bloque",
+  "kind": "choice",
+  "default": "actionbar",
+  "choices": [
+   {
+    "value": "none",
+    "english": "None",
+    "spanish": "Ninguno"
+   },
+   {
+    "value": "actionbar",
+    "english": "Actionbar",
+    "spanish": "Barra de acciones"
+   },
+   {
+    "value": "message",
+    "english": "Message",
+    "spanish": "Mensaje"
+   }
+  ]
+ },
+ {
+  "category": "Generic",
+  "name": "schematicVcsDeleteMode",
+  "english": "Schematic vcs delete mode",
+  "spanish": "Schematic vcs delete mode",
+  "description": "The deletion mode to use for removing the previous schematic version when pasting the next version in the Schematic VCS mode",
+  "spanishDescription": "El modo de eliminación para borrar la versión previa del esquema al pegar la siguiente versión en el modo VCS de esquemas",
+  "kind": "choice",
+  "default": "matching_block",
+  "choices": [
+   {
+    "value": "matching_block",
+    "english": "Matching Block",
+    "spanish": "Bloque coincidente"
+   },
+   {
+    "value": "non_matching_block",
+    "english": "Non-Matching Block",
+    "spanish": "Bloque no coincidente"
+   },
+   {
+    "value": "any_schematic_block",
+    "english": "Any Schematic Block",
+    "spanish": "Cualquier bloque del esquema"
+   },
+   {
+    "value": "no_schematic_block",
+    "english": "No Schematic Block",
+    "spanish": "Ningún bloque del esquema"
+   },
+   {
+    "value": "entire_volume",
+    "english": "Entire Volume",
+    "spanish": "Volumen completo"
+   }
+  ]
+ },
+ {
+  "category": "Generic",
+  "name": "selectionCornersMode",
+  "english": "Selection corners mode",
+  "spanish": "Selection corners mode",
+  "description": "The Area Selection corners mode to use (Corners, or Expand)",
+  "spanishDescription": "El modo de esquinas de Selección de Área a utilizar (Esquinas, o Expandir)",
+  "kind": "choice",
+  "default": "corners",
+  "choices": [
+   {
+    "value": "corners",
+    "english": "Corners",
+    "spanish": "Esquinas"
+   },
+   {
+    "value": "expand",
+    "english": "Expand",
+    "spanish": "Expandir"
+   }
+  ]
+ },
+ {
+  "category": "Generic",
+  "name": "customSchematicBaseDirectoryEnabled",
+  "english": "Custom schematic base directory enabled",
+  "spanish": "Custom schematic base directory enabled",
+  "description": "If enabled, then the directory set in 'customSchematicBaseDirectory' will be used as the root/base schematic directory, instead of the normal '.minecraft/schematics/' directory",
+  "spanishDescription": "Si está Habilitado, entonces el directorio establecido en 'customSchematicBaseDirectory' se utilizará como la raíz/base del directorio de esquemas, en lugar del directorio normal '.minecraft/schematics/'",
+  "kind": "bool",
+  "default": false
+ },
+ {
+  "category": "Generic",
+  "name": "areaSelectionsPerWorld",
+  "english": "Area selections per world",
+  "spanish": "Area selections per world",
+  "description": "Use per-world or server root directories for the area selections NOTE: Don't switch this OFF while you are live streaming, as then the Area Selection browser will show the server IP in the navigation widget and also in the current selection name/path until you change the current directory and selection again",
+  "spanishDescription": "Usar directorios raíz por mundo o servidor para las selecciones de área NOTA: No cambies esto a DESACTIVADO mientras estés transmitiendo en vivo, ya que entonces el navegador de Selección de Área mostrará la IP del servidor en el widget de navegación y también en el nombre/ruta de selección actual hasta que cambies el directorio y selección actual nuevamente",
+  "kind": "bool",
+  "default": true
+ },
+ {
+  "category": "Generic",
+  "name": "changeSelectedCornerOnMove",
+  "english": "Change selected corner on move",
+  "spanish": "Change selected corner on move",
+  "description": "If true, then the selected corner of an area selection is always set to the last moved corner, when using the set corner hotkeys",
+  "spanishDescription": "Si es verdadero, entonces la esquina seleccionada de una selección de área siempre se establece en la última esquina movida, cuando se utilizan las teclas de acceso rápido para establecer la esquina",
+  "kind": "bool",
+  "default": true
+ },
+ {
+  "category": "Generic",
+  "name": "cloneAtOriginalPosition",
+  "english": "Clone at original position",
+  "spanish": "Clone at original position",
+  "description": "If enabled, then using the Clone Selection hotkey will create the placement at the original area selection position, instead of at the player's current position",
+  "spanishDescription": "Si está Habilitado, entonces al utilizar la tecla de acceso rápido de Clonar Selección se creará la colocación en la posición de selección de área original, en lugar de en la posición actual del jugador",
+  "kind": "bool",
+  "default": false
+ },
+ {
+  "category": "Generic",
+  "name": "commandDisableFeedback",
+  "english": "Command disable feedback",
+  "spanish": "Command disable feedback",
+  "description": "If enabled, then command feedback is automatically disabled and then re-enabled for multiplayer Paste, Fill and Delete operations (which are using /setblock and /fill commands) by disabling and then re-enabling the sendCommandFeedback game rule when the task is finished",
+  "spanishDescription": "Si está Habilitado, entonces la retroalimentación de comando se desactiva automáticamente y luego se vuelve a activar para operaciones de Llenar, Pegar y Eliminar en multijugador (que están utilizando los comandos /setblock y /fill) desactivando y luego volviendo a activar la regla del juego sendCommandFeedback cuando la tarea se ha completado",
+  "kind": "bool",
+  "default": true
+ },
+ {
+  "category": "Generic",
+  "name": "commandFillMaxVolume",
+  "english": "Command fill max volume",
+  "spanish": "Command fill max volume",
+  "description": "The maximum size/volume of each individual box that can be filled via the command-based Fill/Delete operations. Bigger areas/volumes will get split to multiple commands. All areas are also split to per-chunk boxes at first anyway.",
+  "spanishDescription": "El tamaño/volumen máximo de cada caja individual que puede ser llenada a través de las operaciones de Llenar/Eliminar basadas en comandos. Áreas/volúmenes más grandes se dividirán en múltiples comandos. Todas las áreas también se dividen en cajas por chunk de todos modos.",
+  "kind": "integer",
+  "default": 32768,
+  "min": 256,
+  "max": 10000000
+ },
+ {
+  "category": "Generic",
+  "name": "commandFillNoChunkClamp",
+  "english": "Command fill no chunk clamp",
+  "spanish": "Command fill no chunk clamp",
+  "description": "Disables dividing the fill volumes (in the Fill, Replace and Delete modes) to per-chunk boxes",
+  "spanishDescription": "Desactiva la división de los volúmenes de llenado (en los modos de Llenado, Reemplazar y Eliminar) en cajas por chunk",
+  "kind": "bool",
+  "default": false
+ },
+ {
+  "category": "Generic",
+  "name": "commandLimitPerTick",
+  "english": "Command limit per tick",
+  "spanish": "Command limit per tick",
+  "description": "Maximum number of commands sent per game tick, when using the Paste, Fill and Delete features on a server, where they will use setblock and fill commands. Note that he Paste feature can overshoot this by a couple of commands when using the NBT restore functionality, which needs two additional commands for each block.",
+  "spanishDescription": "Número máximo de comandos enviados por tick de juego, cuando se usan las funciones de Pegar, Llenar y Eliminar en un servidor, donde utilizarán comandos de setblock y fill. Ten en cuenta que la función de Pegar puede exceder esto por un par de comandos cuando se utiliza la funcionalidad de restauración NBT, que necesita dos comandos adicionales por cada bloque.",
+  "kind": "integer",
+  "default": 8,
+  "min": 1,
+  "max": 256
+ },
+ {
+  "category": "Generic",
+  "name": "commandNameClone",
+  "english": "Command name clone",
+  "spanish": "Command name clone",
+  "description": "The clone command name to use when using the command-based creative mode functionality on servers. This is currently only used by the Paste function if the NBT restore behavior is set to 'Place & Clone'.",
+  "spanishDescription": "El nombre del comando clonar a utilizar al usar el funcionalidad de modo creativo basada en comandos en los servidores. Esto es actualmente solo utilizado por la función Pegar si el comportamiento de restauración NBT está configurado en 'Colocar y Clonar'.",
+  "kind": "string",
+  "default": "clone"
+ },
+ {
+  "category": "Generic",
+  "name": "commandNameFill",
+  "english": "Command name fill",
+  "spanish": "Command name fill",
+  "description": "The fill command name to use when using the command-based creative mode functionality on servers",
+  "spanishDescription": "El nombre del comando llenar a utilizar al usar el funcionalidad de modo creativo basada en comandos en los servidores",
+  "kind": "string",
+  "default": "fill"
+ },
+ {
+  "category": "Generic",
+  "name": "commandNameSetblock",
+  "english": "Command name setblock",
+  "spanish": "Command name setblock",
+  "description": "The setblock command name to use when using the command-based creative mode functionality on servers, namely the Paste Schematic in World function",
+  "spanishDescription": "El nombre del comando setblock a utilizar al usar el funcionalidad de modo creativo basada en comandos en los servidores, en particular la función Pegar Esquema en el Mundo",
+  "kind": "string",
+  "default": "setblock"
+ },
+ {
+  "category": "Generic",
+  "name": "commandNameSummon",
+  "english": "Command name summon",
+  "spanish": "Command name summon",
+  "description": "The summon command name to use when using the command-based creative mode functionality on servers, namely the Paste Schematic in World function",
+  "spanishDescription": "El nombre del comando invocar a utilizar al usar el funcionalidad de modo creativo basada en comandos en los servidores, en particular la función Pegar Esquema en el Mundo",
+  "kind": "string",
+  "default": "summon"
+ },
+ {
+  "category": "Generic",
+  "name": "commandTaskInterval",
+  "english": "Command task interval",
+  "spanish": "Command task interval",
+  "description": "The interval in game ticks the Paste, Fill and Delete tasks are executed at. The commandLimitPerTick config sets the maximum number of commands to send per execution, and this config sets the interval in game ticks before the next execution.",
+  "spanishDescription": "El intervalo en ticks de juego en que las tareas de Pegar, Llenar y Eliminar se ejecutan. La configuración commandLimitPerTick establece el máximo número de comandos para enviar por ejecución, y esta configuración establece el intervalo en ticks de juego antes de la siguiente ejecución.",
+  "kind": "integer",
+  "default": 1,
+  "min": 1,
+  "max": 1000
+ },
+ {
+  "category": "Generic",
+  "name": "commandUseWorldEdit",
+  "english": "Command use world edit",
+  "spanish": "Command use world edit",
+  "description": "If enabled, instead of using the configured setblock and fill commands, the World Edit //pos1, //pos2 and //set commands are used. Note that using World Edit commands is around 3x slower than using vanilla commands due to the command limit per tick, and WE requiring multiple commands per block or area (//pos1 //pos2 //set). WARNING: The paste replace behavior option WILL NOT WORK if using the World Edit commands and fill volumes instead of individual setblock commands! Thus it's recommended to use the vanilla commands, if you have the permission to run them. One other thing that might make you prefer WE commands in some cases is that they can prevent block updates, if the server doesn't have the Carpet mod and thus the '/carpet fillUpdates false' rule available.",
+  "spanishDescription": "Si está habilitado, en lugar de usar los comandos configurados de setblock y fill, se utilizan los comandos de WorldEdit //pos1, //pos2 y //set. Ten en cuenta que usar comandos de WorldEdit es unas 3 veces más lento que usar comandos vanilla debido al límite de comandos por tick, y a que WE requiere múltiples comandos por bloque o área (//pos1 //pos2 //set). ADVERTENCIA: ¡La opción de reemplazar al pegar NO FUNCIONARÁ si usas comandos de WorldEdit y volúmenes de llenado en lugar de comandos setblock individuales! Por tanto, se recomienda usar comandos vanilla si tienes permiso para ejecutarlos. Otra razón para preferir comandos de WE en ciertos casos es que pueden prevenir actualizaciones de bloque si el servidor no tiene el mod Carpet y por ende la regla '/carpet fillUpdates false' disponible.",
+  "kind": "bool",
+  "default": false
+ },
+ {
+  "category": "Generic",
+  "name": "commandUseStrict",
+  "english": "Command use strict",
+  "spanish": "Command use strict",
+  "description": "Enables the use of the strict parameter in all fill, setblock, and clone commands. Using this new vanilla parameter, this helps to stop block updates.",
+  "spanishDescription": "Habilita el uso del parámetro strict en todos los comandos fill, setblock y clone. Al usar este nuevo parámetro vanilla, se ayuda a prevenir actualizaciones de bloques.",
+  "kind": "bool",
+  "default": true
+ },
+ {
+  "category": "Generic",
+  "name": "debugHudPMThreads",
+  "english": "Debug hud p m threads",
+  "spanish": "Debug hud p m threads",
+  "description": "Enable the Schematic Placement Manager's Thread Daemon debug line under your F3 screen. T - This shows you the Thread count (Max 4) RB - This shows you the pending 'Rebuild' task count UL - This shows you the pending 'Unload' task count O - This shows you the pending 'Other' task count D - This shows you the 'Deferred' task count These threads are responsible for all of the Schematic Worlds' Chunk loading & maintenance tasks.",
+  "spanishDescription": "Habilita la línea de depuración del hilo demonio del Administrador de colocaciones de esquemas en la pantalla F3. T - Muestra el número de hilos (máx. 4) RB - Muestra el recuento de tareas de reconstrucción ('Rebuild') pendientes UL - Muestra el recuento de tareas de descarga ('Unload') pendientes O - Muestra el recuento de tareas pendientes 'Otras' D - Muestra el recuento de tareas diferidas ('Deferred') Estos hilos gestionan la carga y mantenimiento de chunks en los mundos de esquemas.",
+  "kind": "bool",
+  "default": false
+ },
+ {
+  "category": "Generic",
+  "name": "debugHudWorld",
+  "english": "Debug hud world",
+  "spanish": "Debug hud world",
+  "description": "Enable the Schematic World debug line under your F3 screen. (Extended debug while running in an IDE) E - Regular entity count TE - Tile Entity count C - Loaded Chunks count CT - Touched-Chunks total count CV - Last Visible-Chunks count E - entityMap count [Extended Debug] U - uuidMap count [Extended Debug] C - chunkMap count [Extended Debug]",
+  "spanishDescription": "Habilita la línea de depuración del mundo de esquemas bajo la pantalla F3. (Depuración extendida al ejecutar en un IDE) E - Recuento de entidades normales TE - Recuento de entidades de bloque C - Recuento de chunks cargados CT - Recuento total de chunks tocados CV - Recuento de últimos chunks visibles E - Recuento de entityMap [Depuración extendida] U - Recuento de uuidMap [Depuración extendida] C - Recuento de chunkMap [Depuración extendida]",
+  "kind": "bool",
+  "default": true
+ },
+ {
+  "category": "Generic",
+  "name": "debugLogging",
+  "english": "Debug logging",
+  "spanish": "Debug logging",
+  "description": "Enables some debug log messages in the game console, for debugging certain issues or crashes.",
+  "spanishDescription": "Habilita algunos mensajes de registro de depuración en la consola del juego, para depurar ciertos problemas o bloqueos.",
+  "kind": "bool",
+  "default": false
+ },
+ {
+  "category": "Generic",
+  "name": "deduplicateSchematicEntities",
+  "english": "Deduplicate schematic entities",
+  "spanish": "Deduplicate schematic entities",
+  "description": "De-Duplicate any matching entities loaded into the Schematic World. The current code tries to spawn the entities with their exact UUID and EntityID if they were saved; so we needed a new mechanism to manage duplicate UUID's and Entity ID's. This config when disabled, adds any secondary copies of the same Entity with a new random UUID. Enabling this will be useful if you want to ensure that your Schematic Entities fully match their original values; such as when pasting the same minecart multiple times over, and doing so might break your redstone.",
+  "spanishDescription": "Elimina la duplicación de cualquier entidad coincidente cargada en Schematic World. El código actual intenta generar las entidades con su nombre exacto. UUID y EntityID si fueron guardados; entonces necesitábamos un nuevo Mecanismo para gestionar UUID duplicados y ID de entidad. Esta configuración, cuando está deshabilitada, agrega copias secundarias de la misma entidad con un nuevo UUID aleatorio. Habilitar esto será útil si desea asegurarse de que sus Entidades Esquemáticas coinciden completamente con sus valores originales; como cuando se pega el mismo carro de mina varias veces, y hacerlo podría romper tu redstone.",
+  "kind": "bool",
+  "default": false
+ },
+ {
+  "category": "Generic",
+  "name": "datafixerMode",
+  "english": "Datafixer mode",
+  "spanish": "Datafixer mode",
+  "description": "The configurable data fixer level to apply to loaded schematics. This option can improve performance of loading schematics by bypassing the Vanilla Data Fixer, but this can also cause severe data loss if it is disabled.",
+  "spanishDescription": "El nivel de reparador de datos configurable a aplicar a los esquemas cargados. Esta opción puede mejorar el rendimiento de carga de esquemas al evitar el Reparador de Datos Vanilla, pero esto también puede causar una pérdida severa de datos si se desactiva.",
+  "kind": "choice",
+  "default": "always",
+  "choices": [
+   {
+    "value": "always",
+    "english": "Always",
+    "spanish": "Siempre"
+   },
+   {
+    "value": "below_1215",
+    "english": "Below 1.21.5 Only",
+    "spanish": "Solo anteriores a 1.21.5"
+   },
+   {
+    "value": "below_1205",
+    "english": "Below 1.20.5 Only",
+    "spanish": "Solo por debajo de 1.20.5"
+   },
+   {
+    "value": "below_120X",
+    "english": "Below 1.20.x Only",
+    "spanish": "Solo por debajo de 1.20.x"
+   },
+   {
+    "value": "below_119X",
+    "english": "Below 1.19.x Only",
+    "spanish": "Solo por debajo de 1.19.x"
+   },
+   {
+    "value": "below_117X",
+    "english": "Below 1.17.x Only",
+    "spanish": "Solo por debajo de 1.17.x"
+   },
+   {
+    "value": "below_116X",
+    "english": "Below 1.16.x Only",
+    "spanish": "Solo por debajo de 1.16.x"
+   },
+   {
+    "value": "below_113X",
+    "english": "Below 1.13.x Only",
+    "spanish": "Solo por debajo de 1.13.x"
+   },
+   {
+    "value": "below_112X",
+    "english": "Below 1.12.x Only",
+    "spanish": "Solo por debajo de 1.12.x"
+   },
+   {
+    "value": "never",
+    "english": "Never",
+    "spanish": "Nunca"
+   }
+  ]
+ },
+ {
+  "category": "Generic",
+  "name": "datafixerDefaultSchema",
+  "english": "Datafixer default schema",
+  "spanish": "Datafixer default schema",
+  "description": "Default Schema Value for the Vanilla Data Fixer Used to adjust the lowest possible value, and the value used when the loaded schematic does not contain this information. WARNING:  This setting is meant to be used at the direction from a Litematica developer such as masa themselves. When in doubt, keep the default for Minecraft 1.12.",
+  "spanishDescription": "Valor de esquema predeterminado para el reparador de datos vanilla Utilizado para ajustar el valor más bajo posible, y el valor utilizado cuando el esquema cargado no contiene esta información. ADVERTENCIA: Esta configuración está destinada a usarse bajo la dirección de un desarrollador de Litematica como masa. En caso de duda, mantén el valor predeterminado para Minecraft 1.12.",
+  "kind": "integer",
+  "default": 1139,
+  "min": 99,
+  "max": 2724
+ },
+ {
+  "category": "Generic",
+  "name": "displayFileOpsFeedback",
+  "english": "Display file ops feedback",
+  "spanish": "Display file ops feedback",
+  "description": "Display file operation confirmation feedback. Example: Deleting a file will display a message confirming that the operation was successful.",
+  "spanishDescription": "Muestra comentarios de confirmación de la operación del archivo. Ejemplo: Al eliminar un archivo se mostrará un mensaje confirmando que la operación fue exitosa.",
+  "kind": "bool",
+  "default": false
+ },
+ {
+  "category": "Generic",
+  "name": "easyPlaceClickAdjacent",
+  "english": "Easy place click adjacent",
+  "spanish": "Easy place click adjacent",
+  "description": "Uses the Clicks Adjacent code from 1.12.2 ornithe. This only works with \"easyPlacePostRewrite\" enabled.",
+  "spanishDescription": "Usa el código Clics Adyacentes de 1.12.2 ornithe. Esto solo funciona con \"easyPlacePostRewrite\" Habilitado.",
+  "kind": "bool",
+  "default": false
+ },
+ {
+  "category": "Generic",
+  "name": "easyPlaceFirst",
+  "english": "Easy place first",
+  "spanish": "Easy place first",
+  "description": "This causes the Easy Place mode to place the first/closest block you are looking at first, instead of the furthest/bottom-most block. Setting this to false allows you to place multiple layers \"at once\", since the furthest blocks would be placed before the closer ones block the line of sight.",
+  "spanishDescription": "Esto hace que el modo Asistente Colocación coloque el primer bloque más cercano a lo que estás mirando, en lugar del bloque más lejano o más bajo. Configurar esto en falso te permite colocar múltiples capas \"de una vez\", dado que los bloques más lejanos se colocarían primero antes que los más cercanos bloqueen la línea de visión.",
+  "kind": "bool",
+  "default": true
+ },
+ {
+  "category": "Generic",
+  "name": "easyPlaceHoldEnabled",
+  "english": "Easy place hold enabled",
+  "spanish": "Easy place hold enabled",
+  "description": "When enabled, then you can hold down the use key and look at different schematic blocks to place them, without having to click on every block individually.",
+  "spanishDescription": "Cuando está Habilitado, entonces puedes mantener presionada la tecla de uso y ver diferentes bloques del esquema para colocarlos, sin tener que hacer clic en cada bloque individualmente.",
+  "kind": "bool",
+  "default": true
+ },
+ {
+  "category": "Generic",
+  "name": "easyPlaceMode",
+  "english": "Easy Place Mode",
+  "spanish": "Modo colocación fácil",
+  "description": "When enabled, then simply trying to use an item/place a block on schematic blocks will place that block in that position",
+  "spanishDescription": "Cuando está Habilitado, simplemente intentar usar un artículo/colocar un bloque en bloques del esquema colocará ese bloque en esa posición",
+  "kind": "bool",
+  "default": false
+ },
+ {
+  "category": "Generic",
+  "name": "easyPlacePostRewrite",
+  "english": "Easy place post rewrite",
+  "spanish": "Easy place post rewrite",
+  "description": "When enabled, the Easy Place mode uses the \"Post-Rewrite\" code from 1.12.2 ornithe. WARNING!  THIS IS EXPERIMENTAL",
+  "spanishDescription": "Cuando está Habilitado, el modo Asistente Colocación usa el código \"Post-Rewrite\" de 1.12.2 ornithe. ¡ADVERTENCIA!  ESTO ES EXPERIMENTAL",
+  "kind": "bool",
+  "default": false
+ },
+ {
+  "category": "Generic",
+  "name": "easyPlaceSinglePlayerHandling",
+  "english": "Easy place single player handling",
+  "spanish": "Easy place single player handling",
+  "description": "If enabled, then Litematica handles the so called \"Carpet mod Accurate Block Placement Protocol\" itself in single player. This is recommended to be kept enabled if you are going to use Easy Place in single player.",
+  "spanishDescription": "Si está habilitado, Litematica gestiona por sí mismo en un jugador el denominado \"Protocolo de colocación precisa de bloques del mod Carpet\". Se recomienda mantenerlo habilitado si planeas usar Colocación fácil en un jugador.",
+  "kind": "bool",
+  "default": true
+ },
+ {
+  "category": "Generic",
+  "name": "easyPlaceSinglePlayerValidation",
+  "english": "Easy place single player validation",
+  "spanish": "Easy place single player validation",
+  "description": "Enables the Single Player Easy Placement Block validation.",
+  "spanishDescription": "Habilita la validación del bloque de colocación fácil para un jugador.",
+  "kind": "bool",
+  "default": true
+ },
+ {
+  "category": "Generic",
+  "name": "easyPlaceSwapInterval",
+  "english": "Easy place swap interval",
+  "spanish": "Easy place swap interval",
+  "description": "The interval in milliseconds the Easy Place mode waits after swapping inventory slots and placing a block. Useful to avoid placing wrong blocks when having high ping.",
+  "spanishDescription": "El intervalo en milisegundos que el modo Colocación fácil espera tras intercambiar ranuras del inventario y colocar un bloque. Útil para evitar colocar bloques incorrectos con latencia alta.",
+  "kind": "integer",
+  "default": 0,
+  "min": 0,
+  "max": 10000
+ },
+ {
+  "category": "Generic",
+  "name": "easyPlaceSwingHand",
+  "english": "Easy place swing hand",
+  "spanish": "Easy place swing hand",
+  "description": "Swing the Player's hand when using Easy Place.",
+  "spanishDescription": "Mueve la mano del jugador al usar Asistente Colocación.",
+  "kind": "bool",
+  "default": true
+ },
+ {
+  "category": "Generic",
+  "name": "easyPlaceVanillaReach",
+  "english": "Easy place vanilla reach",
+  "spanish": "Easy place vanilla reach",
+  "description": "If enabled, reduces reach distance from +1.0 to the Vanilla value so servers don't reject placement of far blocks.",
+  "spanishDescription": "Si está Habilitado, reduce la distancia de alcance de +1.0 al valor Vanilla para que los servidores no rechacen la colocación de bloques lejanos.",
+  "kind": "bool",
+  "default": false
+ },
+ {
+  "category": "Generic",
+  "name": "enableDifferentBlocks",
+  "english": "Enable different blocks",
+  "spanish": "Enable different blocks",
+  "description": "If enabled, the \"Wrong Block\" verifier displays will potentially show a \"Different Blocks\" status based on various Block Tag groupings; where this is only shown if the Block State matches; or else it will result in a \"Wrong State\" result. You could then disable this overlay rendering under Visuals. Example:  Using white glass instead of glass; or stone brick walls instead of deep slate brick walls.",
+  "spanishDescription": "Si está habilitado, el verificador de \"Bloque incorrecto\" podrá mostrar el estado de \"Bloques diferentes\" según agrupaciones de etiquetas de bloques; esto solo se muestra si el estado del bloque coincide; de lo contrario, resultará en \"Estado incorrecto\". Puedes desactivar esta superposición en Visuales. Ejemplo: Usar cristal blanco en lugar de cristal, o muros de ladrillos de piedra en vez de muros de pizarra profunda.",
+  "kind": "bool",
+  "default": false
+ },
+ {
+  "category": "Generic",
+  "name": "entityDataSync",
+  "english": "Entity Data Sync",
+  "spanish": "Sincronización de datos de entidades",
+  "description": "Use the Entity Data Sync protocol from Servux to obtain Entity Data from the server",
+  "spanishDescription": "Usa el protocolo de sincronización de datos de Entidad de Servux para obtener Datos de Entidad del servidor",
+  "kind": "toggle",
+  "default": false,
+  "keys": "",
+  "toggleSince": "0.19.61"
+ },
+ {
+  "category": "Generic",
+  "name": "entityDataSyncBackup",
+  "english": "Entity data sync backup",
+  "spanish": "Entity data sync backup",
+  "description": "Use the Vanilla NBT Query method when Servux is not available.  This method requires Operator Privileges.",
+  "spanishDescription": "Usa el método de consulta NBT Vanilla cuando Servux no esté disponible.  Este método requiere privilegios de operador.",
+  "kind": "bool",
+  "default": false
+ },
+ {
+  "category": "Generic",
+  "name": "entityDataSyncCacheTimeout",
+  "english": "Entity data sync cache timeout",
+  "spanish": "Entity data sync cache timeout",
+  "description": "The Cache timeout value in seconds that the Entity Cache keeps records for. A lower value means more frequent updates, but you may want to consider a higher value if your litematics fail to save with all of the NBT data.",
+  "spanishDescription": "Tiempo de espera de la caché en segundos durante el cual la caché de entidades conserva registros. Un valor menor implica actualizaciones más frecuentes, pero puedes considerar un valor mayor si tus archivos litematic no se guardan con todos los datos NBT.",
+  "kind": "number",
+  "default": 2.75,
+  "min": 1,
+  "max": 100
+ },
+ {
+  "category": "Generic",
+  "name": "executeRequireHoldingTool",
+  "english": "Execute require holding tool",
+  "spanish": "Execute require holding tool",
+  "description": "Require holding an enabled tool item for the executeOperation hotkey to work",
+  "spanishDescription": "Requiere tener un elemento herramienta Habilitado para que la tecla de acceso rápido executeOperation funcione",
+  "kind": "bool",
+  "default": true
+ },
+ {
+  "category": "Generic",
+  "name": "fixChestMirror",
+  "english": "Fix chest mirror",
+  "spanish": "Fix chest mirror",
+  "description": "Enable a fix to the broken chest mirror code in vanilla",
+  "spanishDescription": "Habilita una solución al código de espejo de cofre roto en vanilla",
+  "kind": "bool",
+  "default": true
+ },
+ {
+  "category": "Generic",
+  "name": "fixRailRotation",
+  "english": "Fix rail rotation",
+  "spanish": "Fix rail rotation",
+  "description": "If true, then a fix is applied for the vanilla bug in rails, where the 180 degree rotations of straight north-south and east-west rails rotate 90 degrees counterclockwise instead >_>",
+  "spanishDescription": "Si es verdadero, entonces se aplica una solución al error de rails en vanilla, de donde la rotación de 180 grados de rieles norte-sur y east-west gira 90 grados en sentido antihorario en lugar >_>",
+  "kind": "bool",
+  "default": true
+ },
+ {
+  "category": "Generic",
+  "name": "fixStairsMirror",
+  "english": "Fix stairs mirror",
+  "spanish": "Fix stairs mirror",
+  "description": "If true, then a fix is applied for the vanilla bug in stairs, where the Stair Shapes are not handled correctly depending on which Block Facing Axis they are oriented upon.",
+  "spanishDescription": "Si es verdadero, se aplica una corrección para el error de escaleras en vanilla, donde la forma de las escaleras no se gestiona correctamente según el eje de orientación hacia el que miran.",
+  "kind": "bool",
+  "default": true
+ },
+ {
+  "category": "Generic",
+  "name": "generateLowercaseNames",
+  "english": "Generate lowercase names",
+  "spanish": "Generate lowercase names",
+  "description": "If enabled, then by default the suggested schematic names will be lowercase and using underscores instead of spaces",
+  "spanishDescription": "Si está Habilitado, entonces por defecto los nombres de esquema sugeridos serán en minúsculas y usarán guiones bajos en lugar de espacios",
+  "kind": "bool",
+  "default": false
+ },
+ {
+  "category": "Generic",
+  "name": "highlightBlockInInventory",
+  "english": "Highlight block in inventory",
+  "spanish": "Highlight block in inventory",
+  "description": "When enabled, highlights the item (including Shulker Boxes containing it) of the looked at block in the schematic",
+  "spanishDescription": "Cuando está Habilitado, resalta el artículo (incluyendo las Cajas Shulker que lo contienen) del bloque observado en el esquema",
+  "kind": "bool",
+  "default": false
+ },
+ {
+  "category": "Generic",
+  "name": "itemUsePacketCheckBypass",
+  "english": "Item use packet check bypass",
+  "spanish": "Item use packet check bypass",
+  "description": "Bypass the new distance/coordinate check that was added in 1.18.2. That check breaks the \"accurate placement protocol\" and causes any blocks placed with a rotation (or other property) request to just become ghost blocks. There is basically no need to ever disable this. The check didn't even exist ever before 1.18.2.",
+  "spanishDescription": "Elimina la nueva verificación de distancia/coordenada que fue añadida en 1.18.2. Dicha verificación rompe el \"protocolo de colocación precisa\" y causa tu bloques colocados con una rotación (u otra propiedad) solicitud se conviertan en bloques fantasma. Básicamente, no hay necesidad de desactivar esto nunca. La verificación ni siquiera existió antes de 1.18.2.",
+  "kind": "bool",
+  "default": true
+ },
+ {
+  "category": "Generic",
+  "name": "layerModeFollowsPlayer",
+  "english": "Layer mode follows player",
+  "spanish": "Layer mode follows player",
+  "description": "If true, then the render layer follows the player. Note: This currently collapses Layer Range type ranges unfortunately",
+  "spanishDescription": "Si es verdadero, entonces la capa de renderizado sigue al jugador. Nota: Actualmente esto colapsa los rangos de tipo de Rango de Capa desafortunadamente",
+  "kind": "bool",
+  "default": false
+ },
+ {
+  "category": "Generic",
+  "name": "loadEntireSchematics",
+  "english": "Load entire schematics",
+  "spanish": "Load entire schematics",
+  "description": "If true, then the entire schematic is always loaded at once. If false, then only the part that is within the client's view distance is loaded.",
+  "spanishDescription": "Si es verdadero, entonces el esquema entero se carga siempre de una vez. Si es falso, entonces solo se carga la parte que está dentro de la distancia de visión del cliente.",
+  "kind": "bool",
+  "default": false
+ },
+ {
+  "category": "Generic",
+  "name": "materialListCountEnderCache",
+  "english": "Material list count ender cache",
+  "spanish": "Material list count ender cache",
+  "description": "Read your Cached Ender Chest for counting available items; for use with a Material List. This option requires MaLiLib's enableChestDataTracker.",
+  "spanishDescription": "Lee la caché del cofre del Fin para contar los objetos disponibles en la lista de materiales. Esta opción requiere activar enableChestDataTracker en MaLiLib.",
+  "kind": "bool",
+  "default": false
+ },
+ {
+  "category": "Generic",
+  "name": "materialListIgnoreState",
+  "english": "Material list ignore state",
+  "spanish": "Material list ignore state",
+  "description": "When enabled, the exact block state is ignored, and only the block type needs to match",
+  "spanishDescription": "Cuando está Habilitado, el estado de bloque exacto se ignora, y solo el tipo de bloque necesita coincidir",
+  "kind": "bool",
+  "default": false
+ },
+ {
+  "category": "Generic",
+  "name": "materialListRecipeDetails",
+  "english": "Material list recipe details",
+  "spanish": "Material list recipe details",
+  "description": "When enabled, the material list Raw Materials will export a debug level recipe details output in addition to the recipe steps and simplified reports.",
+  "spanishDescription": "Cuando está habilitado, la lista de materiales Materias primas exportará una salida de detalles de receta de nivel de depuración Además de los pasos de la receta y los informes simplificados.",
+  "kind": "bool",
+  "default": true
+ },
+ {
+  "category": "Generic",
+  "name": "pasteAlwaysUseFill",
+  "english": "Paste always use fill",
+  "spanish": "Paste always use fill",
+  "description": "This forces using the fill command (instead of setblock) even for single blocks",
+  "spanishDescription": "Esto obliga a usar el comando de llenar (en lugar de setblock) incluso para bloques individuales",
+  "kind": "bool",
+  "default": false
+ },
+ {
+  "category": "Generic",
+  "name": "pasteAlwaysUsePersistent",
+  "english": "Paste always use persistent",
+  "spanish": "Paste always use persistent",
+  "description": "This Always adjusts the pasting for persistent leaves This is meant so that pasted leaves do not decay",
+  "spanishDescription": "This Always adjusts the pasting for persistent leaves This is meant so that pasted leaves do not decay",
+  "kind": "bool",
+  "default": false
+ },
+ {
+  "category": "Generic",
+  "name": "pasteIgnoreBlockEntitiesEntirely",
+  "english": "Paste ignore block entities entirely",
+  "spanish": "Paste ignore block entities entirely",
+  "description": "If enabled, then block entities are not pasted at all via the command-based pasting in multiplayer. This allows you to easier paste in two passes if you want to use the NBT-restore option for inventories etc. in the second pass, which usually requires a lot slower pasting speed/command rate.",
+  "spanishDescription": "Si está Habilitado, entonces las entidades de bloque no se pegan en absoluto vía el pegado basado en comandos en multijugador. Esto te permite pegar más fácilmente en dos pasos si deseas usar la opción de restauración NBT para inventarios, etc. en el segundo paso, lo cual generalmente requiere una velocidad/potencia de comando mucho más lenta.",
+  "kind": "bool",
+  "default": false
+ },
+ {
+  "category": "Generic",
+  "name": "pasteIgnoreBlockEntitiesFromFill",
+  "english": "Paste ignore block entities from fill",
+  "spanish": "Paste ignore block entities from fill",
+  "description": "If enabled, then all block entities are ignored from the fill commands when pasting. This allows them to get pasted individually, which is required if the NBT restore option is being used.",
+  "spanishDescription": "Si está Habilitado, entonces todas las entidades de bloque se ignoran desde los comandos de llenado al pegar. Esto permite que se peguen individualmente, lo cual es necesario si se está utilizando la opción de restauración NBT.",
+  "kind": "bool",
+  "default": true
+ },
+ {
+  "category": "Generic",
+  "name": "pasteIgnoreCommandLimitWithNbtRestore",
+  "english": "Paste ignore command limit with nbt restore",
+  "spanish": "Paste ignore command limit with nbt restore",
+  "description": "If enabled, then the command limit is ignored when pasting blocks with a block entity with the NBT restore option enabled. This seems to somehow fix an issue where the NBT restore would otherwise fail for many blocks with a low command rate.",
+  "spanishDescription": "Si está Habilitado, entonces el límite de comandos se ignora al pegar bloques con una entidad de bloque con la opción de restauración NBT habilitada. Esto parece solucionar un problema donde la restauración NBT fallaría de otro modo para muchos bloques con una tasa de comando baja.",
+  "kind": "bool",
+  "default": true
+ },
+ {
+  "category": "Generic",
+  "name": "pasteIgnoreEntities",
+  "english": "Paste ignore entities",
+  "spanish": "Paste ignore entities",
+  "description": "If enabled, then the Paste feature will not paste any entities",
+  "spanishDescription": "Si está Habilitado, entonces la función de Pegar no pegará ninguna entidad",
+  "kind": "bool",
+  "default": false
+ },
+ {
+  "category": "Generic",
+  "name": "pasteIgnoreInventories",
+  "english": "Paste ignore inventories",
+  "spanish": "Paste ignore inventories",
+  "description": "Don't paste inventory contents when pasting a schematic",
+  "spanishDescription": "No pegar el contenido del inventario al pegar un esquema",
+  "kind": "bool",
+  "default": false
+ },
+ {
+  "category": "Generic",
+  "name": "pasteToMcFunctionFiles",
+  "english": "Paste to mc function files",
+  "spanish": "Paste to mc function files",
+  "description": "If enabled, then instead of actually pasting schematics to the world, they are written as setblock commands into text files.",
+  "spanishDescription": "Si está Habilitado, en lugar de realmente pegar esquemas en el mundo, serán escritos como comandos setblock en archivos de texto.",
+  "kind": "bool",
+  "default": false
+ },
+ {
+  "category": "Generic",
+  "name": "pasteUseFillCommand",
+  "english": "Paste use fill command",
+  "spanish": "Paste use fill command",
+  "description": "If enabled, then instead of only using individual /setblock commands, the command-based Paste operation (which is used on servers) will also try to use /fill commands for any continuous areas of the same block. This has no effect in single player, since the mod sets the blocks directly in the integrated server's world in and doesn't use commands at all.",
+  "spanishDescription": "Si está Habilitado, en lugar de solo usar comandos individuales /setblock, la operación de Pegar basada en comandos (que se usa en servidores) también intentará usar comandos /fill para cualquier área continua del mismo bloque. Esto no tiene efecto en un jugador, ya que el mod establece los bloques directamente en el mundo del servidor integrado y no usa comandos en absoluto.",
+  "kind": "bool",
+  "default": true
+ },
+ {
+  "category": "Generic",
+  "name": "pasteUsingCommandsInSp",
+  "english": "Paste using commands in sp",
+  "spanish": "Paste using commands in sp",
+  "description": "This is a temporary hack workaround to use the command-based pasting also in single player, which allows using the render layer limited pasting in single player, which currently doesn't work with the direct world access pasting that single player normally uses. Note that this will have all the same NBT data restoration limitations that multiplayer pasting has normally.",
+  "spanishDescription": "Esta es una solución provisional temporal para usar la operación de pegado basada en comandos también en un jugador, lo cual permite usar el renderizado de capa limitado pegando en un jugador, que actualmente no funciona con el acceso directo al mundo pegando que normalmente usa un jugador. Ten en cuenta que esto tendrá todas las mismas limitaciones de restauración de datos NBT que el pegado en multijugador tiene normalmente.",
+  "kind": "bool",
+  "default": false
+ },
+ {
+  "category": "Generic",
+  "name": "pasteUsingServux",
+  "english": "Paste using servux",
+  "spanish": "Paste using servux",
+  "description": "Use Servux to paste a schematic directly to the server. This method is much faster than the traditional command-based method, and it supports restoring Entity NBT Data. NOTE: This feature requires 'entityDataSync' to be enabled via Servux on servers.",
+  "spanishDescription": "Usa Servux para pegar un esquema directamente en el servidor. Este método es mucho más rápido que el método tradicional basado en comandos, y permite restaurar datos NBT de entidades. NOTA: Esta función requiere activar 'entityDataSync' mediante Servux en servidores.",
+  "kind": "bool",
+  "default": true
+ },
+ {
+  "category": "Generic",
+  "name": "pickBlockAvoidDamageable",
+  "english": "Pick block avoid damageable",
+  "spanish": "Pick block avoid damageable",
+  "description": "Avoids replacing any damageable items in the hotbar",
+  "spanishDescription": "Evita reemplazar cualquier elemento dañable en la barra de acceso rápido",
+  "kind": "bool",
+  "default": true
+ },
+ {
+  "category": "Generic",
+  "name": "pickBlockAvoidTools",
+  "english": "Pick block avoid tools",
+  "spanish": "Pick block avoid tools",
+  "description": "Avoids replacing any tool items in the hotbar. This means any items that extend the vanilla ToolItem class.",
+  "spanishDescription": "Evita reemplazar cualquier elemento de herramienta en la barra de acceso rápido. Esto significa cualquier elemento que extienda la clase de Elemento de Herramienta vanilla.",
+  "kind": "bool",
+  "default": false
+ },
+ {
+  "category": "Generic",
+  "name": "pickBlockEnabled",
+  "english": "Pick Block Hotkeys",
+  "spanish": "Atajos de elegir bloque",
+  "description": "Enables the schematic world pick block hotkeys. There is also a hotkey for toggling this option to toggle those hotkeys... o.o",
+  "spanishDescription": "Habilita las teclas de acceso rápido de la función pick block en el mundo del esquema. También hay una tecla de acceso rápido para Alternar esta opción para Habilitar esas teclas de acceso rápido... o.o",
+  "kind": "bool",
+  "default": true
+ },
+ {
+  "category": "Generic",
+  "name": "pickBlockShulkers",
+  "english": "Pick block shulkers",
+  "spanish": "Pick block shulkers",
+  "description": "If enabled, then if the required item for the pick block is not found directly in the player's inventory, but there is a Shulker box that contains it, the Shulker Box will be switched to the player's hand instead",
+  "spanishDescription": "Si está Habilitado, entonces si el elemento requerido para el pick block no se encuentra directamente en el inventario del jugador, pero hay una caja Shulker que lo contiene, la Caja Shulker será cambiada a la mano del jugador en su lugar",
+  "kind": "bool",
+  "default": false
+ },
+ {
+  "category": "Generic",
+  "name": "pickBlockableSlots",
+  "english": "Pick blockable slots",
+  "spanish": "Pick blockable slots",
+  "description": "The hotbar slots that are allowed to be used for the schematic pick block",
+  "spanishDescription": "Los espacios de la barra de acceso rápido que se permiten usar para el pick block",
+  "kind": "string",
+  "default": "1,2,3,4,5"
+ },
+ {
+  "category": "Generic",
+  "name": "placementRestriction",
+  "english": "Placement Restriction",
+  "spanish": "Restricción de Colocación",
+  "description": "When enabled, the use key can only be used when holding the correct item for the targeted position, and the targeted position must have a missing block in the schematic",
+  "spanishDescription": "Cuando está Habilitado, la tecla de uso solo se puede utilizar cuando se sostiene el elemento correcto para la posición objetivo, y la posición objetivo debe tener un bloque faltante en el esquema",
+  "kind": "bool",
+  "default": false
+ },
+ {
+  "category": "Generic",
+  "name": "placementManagerThreadCount",
+  "english": "Placement manager thread count",
+  "spanish": "Placement manager thread count",
+  "description": "Set the max number of Placement Manager Threads NOTE: The default value (0) safely scales to your system's CPU core count, and the actual thread usage can be seen by enabling the debugHudPMThreads config for your F3 screen. NOTE: Just because you can technically allocate 16 threads, doesn't mean you should. Generally, 2 or 4 should be enough for most users.",
+  "spanishDescription": "Establece el número máximo de hilos del Administrador de colocaciones. NOTA: El valor predeterminado (0) se adapta de forma segura al número de núcleos de CPU de tu sistema, y el uso real de hilos puede verse habilitando la opción debugHudPMThreads para la pantalla F3. NOTA: Que técnicamente puedas asignar 16 hilos no significa que debas hacerlo. Por lo general, 2 o 4 hilos bastan para la mayoría de usuarios.",
+  "kind": "integer",
+  "default": 2,
+  "min": 2
+ },
+ {
+  "category": "Generic",
+  "name": "renderMaterialListInGuis",
+  "english": "Render material list in guis",
+  "spanish": "Render material list in guis",
+  "description": "Whether or not the material list should be rendered inside GUIs",
+  "spanishDescription": "Si la lista de materiales debe ser renderizada dentro de GUIs",
+  "kind": "bool",
+  "default": true
+ },
+ {
+  "category": "Generic",
+  "name": "renderThreadNoTimeout",
+  "english": "Render thread no timeout",
+  "spanish": "Render thread no timeout",
+  "description": "Removes the timeout from the rendering worker threads. If you get very stuttery rendering when moving around or dealing with large schematics, try disabling this. It will however make the schematic rendering a lot slower in some cases.",
+  "spanishDescription": "Elimina el tiempo de espera de los hilos de trabajo de renderizado. Si experimentas renderizado muy entrecortado al moverte o al tratar con esquemas grandes, intenta desactivar esto. Sin embargo, hará que el renderizado del esquema sea mucho más lento en algunos casos.",
+  "kind": "bool",
+  "default": true
+ },
+ {
+  "category": "Generic",
+  "name": "reverseOperationModeDirection",
+  "english": "Reverse operation mode direction",
+  "spanish": "Reverse operation mode direction",
+  "description": "If enabled, reverses the scroll direction used for cycling through operation modes while holding the operation mode change modifier key",
+  "spanishDescription": "Si está activado, invierte la dirección de desplazamiento usada para ciclar por los modos de operación mientras se mantiene la tecla modificadora de cambio de modo",
+  "kind": "bool",
+  "default": false
+ },
+ {
+  "category": "Generic",
+  "name": "serverNbtRequestRate",
+  "english": "Server nbt request rate",
+  "spanish": "Server nbt request rate",
+  "description": "Limit request rate for server entity data syncer",
+  "spanishDescription": "Limitar la tasa de solicitud para el sincronizador de datos de entidad del servidor",
+  "kind": "integer",
+  "default": 2
+ },
+ {
+  "category": "Generic",
+  "name": "signTextPaste",
+  "english": "Sign Text Paste",
+  "spanish": "Pegar texto del cartel",
+  "description": "Automatically set the text in the sign GUIs from the schematic",
+  "spanishDescription": "Establece automáticamente el texto en las GUIs de cartel desde el esquema",
+  "kind": "bool",
+  "default": true
+ },
+ {
+  "category": "Generic",
+  "name": "toolItem",
+  "english": "Tool item",
+  "spanish": "Tool item",
+  "description": "The item to use as the \"tool\" for selections etc.",
+  "spanishDescription": "El elemento a utilizar como la \"herramienta\" para selecciones, etc.",
+  "kind": "string",
+  "default": "minecraft:stick"
+ },
+ {
+  "category": "Generic",
+  "name": "toolItemEnabled",
+  "english": "Tool Item Enabled",
+  "spanish": "Elemento de herramienta habilitado",
+  "description": "If true, then the \"tool\" item can be used to control selections etc.",
+  "spanishDescription": "Si es verdadero, entonces el elemento \"herramienta\" puede usarse para controlar selecciones, etc.",
+  "kind": "bool",
+  "default": true
+ },
+ {
+  "category": "Generic",
+  "name": "toolItemComponents",
+  "english": "Tool item components",
+  "spanish": "Tool item components",
+  "description": "A Data Components-aware version of toolItem. Set to \"empty\" to disable. The syntax accepted is the same as the \"/give\" command.",
+  "spanishDescription": "Una versión consciente de Datos de Componentes de toolItem. Establecer en \"vacío\" para desactivar. La sintaxis aceptada es la misma que el comando \"/give\".",
+  "kind": "string",
+  "default": "empty"
+ },
+ {
+  "category": "Generic",
+  "name": "translationMode",
+  "english": "Translation mode",
+  "spanish": "Translation mode",
+  "description": "Configure the Translation 'Mode' to be used. Follow Vanilla, Follow MaLiLib, Independent, or OFF.",
+  "spanishDescription": "Configure el 'Modo' de traducción que se utilizará. Siga Vanilla, Siga MaLiLib, Independiente o APAGADO.",
+  "kind": "choice",
+  "default": "vanilla",
+  "choices": [
+   {
+    "value": "vanilla",
+    "english": "Follow Minecraft",
+    "spanish": "Seguir Minecraft"
+   },
+   {
+    "value": "malilib",
+    "english": "Follow MaLiLib",
+    "spanish": "Seguir MaLiLib"
+   },
+   {
+    "value": "independent",
+    "english": "Independent",
+    "spanish": "Independiente"
+   },
+   {
+    "value": "off",
+    "english": "Turn Off",
+    "spanish": "Desactivar"
+   }
+  ]
+ },
+ {
+  "category": "Generic",
+  "name": "unhideSchematicVCS",
+  "english": "Unhide schematic v c s",
+  "spanish": "Unhide schematic v c s",
+  "description": "Un-hides the Schematic VCS (Version Control System) menu button, and enables the hotkey and the VCS functionality in general. (This was called Schematic Projects before.) In general you should not be using this feature, unless you really know how it works and what it does. It somewhat changes how the area selections, placements and pasting works, in particular that there is also an area delete operation when pasting. Basically this feature is intended for iterative, in-place design work, and it allows you to easier create multiple versions/snapshots of the same build, and also to switch between the versions by deleting what is in the world first, and then pasting the next version in its place.",
+  "spanishDescription": "Muestra el botón del menú VCS de esquemas (Sistema de Control de Versiones) y habilita su atajo y funcionalidad en general. (Anteriormente llamado Proyectos de esquemas). En general, no deberías usar esta función a menos que realmente conozcas su funcionamiento y propósito. Modifica el funcionamiento de las selecciones de área, colocaciones y pegado, ya que también incluye una operación de eliminación al pegar. Básicamente está pensada para diseño iterativo in situ, permitiendo crear múltiples versiones/capturas de una construcción y alternar entre ellas eliminando primero lo existente en el mundo y pegando la siguiente versión en su lugar.",
+  "kind": "bool",
+  "default": false
+ },
+ {
+  "category": "InfoOverlays",
+  "name": "blockInfoLinesAlignment",
+  "english": "Block info lines alignment",
+  "spanish": "Block info lines alignment",
+  "description": "The alignment of the block info lines overlay",
+  "spanishDescription": "La alineación de la superposición de líneas de información del bloque",
+  "kind": "choice",
+  "default": "top_right",
+  "choices": [
+   {
+    "value": "top_left",
+    "english": "Top Left",
+    "spanish": "Arriba a la izquierda"
+   },
+   {
+    "value": "top_right",
+    "english": "Top Right",
+    "spanish": "Arriba a la derecha"
+   },
+   {
+    "value": "bottom_left",
+    "english": "Bottom Left",
+    "spanish": "Abajo a la izquierda"
+   },
+   {
+    "value": "bottom_right",
+    "english": "Bottom Right",
+    "spanish": "Abajo a la derecha"
+   },
+   {
+    "value": "center",
+    "english": "Center",
+    "spanish": "Centro"
+   }
+  ]
+ },
+ {
+  "category": "InfoOverlays",
+  "name": "blockInfoOverlayAlignment",
+  "english": "Block info overlay alignment",
+  "spanish": "Block info overlay alignment",
+  "description": "The alignment of the Block Info Overlay",
+  "spanishDescription": "La alineación de la Superposición de Información del Bloque",
+  "kind": "choice",
+  "default": "top_center",
+  "choices": [
+   {
+    "value": "center",
+    "english": "Center",
+    "spanish": "Centro"
+   },
+   {
+    "value": "top_center",
+    "english": "Top Center",
+    "spanish": "Centro Superior"
+   }
+  ]
+ },
+ {
+  "category": "InfoOverlays",
+  "name": "defaultSelectionMode",
+  "english": "Default selection mode",
+  "spanish": "Default selection mode",
+  "description": "Set the Default Selection Mode when creating new worlds. - In Simple mode, this creates a single selection box at [0, 0, 0]. - In Normal mode, you need to define each of the selections manually.",
+  "spanishDescription": "Establece el modo de selección predeterminado al crear nuevos mundos. - En modo Simple, crea una única caja de selección en [0, 0, 0]. - En modo Normal, debes definir cada una de las selecciones manualmente.",
+  "kind": "choice",
+  "default": "simple",
+  "choices": [
+   {
+    "value": "normal",
+    "english": "Normal",
+    "spanish": "Normal"
+   },
+   {
+    "value": "simple",
+    "english": "Simple",
+    "spanish": "Simple"
+   }
+  ]
+ },
+ {
+  "category": "InfoOverlays",
+  "name": "infoHudAlignment",
+  "english": "Info hud alignment",
+  "spanish": "Info hud alignment",
+  "description": "The alignment of the \"Info HUD\", used for the Material List, Schematic Verifier mismatch positions etc.",
+  "spanishDescription": "La alineación de la \"HUD de Información\", utilizada para la lista de Material, posiciones de discrepancia del Verificador de Esquemas, etc.",
+  "kind": "choice",
+  "default": "bottom_right",
+  "choices": [
+   {
+    "value": "top_left",
+    "english": "Top Left",
+    "spanish": "Arriba a la izquierda"
+   },
+   {
+    "value": "top_right",
+    "english": "Top Right",
+    "spanish": "Arriba a la derecha"
+   },
+   {
+    "value": "bottom_left",
+    "english": "Bottom Left",
+    "spanish": "Abajo a la izquierda"
+   },
+   {
+    "value": "bottom_right",
+    "english": "Bottom Right",
+    "spanish": "Abajo a la derecha"
+   },
+   {
+    "value": "center",
+    "english": "Center",
+    "spanish": "Centro"
+   }
+  ]
+ },
+ {
+  "category": "InfoOverlays",
+  "name": "toolHudAlignment",
+  "english": "Tool hud alignment",
+  "spanish": "Tool hud alignment",
+  "description": "The alignment of the \"tool HUD\", when holding the configured \"tool\"",
+  "spanishDescription": "Alineación del HUD de herramienta al sostener la herramienta configurada",
+  "kind": "choice",
+  "default": "bottom_left",
+  "choices": [
+   {
+    "value": "top_left",
+    "english": "Top Left",
+    "spanish": "Arriba a la izquierda"
+   },
+   {
+    "value": "top_right",
+    "english": "Top Right",
+    "spanish": "Arriba a la derecha"
+   },
+   {
+    "value": "bottom_left",
+    "english": "Bottom Left",
+    "spanish": "Abajo a la izquierda"
+   },
+   {
+    "value": "bottom_right",
+    "english": "Bottom Right",
+    "spanish": "Abajo a la derecha"
+   },
+   {
+    "value": "center",
+    "english": "Center",
+    "spanish": "Centro"
+   }
+  ]
+ },
+ {
+  "category": "InfoOverlays",
+  "name": "blockInfoLinesEnabled",
+  "english": "Block info lines enabled",
+  "spanish": "Block info lines enabled",
+  "description": "If enabled, then MiniHUD-style block info overlay is rendered for the looked-at block",
+  "spanishDescription": "Si está Habilitado, entonces se renderiza una superposición de información de bloques al estilo MiniHUD para el bloque observado",
+  "kind": "bool",
+  "default": true
+ },
+ {
+  "category": "InfoOverlays",
+  "name": "blockInfoLinesFontScale",
+  "english": "Block info lines font scale",
+  "spanish": "Block info lines font scale",
+  "description": "The font scale for the block info lines",
+  "spanishDescription": "La escala de fuente para las líneas de información del bloque",
+  "kind": "number",
+  "default": 0.5,
+  "min": 0,
+  "max": 10
+ },
+ {
+  "category": "InfoOverlays",
+  "name": "blockInfoLinesOffsetX",
+  "english": "Block info lines offset x",
+  "spanish": "Block info lines offset x",
+  "description": "The x offset of the block info lines from the selected edge",
+  "spanishDescription": "El desplazamiento x de las líneas de información del bloque desde el borde seleccionado",
+  "kind": "integer",
+  "default": 4,
+  "min": 0,
+  "max": 2000
+ },
+ {
+  "category": "InfoOverlays",
+  "name": "blockInfoLinesOffsetY",
+  "english": "Block info lines offset y",
+  "spanish": "Block info lines offset y",
+  "description": "The y offset of the block info lines from the selected edge",
+  "spanishDescription": "El desplazamiento y de las líneas de información del bloque desde el borde seleccionado",
+  "kind": "integer",
+  "default": 4,
+  "min": 0,
+  "max": 2000
+ },
+ {
+  "category": "InfoOverlays",
+  "name": "blockInfoOverlayOffsetY",
+  "english": "Block info overlay offset y",
+  "spanish": "Block info overlay offset y",
+  "description": "The y offset of the block info overlay from the selected edge",
+  "spanishDescription": "El desplazamiento y de la superposición de información del bloque desde el borde seleccionado",
+  "kind": "integer",
+  "default": 6,
+  "min": -2000,
+  "max": 2000
+ },
+ {
+  "category": "InfoOverlays",
+  "name": "blockInfoOverlayEnabled",
+  "english": "Block Info Overlay Rendering",
+  "spanish": "Renderizado de Superposición de Información sobre Bloques",
+  "description": "Enable Block Info Overlay rendering to show info about the looked-at block or verifier error marker, while holding the 'renderInfoOverlay' key NOTE: This feature requires 'entityDataSync' to be enabled via Servux on servers.",
+  "spanishDescription": "Activa el renderizado de la superposición de información de bloques para mostrar detalles del bloque observado o del marcador del verificador mientras mantienes pulsada la tecla 'renderInfoOverlay'. NOTA: Esta función requiere activar 'entityDataSync' mediante Servux en servidores.",
+  "kind": "bool",
+  "default": true
+ },
+ {
+  "category": "InfoOverlays",
+  "name": "infoHudMaxLines",
+  "english": "Info hud max lines",
+  "spanish": "Info hud max lines",
+  "description": "The maximum number of info lines to show on the HUD at once",
+  "spanishDescription": "El número máximo de líneas de información para mostrar en el HUD a la vez",
+  "kind": "integer",
+  "default": 10,
+  "min": 1,
+  "max": 128
+ },
+ {
+  "category": "InfoOverlays",
+  "name": "infoHudOffsetX",
+  "english": "Info hud offset x",
+  "spanish": "Info hud offset x",
+  "description": "The X offset of the Info HUD from the screen edge",
+  "spanishDescription": "El desplazamiento X del HUD de Información desde el borde de la pantalla",
+  "kind": "integer",
+  "default": 1,
+  "min": 0,
+  "max": 32000
+ },
+ {
+  "category": "InfoOverlays",
+  "name": "infoHudOffsetY",
+  "english": "Info hud offset y",
+  "spanish": "Info hud offset y",
+  "description": "The Y offset of the Info HUD from the screen edge",
+  "spanishDescription": "El desplazamiento Y del HUD de Información desde el borde de la pantalla",
+  "kind": "integer",
+  "default": 1,
+  "min": 0,
+  "max": 32000
+ },
+ {
+  "category": "InfoOverlays",
+  "name": "infoHudScale",
+  "english": "Info hud scale",
+  "spanish": "Info hud scale",
+  "description": "Scale factor for the generic Info HUD text",
+  "spanishDescription": "Factor de escala para el texto genérico del HUD de Información",
+  "kind": "number",
+  "default": 1,
+  "min": 0.1,
+  "max": 4
+ },
+ {
+  "category": "InfoOverlays",
+  "name": "infoOverlaysTargetFluids",
+  "english": "Info overlays target fluids",
+  "spanish": "Info overlays target fluids",
+  "description": "When enabled, the Block Info Overlay and Block Info Lines will be able to ray trace to fluid blocks instead of going through them",
+  "spanishDescription": "Si está habilitado, la superposición de información y las líneas de bloques podrán apuntar a bloques de fluidos en lugar de atravesarlos",
+  "kind": "bool",
+  "default": false
+ },
+ {
+  "category": "InfoOverlays",
+  "name": "materialListHudMaxLines",
+  "english": "Material list hud max lines",
+  "spanish": "Material list hud max lines",
+  "description": "The maximum number of items to show on the Material List Info HUD at once",
+  "spanishDescription": "El número máximo de elementos para mostrar en el HUD de Información de la Lista de Materiales a la vez",
+  "kind": "integer",
+  "default": 10,
+  "min": 1,
+  "max": 128
+ },
+ {
+  "category": "InfoOverlays",
+  "name": "materialListHudScale",
+  "english": "Material list hud scale",
+  "spanish": "Material list hud scale",
+  "description": "Scale factor for the Material List Info HUD",
+  "spanishDescription": "Factor de escala para el HUD de Información de la Lista de Materiales",
+  "kind": "number",
+  "default": 1,
+  "min": 0.1,
+  "max": 4
+ },
+ {
+  "category": "InfoOverlays",
+  "name": "statusInfoHud",
+  "english": "Status info hud",
+  "spanish": "Status info hud",
+  "description": "Enable a status info HUD renderer, which renders a few bits of status info, such as the current layer mode and renderers enabled state",
+  "spanishDescription": "Activa un indicador HUD de estado que muestra información esencial, como el modo de capa actual y el estado de activación de renderizadores",
+  "kind": "bool",
+  "default": false
+ },
+ {
+  "category": "InfoOverlays",
+  "name": "statusInfoHudAuto",
+  "english": "Status info hud auto",
+  "spanish": "Status info hud auto",
+  "description": "Allow automatically momentarily enabling the status info HUD \"when needed\", for example when creating a placement and having rendering disabled",
+  "spanishDescription": "Permite activar automáticamente el HUD de estado \"cuando sea necesario\", por ejemplo al crear una colocación teniendo el renderizado desactivado",
+  "kind": "bool",
+  "default": true
+ },
+ {
+  "category": "InfoOverlays",
+  "name": "toolHudOffsetX",
+  "english": "Tool hud offset x",
+  "spanish": "Tool hud offset x",
+  "description": "The X offset of the Info HUD from the screen edge",
+  "spanishDescription": "El desplazamiento X del HUD de Información de la Herramienta desde el borde de la pantalla",
+  "kind": "integer",
+  "default": 1,
+  "min": 0,
+  "max": 32000
+ },
+ {
+  "category": "InfoOverlays",
+  "name": "toolHudOffsetY",
+  "english": "Tool hud offset y",
+  "spanish": "Tool hud offset y",
+  "description": "The Y offset of the Info HUD from the screen edge",
+  "spanishDescription": "El desplazamiento Y del HUD de Información de la Herramienta desde el borde de la pantalla",
+  "kind": "integer",
+  "default": 1,
+  "min": 0,
+  "max": 32000
+ },
+ {
+  "category": "InfoOverlays",
+  "name": "toolHudScale",
+  "english": "Tool hud scale",
+  "spanish": "Tool hud scale",
+  "description": "Scale factor for the Tool HUD text",
+  "spanishDescription": "Factor de escala para el texto del HUD de Herramienta",
+  "kind": "number",
+  "default": 1,
+  "min": 0.1,
+  "max": 4
+ },
+ {
+  "category": "InfoOverlays",
+  "name": "verifierErrorHilightAlpha",
+  "english": "Verifier error hilight alpha",
+  "spanish": "Verifier error hilight alpha",
+  "description": "The alpha value of the error marker box sides",
+  "spanishDescription": "El valor alpha de los lados del cuadro de error del verificador",
+  "kind": "number",
+  "default": 0.2,
+  "min": 0,
+  "max": 1
+ },
+ {
+  "category": "InfoOverlays",
+  "name": "verifierErrorHilightMaxPositions",
+  "english": "Verifier error hilight max positions",
+  "spanish": "Verifier error hilight max positions",
+  "description": "The maximum number of mismatched positions to render at once in the Schematic Verifier overlay.",
+  "spanishDescription": "El número máximo de posiciones fuera de lugar para renderizar a la vez en la superposición del Verificador de Esquemas.",
+  "kind": "integer",
+  "default": 1000,
+  "min": 1,
+  "max": 1000000
+ },
+ {
+  "category": "InfoOverlays",
+  "name": "verifierOverlayEnabled",
+  "english": "Verifier Overlay Rendering",
+  "spanish": "Renderizado de Superposición del Verificador",
+  "description": "Enable Schematic Verifier marker overlay rendering",
+  "spanishDescription": "Habilitar renderizado de superposición del marcador del Verificador de Esquemas",
+  "kind": "bool",
+  "default": true
+ },
+ {
+  "category": "InfoOverlays",
+  "name": "warnDisabledRendering",
+  "english": "Warn disabled rendering",
+  "spanish": "Warn disabled rendering",
+  "description": "Should the warning message about being in a layer mode or having some of the rendering options disabled be shown when loading a new schematic or creating a new placement",
+  "spanishDescription": "¿Debería mostrarse el mensaje de advertencia sobre estar en un modo de capa o tener algunas de las opciones de renderizado deshabilitadas al cargar un nuevo esquema o crear una nueva colocación?",
+  "kind": "bool",
+  "default": true
+ },
+ {
+  "category": "Visuals",
+  "name": "enableAreaSelectionBoxesRendering",
+  "english": "Area Selection Boxes Rendering",
+  "spanish": "Renderizado de Cajas de Selección de Área",
+  "description": "Enable Area Selection boxes rendering",
+  "spanishDescription": "Habilitar renderizado de cajas de selección de área",
+  "kind": "toggle",
+  "default": true,
+  "keys": "",
+  "toggleSince": "0.27.14"
+ },
+ {
+  "category": "Visuals",
+  "name": "enablePlacementBoxesRendering",
+  "english": "Schematic Placement Boxes Rendering",
+  "spanish": "Renderizado de Cajas de Colocación de Esquemas",
+  "description": "Enable Schematic Placement boxes rendering",
+  "spanishDescription": "Habilitar renderizado de cajas de colocación",
+  "kind": "toggle",
+  "default": true,
+  "keys": "",
+  "toggleSince": "0.27.14"
+ },
+ {
+  "category": "Visuals",
+  "name": "enableRendering",
+  "english": "All Rendering",
+  "spanish": "Todo el Renderizado",
+  "description": "Main rendering toggle option. Enables/disables ALL mod rendering.",
+  "spanishDescription": "Opción principal de Alternar renderizado. Habilita/deshabilita TODO el renderizado del mod.",
+  "kind": "toggle",
+  "default": true,
+  "keys": "",
+  "toggleSince": "0.27.14"
+ },
+ {
+  "category": "Visuals",
+  "name": "enableSchematicBlocksRendering",
+  "english": "Schematic Blocks Rendering",
+  "spanish": "Renderizado de Bloques de Esquema",
+  "description": "Enables schematic block rendering. Disabling this allows you to only see the color overlay",
+  "spanishDescription": "Habilita el renderizado de bloques del esquema. Deshabilitar esto te permite ver solo la superposición de color",
+  "kind": "toggle",
+  "default": true,
+  "keys": "",
+  "toggleSince": "0.27.14"
+ },
+ {
+  "category": "Visuals",
+  "name": "enableSchematicFluidRendering",
+  "english": "Schematic Fluid Rendering",
+  "spanish": "Renderizado de Fluidos de Esquema",
+  "description": "Enables schematic fluid rendering. Disabling this allows you to see the blocks and overlays easier. This also culls the overlay where the Fluid was.",
+  "spanishDescription": "Habilita el renderizado de fluidos del esquema. Deshabilitar esto permite ver los bloques y superposiciones más fácilmente. Esto también corta la superposición donde estaba el Fluido.",
+  "kind": "toggle",
+  "default": true,
+  "keys": "",
+  "toggleSince": "0.27.14"
+ },
+ {
+  "category": "Visuals",
+  "name": "enableSchematicOverlay",
+  "english": "Schematic Overlay Rendering",
+  "spanish": "Renderizado de Superposición de Esquema",
+  "description": "The main toggle option for the schematic block overlay rendering",
+  "spanishDescription": "La opción principal de Alternar el renderizado de superposición de bloques del esquema",
+  "kind": "toggle",
+  "default": true,
+  "keys": "",
+  "toggleSince": "0.27.14"
+ },
+ {
+  "category": "Visuals",
+  "name": "enableSchematicOverlayCulling",
+  "english": "Schematic Overlay Culling",
+  "spanish": "Selección de superposición esquemática",
+  "description": "Cull most of the Schematic Overlay whenever it is surrounded by Full Blocks. This should help cut down the GPU lag by half or so while the Overlay Rendering is enabled. This feature works independently of overlayReducedInnerSides and should take priority over using it.",
+  "spanishDescription": "Oculta la mayor parte de la superposición del esquema cuando esté rodeada de bloques completos. Ayuda a reducir la carga de la GPU aproximadamente a la mitad mientras el renderizado de superposiciones está habilitado. Funciona de forma independiente de overlayReducedInnerSides y tiene prioridad sobre su uso.",
+  "kind": "toggle",
+  "default": true,
+  "keys": "",
+  "toggleSince": "0.19.61"
+ },
+ {
+  "category": "Visuals",
+  "name": "enableSchematicRendering",
+  "english": "Schematic Rendering",
+  "spanish": "Renderizado de Esquema",
+  "description": "Enable rendering the schematic and overlay",
+  "spanishDescription": "Habilitar renderizado del esquema y la superposición",
+  "kind": "toggle",
+  "default": true,
+  "keys": "",
+  "toggleSince": "0.27.14"
+ },
+ {
+  "category": "Visuals",
+  "name": "enableSchematicEntityHitboxes",
+  "english": "Schematic Entity Debug Hitboxes",
+  "spanish": "Cuadros de resultados de depuración de entidades esquemáticas",
+  "description": "Enables the schematic rendering of Entity Hitboxes while the Entity Hitbox renderer is enabled",
+  "spanishDescription": "Habilita la representación esquemática de Entity Hitboxes mientras el renderizador Entity Hitbox está habilitado",
+  "kind": "toggle",
+  "default": true,
+  "keys": "",
+  "toggleSince": "0.27.14"
+ },
+ {
+  "category": "Visuals",
+  "name": "enableSchematicFakeLighting",
+  "english": "Schematic Fake Lighting",
+  "spanish": "Iluminación falsa esquemática",
+  "description": "Enable the Fake Lighting Provider, which has always been the default before. Disable this to use a Vanilla lighting provider, and then enable \"renderAOModernEnable\" to get the full vanilla-like lighting effects. This is mainly useful for when using shaders.",
+  "spanishDescription": "Habilita el proveedor de iluminación simulada, que solía ser el predeterminado. Desactívalo para usar la iluminación vanilla y activa \"renderAOModernEnable\" para obtener los efectos de luz tipo vanilla. Útil principalmente al usar shaders.",
+  "kind": "toggle",
+  "default": true,
+  "keys": "",
+  "toggleSince": "0.27.14"
+ },
+ {
+  "category": "Visuals",
+  "name": "ghostBlockAlpha",
+  "english": "Ghost block alpha",
+  "spanish": "Ghost block alpha",
+  "description": "The alpha value of the ghost blocks, when rendering them as translucent. Note: You also need to enable the translucent rendering separately, using the 'renderBlocksAsTranslucent' option!",
+  "spanishDescription": "El valor alpha de los bloques fantasmas, cuando se renderizan como translúcidos. Nota: ¡También necesitas Habilitar el renderizado translúcido por separado, usando la opción 'renderBlocksAsTranslucent'!",
+  "kind": "number",
+  "default": 0.5,
+  "min": 0,
+  "max": 1
+ },
+ {
+  "category": "Visuals",
+  "name": "ignoreExistingFluids",
+  "english": "Ignore existing fluids",
+  "spanish": "Ignore existing fluids",
+  "description": "If enabled, then any fluid blocks are ignored as \"extra blocks\" and as \"wrong blocks\", ie. where the schematic has air or other blocks. Basically this makes building stuff under water a whole lot less annoying. Note: You will most likely also want to enable the 'renderCollidingSchematicBlocks' option at the same time, to allow the blocks to get rendered inside fluids.",
+  "spanishDescription": "Si está Habilitado, entonces cualquier bloque de fluido se ignora como \"bloques extra\" y como \"bloques incorrectos\", es decir, donde el esquema tiene aire u otros bloques. Básicamente, esto hace que construir cosas bajo agua sea mucho menos molesto. Nota: Es probable que también desees Habilitar la opción 'renderCollidingSchematicBlocks' al mismo tiempo, para permitir que los bloques se rendericen dentro de los fluidos.",
+  "kind": "bool",
+  "default": false
+ },
+ {
+  "category": "Visuals",
+  "name": "ignoreExistingBlocks",
+  "english": "Ignore existing blocks",
+  "spanish": "Ignore existing blocks",
+  "description": "Makes it so all blocks in ignorableExistingBlocks are ignored when building a schematic.",
+  "spanishDescription": "Hace que se ignoren todos los bloques indicados en ignorableExistingBlocks al construir un esquema.",
+  "kind": "bool",
+  "default": false
+ },
+ {
+  "category": "Visuals",
+  "name": "ignoreCropAge",
+  "english": "Ignore crop age",
+  "spanish": "Ignore crop age",
+  "description": "If enabled, differences in crop/plant age will be ignored when comparing block states, preventing crops at different growth stages from being marked as invalid/wrong state.",
+  "spanishDescription": "Si está habilitado, se ignorarán las diferencias de edad de cultivos o plantas al comparar estados de bloque, evitando que los cultivos en diferentes etapas de crecimiento se marquen como estado incorrecto o no válido.",
+  "kind": "bool",
+  "default": false
+ },
+ {
+  "category": "Visuals",
+  "name": "overlayReducedInnerSides",
+  "english": "Overlay Reduced Inner Sides",
+  "spanish": "Superposición de lados interiores reducidos",
+  "description": "If enabled, then the adjacent/touching inner sides for the block overlays are removed/not rendered",
+  "spanishDescription": "Si está Habilitado, los lados internos adyacentes/tocantes para las superposiciones de bloques se eliminan/no se renderizan",
+  "kind": "toggle",
+  "default": false,
+  "keys": "",
+  "toggleSince": "0.27.14"
+ },
+ {
+  "category": "Visuals",
+  "name": "placementBoxSideAlpha",
+  "english": "Placement box side alpha",
+  "spanish": "Placement box side alpha",
+  "description": "The alpha value of the sub-region boxes' side",
+  "spanishDescription": "El valor alpha de los lados de las cajas de subregión",
+  "kind": "number",
+  "default": 0.2,
+  "min": 0,
+  "max": 1
+ },
+ {
+  "category": "Visuals",
+  "name": "renderAOModernEnable",
+  "english": "AO Modern Processor",
+  "spanish": "Procesador OA moderno",
+  "description": "Enables a new Ambient Occlusion Processor which should fix issues where shadows aren't being applied correctly, but it can also cause Schematic Layers to have shadows from adjacent layers that can be distracting while your building.",
+  "spanishDescription": "Habilita un nuevo procesador de oclusión ambiental que debería corregir errores donde las sombras no se aplican correctamente, aunque puede hacer que las capas del esquema proyecten sombras de capas adyacentes que pueden distraer al construir.",
+  "kind": "toggle",
+  "default": false,
+  "keys": "",
+  "toggleSince": "0.27.14"
+ },
+ {
+  "category": "Visuals",
+  "name": "renderAreaSelectionBoxSides",
+  "english": "Render area selection box sides",
+  "spanish": "Render area selection box sides",
+  "description": "If enabled, then the area selection boxes will have their side quads rendered",
+  "spanishDescription": "Si está Habilitado, entonces las cajas de selección de área tendrán renderizados sus lados",
+  "kind": "bool",
+  "default": true
+ },
+ {
+  "category": "Visuals",
+  "name": "renderBlocksAsTranslucent",
+  "english": "Translucent Schematic Block Rendering",
+  "spanish": "Renderizado de bloques de Esquema como translúcidos",
+  "description": "If enabled, then the schematics are rendered using translucent \"ghost blocks\"",
+  "spanishDescription": "Si está Habilitado, entonces los esquemas se renderizan utilizando \"bloques fantasmas\" translúcidos",
+  "kind": "toggle",
+  "default": false,
+  "keys": "",
+  "toggleSince": "0.27.14"
+ },
+ {
+  "category": "Visuals",
+  "name": "renderEnableTranslucentResorting",
+  "english": "Render enable translucent resorting",
+  "spanish": "Render enable translucent resorting",
+  "description": "Enables Translucent Sorting for the schematic block translucent layer",
+  "spanishDescription": "Habilita el ordenamiento translúcido para la capa de bloques translúcidos del esquema",
+  "kind": "bool",
+  "default": true
+ },
+ {
+  "category": "Visuals",
+  "name": "renderCollidingSchematicBlocks",
+  "english": "Render Colliding Schematic Blocks",
+  "spanish": "Representar bloques esquemáticos en colisión",
+  "description": "If enabled, then blocks in the schematics are rendered also when there is already a (wrong) block in the client world. Probably mostly useful when trying to build something where there are snow layers or water in the way.",
+  "spanishDescription": "Si está Habilitado, entonces los bloques en los esquemas se renderizan también cuando ya hay un bloque (incorrecto) en el mundo del cliente. Probablemente sea más útil al intentar construir algo donde hay capas de nieve o agua en el camino.",
+  "kind": "toggle",
+  "default": false,
+  "keys": "",
+  "toggleSince": "0.27.14"
+ },
+ {
+  "category": "Visuals",
+  "name": "renderErrorMarkerConnections",
+  "english": "Render error marker connections",
+  "spanish": "Render error marker connections",
+  "description": "Render connecting lines between subsequent verifier highlight box corners. This was a rendering bug that some people experienced, but at least some players liked it and requested for it to stay, so this options \"restores\" it",
+  "spanishDescription": "Renderiza líneas conectoras entre esquinas subsiguientes del cuadro de resaltado del verificador. Esto era un error de renderizado que algunas personas experimentaron, pero al menos algunos jugadores lo disfrutaron y solicitaron que se quedara, así que esta opción \"restaura\" eso",
+  "kind": "bool",
+  "default": false
+ },
+ {
+  "category": "Visuals",
+  "name": "renderErrorMarkerSides",
+  "english": "Render error marker sides",
+  "spanish": "Render error marker sides",
+  "description": "If enabled, then the error markers in the Schematic Verifier will have (translucent) sides rendered instead of just the outline",
+  "spanishDescription": "Si está Habilitado, entonces los marcadores de error en el Verificador de Esquemas tendrán lados (translúcidos) renderizados en lugar de solo el contorno",
+  "kind": "bool",
+  "default": true
+ },
+ {
+  "category": "Visuals",
+  "name": "renderFakeLightingLevel",
+  "english": "Render fake lighting level",
+  "spanish": "Render fake lighting level",
+  "description": "The fixed Lighting level of the Fake Lighting Provider. Generally, you'll want this left alone at 15, but then you can manually adjust the brightness of the build. This will only work if \"renderAOModernEnable\" is enabled.",
+  "spanishDescription": "Nivel de iluminación fijo del proveedor de iluminación simulada. Generalmente conviene dejarlo en 15, pero permite ajustar manualmente el brillo de la construcción. Solo funciona si \"renderAOModernEnable\" está habilitado.",
+  "kind": "integer",
+  "default": 15,
+  "min": 0,
+  "max": 15
+ },
+ {
+  "category": "Visuals",
+  "name": "renderPlacementBoxSides",
+  "english": "Render placement box sides",
+  "spanish": "Render placement box sides",
+  "description": "If enabled, then the placed schematic sub-region boxes will have their side quads rendered",
+  "spanishDescription": "Si está Habilitado, entonces las cajas de subregión de esquema colocadas tendrán renderizados sus lados",
+  "kind": "bool",
+  "default": false
+ },
+ {
+  "category": "Visuals",
+  "name": "renderPlacementEnclosingBox",
+  "english": "Render placement enclosing box",
+  "spanish": "Render placement enclosing box",
+  "description": "If enabled, then an enclosing box is rendered around all the sub-regions in a schematic (placement)",
+  "spanishDescription": "Si está Habilitado, entonces se renderiza una caja envolvente alrededor de todas las subregiones en un esquema (colocación)",
+  "kind": "bool",
+  "default": true
+ },
+ {
+  "category": "Visuals",
+  "name": "renderPlacementEnclosingBoxSides",
+  "english": "Render placement enclosing box sides",
+  "spanish": "Render placement enclosing box sides",
+  "description": "If enabled, then the enclosing box around a schematic placement will have its side quads rendered",
+  "spanishDescription": "Si está Habilitado, entonces la caja envolvente alrededor de una colocación de esquema tendrá renderizados sus lados",
+  "kind": "bool",
+  "default": false
+ },
+ {
+  "category": "Visuals",
+  "name": "renderSchematicEntities",
+  "english": "Schematic Entity Rendering",
+  "spanish": "Representación esquemática de entidades",
+  "description": "If enabled, then entities in the schematics are rendered.",
+  "spanishDescription": "Si está habilitado, se renderizan las entidades de los esquemas.",
+  "kind": "toggle",
+  "default": true,
+  "keys": "",
+  "toggleSince": "0.27.14"
+ },
+ {
+  "category": "Visuals",
+  "name": "renderSchematicTileEntities",
+  "english": "Schematic Tile Entity Rendering",
+  "spanish": "Renderizado de entidades de bloque del esquema",
+  "description": "If enabled, then tile entities in the schematics are rendered. If the tile entity also has a block model, then they will still be rendered as a block.",
+  "spanishDescription": "Si está habilitado, se renderizan las entidades de bloque de los esquemas. Si la entidad de bloque también tiene modelo de bloque, se seguirá renderizando como bloque.",
+  "kind": "toggle",
+  "default": true,
+  "keys": "",
+  "toggleSince": "0.27.14"
+ },
+ {
+  "category": "Visuals",
+  "name": "renderTranslucentBlockInnerSides",
+  "english": "Schematic Translucent Block Inner Sides",
+  "spanish": "Lados interiores esquemáticos del bloque translúcido",
+  "description": "If enabled, then the model sides are also rendered for inner sides in the translucent mode",
+  "spanishDescription": "Si está Habilitado, entonces los lados del modelo también se renderizan para lados internos en el modo translúcido",
+  "kind": "toggle",
+  "default": false,
+  "keys": "",
+  "toggleSince": "0.27.14"
+ },
+ {
+  "category": "Visuals",
+  "name": "schematicOverlayEnableOutlines",
+  "english": "Schematic Overlay Outlines",
+  "spanish": "Contornos de Superposición de Esquema",
+  "description": "Enables rendering a wire frame outline for the schematic block overlay",
+  "spanishDescription": "Habilita el renderizado de un contorno de marco para la superposición de bloques del esquema",
+  "kind": "toggle",
+  "default": true,
+  "keys": "",
+  "toggleSince": "0.27.14"
+ },
+ {
+  "category": "Visuals",
+  "name": "schematicOverlayEnableSides",
+  "english": "Schematic Overlay Sides",
+  "spanish": "Lados de Superposición de Esquema",
+  "description": "Enables rendering translucent boxes/sides for the schematic block overlay",
+  "spanishDescription": "Habilita el renderizado de cajas/lados translúcidos para la superposición de bloques del esquema",
+  "kind": "toggle",
+  "default": true,
+  "keys": "",
+  "toggleSince": "0.27.14"
+ },
+ {
+  "category": "Visuals",
+  "name": "schematicOverlayModelOutline",
+  "english": "Schematic Overlay Model Outline",
+  "spanish": "Esquema del modelo de superposición esquemática",
+  "description": "If enabled, then the schematic overlay will use the block model vertices instead of the traditional full block overlay",
+  "spanishDescription": "Si está habilitado, la superposición del esquema utilizará los vértices del modelo de bloque en lugar de la superposición tradicional de bloque completo",
+  "kind": "toggle",
+  "default": true,
+  "keys": "",
+  "toggleSince": "0.27.14"
+ },
+ {
+  "category": "Visuals",
+  "name": "schematicOverlayModelSides",
+  "english": "Schematic Overlay Model Sides",
+  "spanish": "Lados del modelo de superposición esquemática",
+  "description": "If enabled, then the schematic overlay will use the block model quads instead of the traditional full block overlay",
+  "spanishDescription": "Si está habilitado, la superposición del esquema utilizará los lados del modelo de bloque en lugar de la superposición tradicional de bloque completo",
+  "kind": "toggle",
+  "default": true,
+  "keys": "",
+  "toggleSince": "0.27.14"
+ },
+ {
+  "category": "Visuals",
+  "name": "schematicOverlayOutlineWidth",
+  "english": "Schematic overlay outline width",
+  "spanish": "Schematic overlay outline width",
+  "description": "The line width of the block (model) outlines",
+  "spanishDescription": "El ancho de línea de los contornos de bloques (modelos)",
+  "kind": "number",
+  "default": 1,
+  "min": 0,
+  "max": 64
+ },
+ {
+  "category": "Visuals",
+  "name": "schematicOverlayOutlineWidthThrough",
+  "english": "Schematic overlay outline width through",
+  "spanish": "Schematic overlay outline width through",
+  "description": "The line width of the block (model) outlines, when the overlay is rendered through blocks",
+  "spanishDescription": "El ancho de línea de los contornos de bloques (modelos), cuando la superposición se renderiza a través de bloques",
+  "kind": "number",
+  "default": 3,
+  "min": 0,
+  "max": 64
+ },
+ {
+  "category": "Visuals",
+  "name": "schematicOverlayRenderThroughBlocks",
+  "english": "Schematic Overlay Render Through",
+  "spanish": "Renderizado de superposición esquemática",
+  "description": "If enabled, then the schematic overlay will be rendered through blocks. This is probably only useful once you are finished building and want to see any errors easier",
+  "spanishDescription": "Si está Habilitado, entonces la superposición del esquema se renderizará a través de bloques. Esto es probablemente solo útil cuando terminas de construir y quieres ver cualquier error más fácilmente",
+  "kind": "toggle",
+  "default": false,
+  "keys": "",
+  "toggleSince": "0.27.14"
+ },
+ {
+  "category": "Visuals",
+  "name": "schematicOverlayTypeDiffBlock",
+  "english": "Schematic Overlay Type Different Blocks",
+  "spanish": "Tipo de superposición esquemática de diferentes bloques",
+  "description": "Enables the schematic overlay for different blocks. See \"Generic.enableDifferentBlocks\" This overlay type highlights blocks that have the correct state, but a different block type from the same Block Tags group. Examples might include stairs or walls of the same shape, glass, concrete, etc; but a different material or color was used.",
+  "spanishDescription": "Habilita la superposición del esquema para bloques diferentes. Consulta \"Generic.enableDifferentBlocks\". Este tipo resalta bloques con el estado correcto pero con un tipo diferente dentro del mismo grupo de etiquetas. Por ejemplo: escaleras o muros con la misma forma, cristal, hormigón, etc., pero con otro material o color.",
+  "kind": "toggle",
+  "default": true,
+  "keys": "",
+  "toggleSince": "0.27.14"
+ },
+ {
+  "category": "Visuals",
+  "name": "schematicOverlayTypeExtra",
+  "english": "Schematic Overlay Type Extra",
+  "spanish": "Tipo de superposición esquemática adicional",
+  "description": "Enables the schematic overlay for extra blocks",
+  "spanishDescription": "Habilita la superposición del esquema para bloques extra",
+  "kind": "toggle",
+  "default": true,
+  "keys": "",
+  "toggleSince": "0.27.14"
+ },
+ {
+  "category": "Visuals",
+  "name": "schematicOverlayTypeMissing",
+  "english": "Schematic Overlay Type Missing",
+  "spanish": "Falta el tipo de superposición esquemática",
+  "description": "Enables the schematic overlay for missing blocks",
+  "spanishDescription": "Habilita la superposición del esquema para bloques faltantes",
+  "kind": "toggle",
+  "default": true,
+  "keys": "",
+  "toggleSince": "0.27.14"
+ },
+ {
+  "category": "Visuals",
+  "name": "schematicOverlayTypeWrongBlock",
+  "english": "Schematic Overlay Type Wrong Block",
+  "spanish": "Tipo de superposición esquemática Bloque incorrecto",
+  "description": "Enables the schematic overlay for wrong blocks",
+  "spanishDescription": "Habilita la superposición del esquema para bloques incorrectos",
+  "kind": "toggle",
+  "default": true,
+  "keys": "",
+  "toggleSince": "0.27.14"
+ },
+ {
+  "category": "Visuals",
+  "name": "schematicOverlayTypeWrongState",
+  "english": "Schematic Overlay Type Wrong State",
+  "spanish": "Tipo de superposición esquemática Estado incorrecto",
+  "description": "Enables the schematic overlay for wrong states",
+  "spanishDescription": "Habilita la superposición del esquema para estados incorrectos",
+  "kind": "toggle",
+  "default": true,
+  "keys": "",
+  "toggleSince": "0.27.14"
+ },
+ {
+  "category": "Colors",
+  "name": "areaSelectionBoxSideColor",
+  "english": "Area selection box side color",
+  "spanish": "Area selection box side color",
+  "description": "The color of the area selection boxes, when they are unselected",
+  "spanishDescription": "El color de las cajas de selección de área, cuando no están seleccionadas",
+  "kind": "color",
+  "default": "#30FFFFFF"
+ },
+ {
+  "category": "Colors",
+  "name": "hightlightBlockInInventoryColor",
+  "english": "Hightlight block in inventory color",
+  "spanish": "Hightlight block in inventory color",
+  "description": "The highlight color for the item of the looked at block",
+  "spanishDescription": "El color de resaltado para el ítem del bloque observado",
+  "kind": "color",
+  "default": "#30FF30FF"
+ },
+ {
+  "category": "Colors",
+  "name": "materialListHudItemCountsColor",
+  "english": "Material list hud item counts color",
+  "spanish": "Material list hud item counts color",
+  "description": "The color of the item count text in the Material List info HUD",
+  "spanishDescription": "El color del contador en el HUD de la Lista de Materiales",
+  "kind": "color",
+  "default": "#FFFFAA00"
+ },
+ {
+  "category": "Colors",
+  "name": "schematicRebuildBreakPlaceOverlayColor",
+  "english": "Schematic rebuild break place overlay color",
+  "spanish": "Schematic rebuild break place overlay color",
+  "description": "The color of Schematic Rebuild mode's break or place blocks selector overlay",
+  "spanishDescription": "El color de la superposición del selector de romper o colocar bloques en modo de Rehacer Esquema",
+  "kind": "color",
+  "default": "#4C33CC33"
+ },
+ {
+  "category": "Colors",
+  "name": "schematicRebuildBreakExceptPlaceOverlayColor",
+  "english": "Schematic rebuild break except place overlay color",
+  "spanish": "Schematic rebuild break except place overlay color",
+  "description": "The color of Schematic Rebuild mode's break all blocks except targeted selector overlay",
+  "spanishDescription": "El color de la superposición del selector para romper todos los bloques excepto el objetivo en modo de Rehacer Esquema",
+  "kind": "color",
+  "default": "#4CF03030"
+ },
+ {
+  "category": "Colors",
+  "name": "schematicRebuildReplaceOverlayColor",
+  "english": "Schematic rebuild replace overlay color",
+  "spanish": "Schematic rebuild replace overlay color",
+  "description": "The color of Schematic Rebuild mode's replace selector overlay",
+  "spanishDescription": "El color de la superposición del selector de reemplazo en modo de Rehacer Esquema",
+  "kind": "color",
+  "default": "#4CF0A010"
+ },
+ {
+  "category": "Colors",
+  "name": "schematicOverlayColorDiffBlock",
+  "english": "Schematic overlay color diff block",
+  "spanish": "Schematic overlay color diff block",
+  "description": "The color of the blocks overlay for different blocks of the same pre-defined types, and the block states match",
+  "spanishDescription": "El color de la superposición de bloques para bloques diferentes del mismo tipo predefinido, cuando los estados del bloque coinciden",
+  "kind": "color",
+  "default": "#30F8D650"
+ },
+ {
+  "category": "Colors",
+  "name": "schematicOverlayColorExtra",
+  "english": "Schematic overlay color extra",
+  "spanish": "Schematic overlay color extra",
+  "description": "The color of the blocks overlay for extra blocks",
+  "spanishDescription": "El color de la superposición de bloques extra",
+  "kind": "color",
+  "default": "#4CFF4CE6"
+ },
+ {
+  "category": "Colors",
+  "name": "schematicOverlayColorMissing",
+  "english": "Schematic overlay color missing",
+  "spanish": "Schematic overlay color missing",
+  "description": "The color of the blocks overlay for missing blocks",
+  "spanishDescription": "El color de la superposición de bloques faltantes",
+  "kind": "color",
+  "default": "#2C33B3E6"
+ },
+ {
+  "category": "Colors",
+  "name": "schematicOverlayColorWrongBlock",
+  "english": "Schematic overlay color wrong block",
+  "spanish": "Schematic overlay color wrong block",
+  "description": "The color of the blocks overlay for wrong blocks",
+  "spanishDescription": "El color de la superposición de bloques incorrectos",
+  "kind": "color",
+  "default": "#4CFF3333"
+ },
+ {
+  "category": "Colors",
+  "name": "schematicOverlayColorWrongState",
+  "english": "Schematic overlay color wrong state",
+  "spanish": "Schematic overlay color wrong state",
+  "description": "The color of the blocks overlay for wrong block states",
+  "spanishDescription": "El color de la superposición de estados de bloque incorrectos",
+  "kind": "color",
+  "default": "#4CFF9010"
+ },
+ {
+  "category": "Hotkeys",
+  "name": "addSelectionBox",
+  "english": "Add selection box",
+  "spanish": "Add selection box",
+  "description": "Add a new selection box (position 1) here",
+  "spanishDescription": "Agregar una nueva caja de selección (posición 1) aquí",
+  "kind": "hotkey",
+  "default": "M,A"
+ },
+ {
+  "category": "Hotkeys",
+  "name": "cloneSelection",
+  "english": "Clone selection",
+  "spanish": "Clone selection",
+  "description": "Quickly clone the current area selection. This basically just creates an in-memory-only schematic, and then creates a placement of that schematic and selects it, and also switches the tool mode to the Paste mode.",
+  "spanishDescription": "Clonar rápidamente la selección de área actual. Esto básicamente crea un esquema solo en memoria, y luego crea una colocación de ese esquema y la selecciona, y también cambia el modo de la Herramienta al modo Pegar.",
+  "kind": "hotkey",
+  "default": ""
+ },
+ {
+  "category": "Hotkeys",
+  "name": "deleteSelectionBox",
+  "english": "Delete selection box",
+  "spanish": "Delete selection box",
+  "description": "Delete the currently selected box",
+  "spanishDescription": "Eliminar la caja seleccionada actualmente",
+  "kind": "hotkey",
+  "default": ""
+ },
+ {
+  "category": "Hotkeys",
+  "name": "easyPlaceUseKey",
+  "english": "Easy place use key",
+  "spanish": "Easy place use key",
+  "description": "When the easyPlaceMode is enabled, this key is used for placing the blocks",
+  "spanishDescription": "Cuando el modo easyPlace está Habilitado, esta tecla se utiliza para colocar los bloques",
+  "kind": "hotkey",
+  "default": "MOUSE_RIGHT"
+ },
+ {
+  "category": "Hotkeys",
+  "name": "easyPlaceFirst",
+  "english": "Easy Place First",
+  "spanish": "Colocación fácil primero",
+  "description": "Toggle the Easy Place First on/off",
+  "spanishDescription": "Activar o desactivar Easy Place First",
+  "kind": "hotkey",
+  "default": ""
+ },
+ {
+  "category": "Hotkeys",
+  "name": "easyPlaceToggle",
+  "english": "Easy Place",
+  "spanish": "Colocación fácil",
+  "description": "Allows quickly toggling on/off the Easy Place mode",
+  "spanishDescription": "Permite Alternar rápidamente el modo Asistente Colocación On/Off",
+  "kind": "hotkey",
+  "default": ""
+ },
+ {
+  "category": "Hotkeys",
+  "name": "executeOperation",
+  "english": "Execute operation",
+  "spanish": "Execute operation",
+  "description": "Execute the currently selected tool operation with the current selection or placement in the Fill, Replace, Paste Schematic etc. modes",
+  "spanishDescription": "Ejecutar la operación de Herramienta seleccionada actualmente con la selección o colocación actual en los modos de Llenar, Reemplazar, Pegar Esquema etc.",
+  "kind": "hotkey",
+  "default": ""
+ },
+ {
+  "category": "Hotkeys",
+  "name": "invertGhostBlockRenderState",
+  "english": "Invert ghost block render state",
+  "spanish": "Invert ghost block render state",
+  "description": "Inverts the schematic/ghost block rendering status while this keybind is held down",
+  "spanishDescription": "Invierte el estado de renderizado de bloques fantasmas mientras se mantiene esta tecla asignada",
+  "kind": "hotkey",
+  "default": ""
+ },
+ {
+  "category": "Hotkeys",
+  "name": "invertOverlayRenderState",
+  "english": "Invert overlay render state",
+  "spanish": "Invert overlay render state",
+  "description": "Inverts the Overlay rendering status while this keybind is held down",
+  "spanishDescription": "Invierte el estado de renderizado de la superposición mientras se mantiene esta tecla asignada",
+  "kind": "hotkey",
+  "default": ""
+ },
+ {
+  "category": "Hotkeys",
+  "name": "layerModeNext",
+  "english": "Layer mode next",
+  "spanish": "Layer mode next",
+  "description": "Cycle the rendering mode (all, layers) forward",
+  "spanishDescription": "Ciclo del modo de renderizado (todos, capas) hacia adelante",
+  "kind": "hotkey",
+  "default": "M,PAGE_UP"
+ },
+ {
+  "category": "Hotkeys",
+  "name": "layerModePrevious",
+  "english": "Layer mode previous",
+  "spanish": "Layer mode previous",
+  "description": "Cycle the rendering mode (all, layers) backwards",
+  "spanishDescription": "Ciclo del modo de renderizado (todos, capas) hacia atrás",
+  "kind": "hotkey",
+  "default": "M,PAGE_DOWN"
+ },
+ {
+  "category": "Hotkeys",
+  "name": "layerNext",
+  "english": "Layer next",
+  "spanish": "Layer next",
+  "description": "Move the rendered layer selection up",
+  "spanishDescription": "Mover la selección de capa renderizada hacia arriba",
+  "kind": "hotkey",
+  "default": "PAGE_UP"
+ },
+ {
+  "category": "Hotkeys",
+  "name": "layerPrevious",
+  "english": "Layer previous",
+  "spanish": "Layer previous",
+  "description": "Move the rendered layer selection down",
+  "spanishDescription": "Mover la selección de capa renderizada hacia abajo",
+  "kind": "hotkey",
+  "default": "PAGE_DOWN"
+ },
+ {
+  "category": "Hotkeys",
+  "name": "layerSetHere",
+  "english": "Layer set here",
+  "spanish": "Layer set here",
+  "description": "Set the Render Layer to the player's current position",
+  "spanishDescription": "Establecer la capa de renderizado en la posición actual del jugador",
+  "kind": "hotkey",
+  "default": ""
+ },
+ {
+  "category": "Hotkeys",
+  "name": "nudgeSelectionNegative",
+  "english": "Nudge selection negative",
+  "spanish": "Nudge selection negative",
+  "description": "Nudge the current selection in the \"negative\" direction This is basically the same as mouse wheel down with the Nudge modifier pressed",
+  "spanishDescription": "Empujar la selección actual en la dirección \"negativa\" Esto es básicamente lo mismo que girar la rueda del ratón hacia abajo con el modificador de empujón presionado",
+  "kind": "hotkey",
+  "default": ""
+ },
+ {
+  "category": "Hotkeys",
+  "name": "nudgeSelectionPositive",
+  "english": "Nudge selection positive",
+  "spanish": "Nudge selection positive",
+  "description": "Nudge the current selection in the \"positive\" direction This is basically the same as mouse wheel up with the Nudge modifier pressed",
+  "spanishDescription": "Empujar la selección actual en la dirección \"positiva\" Esto es básicamente lo mismo que girar la rueda del ratón hacia arriba con el modificador de empujón presionado",
+  "kind": "hotkey",
+  "default": ""
+ },
+ {
+  "category": "Hotkeys",
+  "name": "moveEntireSelection",
+  "english": "Move entire selection",
+  "spanish": "Move entire selection",
+  "description": "Move the entire current selection here",
+  "spanishDescription": "Mover toda la selección actual aquí",
+  "kind": "hotkey",
+  "default": ""
+ },
+ {
+  "category": "Hotkeys",
+  "name": "openGuiAreaSettings",
+  "english": "Open gui area settings",
+  "spanish": "Open gui area settings",
+  "description": "Open the Area Settings GUI for the currently selected area",
+  "spanishDescription": "Abrir la GUI de Configuración del Área para el área actualmente seleccionada",
+  "kind": "hotkey",
+  "default": "KP_MULTIPLY"
+ },
+ {
+  "category": "Hotkeys",
+  "name": "openGuiLoadedSchematics",
+  "english": "Open gui loaded schematics",
+  "spanish": "Open gui loaded schematics",
+  "description": "Open the Loaded Schematic GUI",
+  "spanishDescription": "Abrir la GUI de Esquemas Cargados",
+  "kind": "hotkey",
+  "default": ""
+ },
+ {
+  "category": "Hotkeys",
+  "name": "openGuiMainMenu",
+  "english": "Open gui main menu",
+  "spanish": "Open gui main menu",
+  "description": "Open the Litematica main menu",
+  "spanishDescription": "Abrir el menú principal de Litematica",
+  "kind": "hotkey",
+  "default": "M"
+ },
+ {
+  "category": "Hotkeys",
+  "name": "openGuiMaterialList",
+  "english": "Open gui material list",
+  "spanish": "Open gui material list",
+  "description": "Open the Material List GUI for the currently selected schematic placement",
+  "spanishDescription": "Abrir la GUI de la Lista de Materiales para la colocación actual del esquema",
+  "kind": "hotkey",
+  "default": "M,L"
+ },
+ {
+  "category": "Hotkeys",
+  "name": "openGuiPlacementSettings",
+  "english": "Open gui placement settings",
+  "spanish": "Open gui placement settings",
+  "description": "Open the Placement Settings GUI for the currently selected placement or sub-region",
+  "spanishDescription": "Abrir la GUI de Configuración de Colocación para la colocación o subregión seleccionada actualmente",
+  "kind": "hotkey",
+  "default": "KP_MINUS"
+ },
+ {
+  "category": "Hotkeys",
+  "name": "openGuiSchematicPlacements",
+  "english": "Open gui schematic placements",
+  "spanish": "Open gui schematic placements",
+  "description": "Open the Schematic Placements GUI",
+  "spanishDescription": "Abre la interfaz de colocaciones de esquemas",
+  "kind": "hotkey",
+  "default": "M,P"
+ },
+ {
+  "category": "Hotkeys",
+  "name": "openGuiSchematicProjects",
+  "english": "Open gui schematic projects",
+  "spanish": "Open gui schematic projects",
+  "description": "Open the Schematic Projects GUI",
+  "spanishDescription": "Abrir la GUI de Proyectos de Esquemas",
+  "kind": "hotkey",
+  "default": ""
+ },
+ {
+  "category": "Hotkeys",
+  "name": "openGuiSchematicVerifier",
+  "english": "Open gui schematic verifier",
+  "spanish": "Open gui schematic verifier",
+  "description": "Open the Schematic Verifier GUI for the currently selected schematic placement",
+  "spanishDescription": "Abrir la GUI del Verificador de Esquemas para la colocación del esquema actualmente seleccionada",
+  "kind": "hotkey",
+  "default": "M,V"
+ },
+ {
+  "category": "Hotkeys",
+  "name": "openGuiSelectionManager",
+  "english": "Open gui selection manager",
+  "spanish": "Open gui selection manager",
+  "description": "Open the Area Selection manager GUI",
+  "spanishDescription": "Abrir la GUI del Gerente de Selección de Área",
+  "kind": "hotkey",
+  "default": "M,S"
+ },
+ {
+  "category": "Hotkeys",
+  "name": "openGuiSettings",
+  "english": "Open gui settings",
+  "spanish": "Open gui settings",
+  "description": "Open the Config GUI",
+  "spanishDescription": "Abrir la GUI de Configuraciones",
+  "kind": "hotkey",
+  "default": "M,C"
+ },
+ {
+  "category": "Hotkeys",
+  "name": "operationModeChangeModifier",
+  "english": "Operation mode change modifier",
+  "spanish": "Operation mode change modifier",
+  "description": "The modifier key to quickly change the operation mode. Hold this and scroll while holding the \"tool item\" to quickly cycle the mode.",
+  "spanishDescription": "La tecla modificadora para cambiar rápidamente el modo de operación. Mantén esto y desplázate mientras sostienes el \"elemento Herramienta\" para ciclos rápidos del modo.",
+  "kind": "hotkey",
+  "default": "LEFT_CONTROL"
+ },
+ {
+  "category": "Hotkeys",
+  "name": "pickBlockFirst",
+  "english": "Pick block first",
+  "spanish": "Pick block first",
+  "description": "A key to pick block the first schematic block ray traced to",
+  "spanishDescription": "Una tecla para elegir el primer bloque de esquema rayado a",
+  "kind": "hotkey",
+  "default": "MOUSE_MIDDLE"
+ },
+ {
+  "category": "Hotkeys",
+  "name": "pickBlockLast",
+  "english": "Pick block last",
+  "spanish": "Pick block last",
+  "description": "A key to pick block the last schematic block ray traced to, before the first (possible) client world block ray traced to. Basically this would get you the block you could place against an existing block.",
+  "spanishDescription": "Una tecla para elegir el último bloque esquema rayado a, antes del primer bloque (posible) del mundo del cliente rayado a. Básicamente esto obtendría el bloque que podrías colocar al lado de un bloque existente.",
+  "kind": "hotkey",
+  "default": ""
+ },
+ {
+  "category": "Hotkeys",
+  "name": "pickBlockToggle",
+  "english": "Pick Block",
+  "spanish": "Elegir bloque",
+  "description": "A hotkey to toggle the pick block toggle option in the Generic configs. This is provided as a quick way to enable or disable the pick block keys, if they interfere with something.",
+  "spanishDescription": "Atajo para alternar la opción de elegir bloque en las configuraciones genéricas. Permite activar o desactivar rápidamente las teclas de elegir bloque si interfieren con otra acción.",
+  "kind": "hotkey",
+  "default": "M,MOUSE_MIDDLE"
+ },
+ {
+  "category": "Hotkeys",
+  "name": "renderInfoOverlay",
+  "english": "Render info overlay",
+  "spanish": "Render info overlay",
+  "description": "The key that enables rendering the block info overlay. Use NONE for not requiring a key to be pressed, in addition to setting \"Allow Empty\" under the Advanced Keybind settings. Disable the similarly named option in the Visuals configs to disable the overlay completely. NOTE: This feature requires 'entityDataSync' to be enabled via Servux on servers.",
+  "spanishDescription": "Tecla que activa el renderizado de la superposición de información del bloque. Usa NONE para no requerir pulsar una tecla, además de activar \"Permitir vacío\" en los ajustes avanzados de asignación. Desactiva la opción correspondiente en Visuales si deseas desactivar la superposición por completo. NOTA: Esta función requiere activar 'entityDataSync' mediante Servux en servidores.",
+  "kind": "hotkey",
+  "default": "I"
+ },
+ {
+  "category": "Hotkeys",
+  "name": "renderOverlayThroughBlocks",
+  "english": "Render overlay through blocks",
+  "spanish": "Render overlay through blocks",
+  "description": "A hotkey to allow the overlays to render through blocks. This is just a quicker way to temporarily enable the same thing that the 'schematicOverlayRenderThroughBlocks' option in Visuals does.",
+  "spanishDescription": "Una tecla de acceso rápido para permitir que las superposiciones se rendericen a través de bloques. Esto es solo una forma más rápida de Habilitar temporalmente lo mismo que lo que hace la opción 'schematicOverlayRenderThroughBlocks' en Visuales.",
+  "kind": "hotkey",
+  "default": "RIGHT_CONTROL"
+ },
+ {
+  "category": "Hotkeys",
+  "name": "rerenderSchematic",
+  "english": "Rerender schematic",
+  "spanish": "Rerender schematic",
+  "description": "Hotkey to refresh/redraw only the schematic, instead of having to refresh the vanilla terrain too with F3 + A",
+  "spanishDescription": "Tecla de acceso rápido para refrescar/redibujar solo el esquema, en lugar de tener que refrescar también el terreno vanilla con F3 + A",
+  "kind": "hotkey",
+  "default": "F3,M"
+ },
+ {
+  "category": "Hotkeys",
+  "name": "saveAreaAsInMemorySchematic",
+  "english": "Save area as in memory schematic",
+  "spanish": "Save area as in memory schematic",
+  "description": "Save the current Area Selection as an in-memory Schematic",
+  "spanishDescription": "Guardar la Selección de Área actual como un Esquema en memoria",
+  "kind": "hotkey",
+  "default": ""
+ },
+ {
+  "category": "Hotkeys",
+  "name": "saveAreaAsSchematicToFile",
+  "english": "Save area as schematic to file",
+  "spanish": "Save area as schematic to file",
+  "description": "Save the current Area Selection as a Schematic to a file",
+  "spanishDescription": "Guardar la Selección de Área actual como un Esquema en un archivo",
+  "kind": "hotkey",
+  "default": "LEFT_CONTROL,LEFT_ALT,S"
+ },
+ {
+  "category": "Hotkeys",
+  "name": "schematicEditBreakAllExcept",
+  "english": "Schematic edit break all except",
+  "spanish": "Schematic edit break all except",
+  "description": "Modifier key to activate the \"break everything except\" mode/function in the Schematic Edit tool mode. Basically when you hold this key and punch a schematic block, all other blocks except this block will be removed from the schematic.",
+  "spanishDescription": "Tecla modificadora para activar el modo/función de \"romper todo excepto\" en el modo de Herramienta de Editar Esquema. Básicamente, cuando mantienes esta tecla y golpeas un bloque del esquema, todos los demás bloques excepto este se eliminarán del esquema.",
+  "kind": "hotkey",
+  "default": ""
+ },
+ {
+  "category": "Hotkeys",
+  "name": "schematicEditBreakPlaceAll",
+  "english": "Schematic edit break place all",
+  "spanish": "Schematic edit break place all",
+  "description": "Modifier key to activate the \"break all identical blocks\" function in the Schematic Edit tool mode",
+  "spanishDescription": "Tecla modificadora para activar la función de \"romper todos los bloques idénticos\" en el modo de Herramienta de Editar Esquema",
+  "kind": "hotkey",
+  "default": ""
+ },
+ {
+  "category": "Hotkeys",
+  "name": "schematicEditBreakPlaceDirection",
+  "english": "Schematic edit break place direction",
+  "spanish": "Schematic edit break place direction",
+  "description": "Modifier key to activate the directional/continuous break or place function in the Schematic Edit tool mode",
+  "spanishDescription": "Tecla modificadora para activar la función de romper o colocar por dirección/continua en el modo de Herramienta de Editar Esquema",
+  "kind": "hotkey",
+  "default": ""
+ },
+ {
+  "category": "Hotkeys",
+  "name": "schematicEditReplaceAll",
+  "english": "Schematic edit replace all",
+  "spanish": "Schematic edit replace all",
+  "description": "Modifier key to activate the \"replace all identical\" replace mode/function in the Schematic Edit tool mode",
+  "spanishDescription": "Tecla modificadora para activar el modo/función de 'reemplazar todos los idénticos' en el modo de Herramienta de Editar Esquema",
+  "kind": "hotkey",
+  "default": ""
+ },
+ {
+  "category": "Hotkeys",
+  "name": "schematicEditReplaceBlock",
+  "english": "Schematic edit replace block",
+  "spanish": "Schematic edit replace block",
+  "description": "Modifier key to activate the \"replace block type\" replace mode/function in the Schematic Edit tool mode",
+  "spanishDescription": "Tecla modificadora para activar el modo/función de 'reemplazar tipo de bloque' en el modo de Herramienta de Editar Esquema",
+  "kind": "hotkey",
+  "default": ""
+ },
+ {
+  "category": "Hotkeys",
+  "name": "schematicEditReplaceDirection",
+  "english": "Schematic edit replace direction",
+  "spanish": "Schematic edit replace direction",
+  "description": "Modifier key to activate the directional/continuous replace mode/function in the Schematic Edit tool mode",
+  "spanishDescription": "Tecla modificadora para activar el modo/función de reemplazo por dirección/continua en el modo de Herramienta de Editar Esquema",
+  "kind": "hotkey",
+  "default": ""
+ },
+ {
+  "category": "Hotkeys",
+  "name": "schematicEditReplaceSelection",
+  "english": "Schematic edit replace selection",
+  "spanish": "Schematic edit replace selection",
+  "description": "A hotkey to copy the blocks in the world within the area selection into the litematic. This feature was requested to be added from Litemoretica by Earthcomputer.",
+  "spanishDescription": "Atajo para copiar los bloques del mundo dentro de la selección de área al litematic. Función solicitada para añadir desde Litemoretica por Earthcomputer.",
+  "kind": "hotkey",
+  "default": ""
+ },
+ {
+  "category": "Hotkeys",
+  "name": "schematicPlacementRotation",
+  "english": "Schematic placement rotation",
+  "spanish": "Schematic placement rotation",
+  "description": "The schematic is rotated 90 degrees clockwise when pressed",
+  "spanishDescription": "El esquema se rota 90 grados en sentido horario cuando se presiona",
+  "kind": "hotkey",
+  "default": ""
+ },
+ {
+  "category": "Hotkeys",
+  "name": "schematicPlacementMirror",
+  "english": "Schematic placement mirror",
+  "spanish": "Schematic placement mirror",
+  "description": "The Schematic is mirror flipped when pressed",
+  "spanishDescription": "El Esquema se refleja al presionarse",
+  "kind": "hotkey",
+  "default": ""
+ },
+ {
+  "category": "Hotkeys",
+  "name": "schematicVCSDeleteBlockByPlacement",
+  "english": "Schematic v c s delete block by placement",
+  "spanish": "Schematic v c s delete block by placement",
+  "description": "A key to delete blocks from the world based on the currently selected version's placement. See Generic -> 'schematicVcsDeleteMode' for the delete mode/behavior",
+  "spanishDescription": "Tecla para eliminar bloques del mundo según la colocación de la versión seleccionada actualmente. Consulta Genérico -> 'schematicVcsDeleteMode' para el comportamiento de eliminación",
+  "kind": "hotkey",
+  "default": ""
+ },
+ {
+  "category": "Hotkeys",
+  "name": "schematicVersionCycleModifier",
+  "english": "Schematic version cycle modifier",
+  "spanish": "Schematic version cycle modifier",
+  "description": "The modifier key to hold to be able to use the mouse wheel to cycle through the schematic versions in the Version Control tool mode",
+  "spanishDescription": "La tecla modificadora que se mantiene para poder usar la rueda del ratón para cambiar entre las versiones de esquema en el modo de Herramienta de Control de Versiones",
+  "kind": "hotkey",
+  "default": ""
+ },
+ {
+  "category": "Hotkeys",
+  "name": "schematicVersionCycleNext",
+  "english": "Schematic version cycle next",
+  "spanish": "Schematic version cycle next",
+  "description": "A hotkey to cycle to the next schematic version in the Version Control tool mode",
+  "spanishDescription": "Una tecla de acceso rápido para cambiar a la siguiente versión de esquema en el modo de Herramienta de Control de Versiones",
+  "kind": "hotkey",
+  "default": ""
+ },
+ {
+  "category": "Hotkeys",
+  "name": "schematicVersionCyclePrevious",
+  "english": "Schematic version cycle previous",
+  "spanish": "Schematic version cycle previous",
+  "description": "A hotkey to cycle to the previous schematic version in the Version Control tool mode",
+  "spanishDescription": "Una tecla de acceso rápido para cambiar a la siguiente versión de esquema en el modo de Herramienta de Control de Versiones",
+  "kind": "hotkey",
+  "default": ""
+ },
+ {
+  "category": "Hotkeys",
+  "name": "selectionGrabModifier",
+  "english": "Selection grab modifier",
+  "spanish": "Selection grab modifier",
+  "description": "The modifier key to hold to \"grab\" a selection box or corner for cursor moving.",
+  "spanishDescription": "La tecla modificadora que se mantiene para \"agarrar\" una caja de selección o esquina para mover el cursor.",
+  "kind": "hotkey",
+  "default": ""
+ },
+ {
+  "category": "Hotkeys",
+  "name": "selectionGrow",
+  "english": "Selection grow",
+  "spanish": "Selection grow",
+  "description": "The action hotkey to auto-grow the selection box around any adjacent/diagonally connected blocks",
+  "spanishDescription": "La tecla de acción para hacer crecer automáticamente la caja de selección alrededor de cualquier bloque conectado adjunto/diagonalmente",
+  "kind": "hotkey",
+  "default": ""
+ },
+ {
+  "category": "Hotkeys",
+  "name": "selectionGrowModifier",
+  "english": "Selection grow modifier",
+  "spanish": "Selection grow modifier",
+  "description": "The modifier key to hold to grow or shrink a selection box while scrolling",
+  "spanishDescription": "La tecla modificadora que se mantiene para crecer o encoger una caja de selección mientras se desplaza",
+  "kind": "hotkey",
+  "default": ""
+ },
+ {
+  "category": "Hotkeys",
+  "name": "selectionNudgeModifier",
+  "english": "Selection nudge modifier",
+  "spanish": "Selection nudge modifier",
+  "description": "The modifier key to hold while scrolling to nudge the selected area or corner",
+  "spanishDescription": "La tecla modificadora que se mantiene mientras se desplaza para empujar el área o esquina seleccionada",
+  "kind": "hotkey",
+  "default": "LEFT_ALT"
+ },
+ {
+  "category": "Hotkeys",
+  "name": "selectionModeCycle",
+  "english": "Selection mode cycle",
+  "spanish": "Selection mode cycle",
+  "description": "Change the corner mode between Corners and Expand in the Area Selection mode",
+  "spanishDescription": "Cambiar el modo entre Esquinas y Cuboide en el modo de Selección de Área",
+  "kind": "hotkey",
+  "default": "LEFT_CONTROL,M"
+ },
+ {
+  "category": "Hotkeys",
+  "name": "selectionShrink",
+  "english": "Selection shrink",
+  "spanish": "Selection shrink",
+  "description": "The action hotkey to shrink the selection box so that there isn't any empty space (empty layers) on any side",
+  "spanishDescription": "La tecla de acción para reducir la caja de selección para que no haya espacio vacío (capas vacías) en ninguno de los lados",
+  "kind": "hotkey",
+  "default": ""
+ },
+ {
+  "category": "Hotkeys",
+  "name": "setAreaOrigin",
+  "english": "Set area origin",
+  "spanish": "Set area origin",
+  "description": "Set/move the origin point of the current area selection to the player's position",
+  "spanishDescription": "Establecer/mover el punto de origen de la selección de área actual a la posición del jugador",
+  "kind": "hotkey",
+  "default": ""
+ },
+ {
+  "category": "Hotkeys",
+  "name": "setSelectionBoxPosition1",
+  "english": "Set selection box position1",
+  "spanish": "Set selection box position1",
+  "description": "Set the first position of the currently selected box to the player's position",
+  "spanishDescription": "Establecer la primera posición de la caja de selección actualmente seleccionada a la posición del jugador",
+  "kind": "hotkey",
+  "default": ""
+ },
+ {
+  "category": "Hotkeys",
+  "name": "setSelectionBoxPosition2",
+  "english": "Set selection box position2",
+  "spanish": "Set selection box position2",
+  "description": "Set the second position of the currently selected box to the player's position",
+  "spanishDescription": "Establecer la segunda posición de la caja de selección actualmente seleccionada a la posición del jugador",
+  "kind": "hotkey",
+  "default": ""
+ },
+ {
+  "category": "Hotkeys",
+  "name": "toggleAllRendering",
+  "english": "All Rendering",
+  "spanish": "Todo el Renderizado",
+  "description": "Toggle all rendering on/off",
+  "spanishDescription": "Alternar todo el renderizado On/Off",
+  "kind": "hotkey",
+  "default": "M,R"
+ },
+ {
+  "category": "Hotkeys",
+  "name": "toggleAreaSelectionBoxesRendering",
+  "english": "Toggle area selection boxes rendering",
+  "spanish": "Toggle area selection boxes rendering",
+  "description": "Toggle Area Selection boxes rendering on/off",
+  "spanishDescription": "Alternar renderizado de cajas de selección de área On/Off",
+  "kind": "hotkey",
+  "default": ""
+ },
+ {
+  "category": "Hotkeys",
+  "name": "toggleSchematicRendering",
+  "english": "Schematic Rendering",
+  "spanish": "Renderizado de esquemas",
+  "description": "Toggle schematic rendering (blocks & overlay) on/off",
+  "spanishDescription": "Alternar renderizado de esquemas (bloques y superposición) On/Off",
+  "kind": "hotkey",
+  "default": "M,G"
+ },
+ {
+  "category": "Hotkeys",
+  "name": "toggleInfoOverlayRendering",
+  "english": "Info Overlay Rendering",
+  "spanish": "Renderizado de superposición de información",
+  "description": "Toggle the info overlay rendering (for hovered block info)",
+  "spanishDescription": "Alternar renderizado de superposición de información (para información del bloque en el cursor)",
+  "kind": "hotkey",
+  "default": ""
+ },
+ {
+  "category": "Hotkeys",
+  "name": "toggleOverlayRendering",
+  "english": "Overlay Rendering",
+  "spanish": "Renderizado de superposiciones",
+  "description": "Toggle the block overlay rendering on/off",
+  "spanishDescription": "Alternar el renderizado de superposición de bloques On/Off",
+  "kind": "hotkey",
+  "default": ""
+ },
+ {
+  "category": "Hotkeys",
+  "name": "toggleOverlayOutlineRendering",
+  "english": "Overlay Outline Rendering",
+  "spanish": "Renderizado de contornos de superposición",
+  "description": "Toggle the block overlay outline rendering on/off",
+  "spanishDescription": "Alternar el renderizado de contornos de superposición de bloques On/Off",
+  "kind": "hotkey",
+  "default": ""
+ },
+ {
+  "category": "Hotkeys",
+  "name": "toggleOverlaySideRendering",
+  "english": "Overlay Side Rendering",
+  "spanish": "Renderizado de lados de superposición",
+  "description": "Toggle the block overlay side rendering on/off",
+  "spanishDescription": "Alternar el renderizado de lados de superposición de bloques On/Off",
+  "kind": "hotkey",
+  "default": ""
+ },
+ {
+  "category": "Hotkeys",
+  "name": "togglePlacementBoxesRendering",
+  "english": "Placement Boxes Rendering",
+  "spanish": "Renderizado de cajas de colocación",
+  "description": "Toggle Schematic Placement boxes rendering on/off",
+  "spanishDescription": "Alternar renderizado de cajas de colocación de esquemas On/Off",
+  "kind": "hotkey",
+  "default": ""
+ },
+ {
+  "category": "Hotkeys",
+  "name": "togglePlacementRestriction",
+  "english": "Placement Restriction",
+  "spanish": "Restricción de colocación",
+  "description": "A hotkey to toggle the placement restriction mode",
+  "spanishDescription": "Tecla de acceso rápido para Alternar el modo de restricción de colocación",
+  "kind": "hotkey",
+  "default": ""
+ },
+ {
+  "category": "Hotkeys",
+  "name": "toggleSchematicBlockRendering",
+  "english": "Schematic Block Rendering",
+  "spanish": "Renderizado de bloques del esquema",
+  "description": "Toggle schematic block rendering on/off",
+  "spanishDescription": "Alternar renderizado de bloques de esquema On/Off",
+  "kind": "hotkey",
+  "default": ""
+ },
+ {
+  "category": "Hotkeys",
+  "name": "toggleSignTextPaste",
+  "english": "Sign Text Paste",
+  "spanish": "Pegado de texto de carteles",
+  "description": "Toggle the signTextPaste config value (in Generic category)",
+  "spanishDescription": "Alternar el valor de configuración de pegar texto en cartel (en la categoría Genérica)",
+  "kind": "hotkey",
+  "default": ""
+ },
+ {
+  "category": "Hotkeys",
+  "name": "toggleTranslucentRendering",
+  "english": "Translucent Rendering",
+  "spanish": "Renderizado translúcido",
+  "description": "Toggle translucent vs. opaque ghost block rendering",
+  "spanishDescription": "Alternar renderizado translúcido versus opaco de bloques fantasmas",
+  "kind": "hotkey",
+  "default": ""
+ },
+ {
+  "category": "Hotkeys",
+  "name": "toggleVerifierOverlayRendering",
+  "english": "Verifier Overlay Rendering",
+  "spanish": "Renderizado de superposición del verificador",
+  "description": "Toggle the Schematic Verifier overlay rendering",
+  "spanishDescription": "Alternar renderizado de superposición del Verificador de Esquemáticos",
+  "kind": "hotkey",
+  "default": ""
+ },
+ {
+  "category": "Hotkeys",
+  "name": "toolEnabledToggle",
+  "english": "Tool enabled toggle",
+  "spanish": "Tool enabled toggle",
+  "description": "The keybind to toggle the \"tool\" item functionality on/off",
+  "spanishDescription": "La tecla de acceso rápido para Alternar la funcionalidad del elemento \"Herramienta\" On/Off",
+  "kind": "hotkey",
+  "default": "M,T"
+ },
+ {
+  "category": "Hotkeys",
+  "name": "toolPlaceCorner1",
+  "english": "Tool place corner1",
+  "spanish": "Tool place corner1",
+  "description": "The button to use while holding the \"tool\" item to place the primary/first corner",
+  "spanishDescription": "El botón a usar mientras sostienes el \"elemento Herramienta\" para colocar la esquina principal/primer",
+  "kind": "hotkey",
+  "default": "MOUSE_LEFT"
+ },
+ {
+  "category": "Hotkeys",
+  "name": "toolPlaceCorner2",
+  "english": "Tool place corner2",
+  "spanish": "Tool place corner2",
+  "description": "The button to use while holding the \"tool\" item to place the second corner",
+  "spanishDescription": "El botón a usar mientras sostienes el \"elemento Herramienta\" para colocar la segunda esquina",
+  "kind": "hotkey",
+  "default": "MOUSE_RIGHT"
+ },
+ {
+  "category": "Hotkeys",
+  "name": "toolSelectElements",
+  "english": "Tool select elements",
+  "spanish": "Tool select elements",
+  "description": "The button to use to select corners or boxes while holding the \"tool\" item",
+  "spanishDescription": "El botón a usar para seleccionar esquinas o cajas mientras sostienes el \"elemento Herramienta\"",
+  "kind": "hotkey",
+  "default": "MOUSE_MIDDLE"
+ },
+ {
+  "category": "Hotkeys",
+  "name": "toolSelectModifierBlock1",
+  "english": "Tool select modifier block1",
+  "spanish": "Tool select modifier block1",
+  "description": "The modifier key to hold while using the 'toolSelectElements' hotkey, to select the primary block type to use in some of the tool modes",
+  "spanishDescription": "La tecla modificadora que debes sostener mientras usas la tecla de acceso rápido 'toolSelectElements', para seleccionar el tipo de bloque principal a usar en algunos de los modos de la Herramienta",
+  "kind": "hotkey",
+  "default": "LEFT_ALT"
+ },
+ {
+  "category": "Hotkeys",
+  "name": "toolSelectModifierBlock2",
+  "english": "Tool select modifier block2",
+  "spanish": "Tool select modifier block2",
+  "description": "The modifier key to hold while using the 'toolSelectElements' hotkey, to select the secondary block type to use in some of the tool modes",
+  "spanishDescription": "La tecla modificadora que debes sostener mientras usas la tecla de acceso rápido 'toolSelectElements', para seleccionar el tipo de bloque secundario a usar en algunos de los modos de la Herramienta",
+  "kind": "hotkey",
+  "default": "LEFT_SHIFT"
+ },
+ {
+  "category": "Hotkeys",
+  "name": "unloadCurrentSchematic",
+  "english": "Unload current schematic",
+  "spanish": "Unload current schematic",
+  "description": "Unloads the schematic of the currently selected placement,and thus also removes all placements created from it",
+  "spanishDescription": "Descarga el esquema de la colocación seleccionada actualmente, eliminando también todas las colocaciones creadas a partir de él",
+  "kind": "hotkey",
+  "default": ""
+ }
+]

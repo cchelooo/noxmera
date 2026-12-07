@@ -1,0 +1,3 @@
+# Keep the Windows executable portable without requiring the VC runtime installer.
+[target.'cfg(all(target_os = "windows", target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]

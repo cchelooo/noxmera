@@ -1,0 +1,3143 @@
+[
+  {
+    "mod": "jei",
+    "key": "search.searchCompletionEnabled",
+    "label": "Search completion enabled",
+    "spanish": "Completar la búsqueda",
+    "category": "search",
+    "kind": "bool",
+    "default": false
+  },
+  {
+    "mod": "jei",
+    "key": "search.maxSearchCompletionRows",
+    "label": "Max search completion rows",
+    "spanish": "Filas de sugerencias",
+    "category": "search",
+    "kind": "integer",
+    "default": 5,
+    "min": 1,
+    "max": 100
+  },
+  {
+    "mod": "jei",
+    "key": "search.centerSearch",
+    "label": "Center search",
+    "spanish": "Posición de la búsqueda",
+    "category": "search",
+    "kind": "choice",
+    "default": "STANDARD",
+    "choices": [
+      "STANDARD",
+      "CENTERED"
+    ]
+  },
+  {
+    "mod": "jei",
+    "key": "search.modNameSearchMode",
+    "label": "Mod name search mode",
+    "spanish": "Buscar por nombre del mod",
+    "category": "search",
+    "kind": "choice",
+    "default": "REQUIRE_PREFIX",
+    "choices": [
+      "ENABLED",
+      "REQUIRE_PREFIX",
+      "DISABLED"
+    ]
+  },
+  {
+    "mod": "jei",
+    "key": "search.tagSearchMode",
+    "label": "Tag search mode",
+    "spanish": "Buscar por etiquetas",
+    "category": "search",
+    "kind": "choice",
+    "default": "REQUIRE_PREFIX",
+    "choices": [
+      "ENABLED",
+      "REQUIRE_PREFIX",
+      "DISABLED"
+    ]
+  },
+  {
+    "mod": "jei",
+    "key": "search.tooltipSearchMode",
+    "label": "Tooltip search mode",
+    "spanish": "Buscar en descripciones",
+    "category": "search",
+    "kind": "choice",
+    "default": "ENABLED",
+    "choices": [
+      "ENABLED",
+      "REQUIRE_PREFIX",
+      "DISABLED"
+    ]
+  },
+  {
+    "mod": "jei",
+    "key": "search.colorSearchMode",
+    "label": "Color search mode",
+    "spanish": "Buscar por color",
+    "category": "search",
+    "kind": "choice",
+    "default": "DISABLED",
+    "choices": [
+      "ENABLED",
+      "REQUIRE_PREFIX",
+      "DISABLED"
+    ]
+  },
+  {
+    "mod": "jei",
+    "key": "search.identifierSearchMode",
+    "label": "Identifier search mode",
+    "spanish": "Buscar por identificador",
+    "category": "search",
+    "kind": "choice",
+    "default": "DISABLED",
+    "choices": [
+      "ENABLED",
+      "REQUIRE_PREFIX",
+      "DISABLED"
+    ]
+  },
+  {
+    "mod": "jei",
+    "key": "search.creativeTabSearchMode",
+    "label": "Creative tab search mode",
+    "spanish": "Buscar por pestaña creativa",
+    "category": "search",
+    "kind": "choice",
+    "default": "DISABLED",
+    "choices": [
+      "ENABLED",
+      "REQUIRE_PREFIX",
+      "DISABLED"
+    ]
+  },
+  {
+    "mod": "jei",
+    "key": "search.searchAdvancedTooltips",
+    "label": "Search advanced tooltips",
+    "spanish": "Buscar en descripciones avanzadas",
+    "category": "search",
+    "kind": "bool",
+    "default": false
+  },
+  {
+    "mod": "jei",
+    "key": "search.searchModIds",
+    "label": "Search mod ids",
+    "spanish": "Buscar identificadores de mods",
+    "category": "search",
+    "kind": "bool",
+    "default": true
+  },
+  {
+    "mod": "jei",
+    "key": "search.searchModAliases",
+    "label": "Search mod aliases",
+    "spanish": "Buscar alias de mods",
+    "category": "search",
+    "kind": "bool",
+    "default": true
+  },
+  {
+    "mod": "jei",
+    "key": "search.searchShortModNames",
+    "label": "Search short mod names",
+    "spanish": "Buscar nombres cortos de mods",
+    "category": "search",
+    "kind": "bool",
+    "default": false
+  },
+  {
+    "mod": "jei",
+    "key": "search.searchIngredientAliases",
+    "label": "Search ingredient aliases",
+    "spanish": "Buscar alias de ingredientes",
+    "category": "search",
+    "kind": "bool",
+    "default": true
+  },
+  {
+    "mod": "jei",
+    "key": "lists.drawBackground",
+    "label": "Draw background",
+    "spanish": "Fondo de las listas",
+    "category": "appearance",
+    "kind": "choice",
+    "default": "NONE",
+    "choices": [
+      "NONE",
+      "BACKGROUND",
+      "BORDER_ONLY",
+      "GRID"
+    ]
+  },
+  {
+    "mod": "jei",
+    "key": "lists.navigationMode",
+    "label": "Navigation mode",
+    "spanish": "Modo de navegación",
+    "category": "appearance",
+    "kind": "choice",
+    "default": "PAGED",
+    "choices": [
+      "PAGED",
+      "SCROLLING"
+    ]
+  },
+  {
+    "mod": "jei",
+    "key": "lists.navigationVisibility",
+    "label": "Navigation visibility",
+    "spanish": "Mostrar navegación",
+    "category": "appearance",
+    "kind": "choice",
+    "default": "ENABLED",
+    "choices": [
+      "ENABLED",
+      "AUTO_HIDE",
+      "DISABLED"
+    ]
+  },
+  {
+    "mod": "jei",
+    "key": "lists.shrinkToFit",
+    "label": "Shrink to fit",
+    "spanish": "Ajustar al espacio disponible",
+    "category": "appearance",
+    "kind": "bool",
+    "default": true
+  },
+  {
+    "mod": "jei",
+    "key": "ingredientList.maxRows",
+    "label": "Max rows",
+    "spanish": "Filas máximas",
+    "category": "appearance",
+    "kind": "integer",
+    "default": 16,
+    "min": 1,
+    "max": 100
+  },
+  {
+    "mod": "jei",
+    "key": "ingredientList.maxColumns",
+    "label": "Max columns",
+    "spanish": "Columnas máximas",
+    "category": "appearance",
+    "kind": "integer",
+    "default": 9,
+    "min": 2,
+    "max": 100
+  },
+  {
+    "mod": "jei",
+    "key": "ingredientList.horizontalAlignment",
+    "label": "Horizontal alignment",
+    "spanish": "Alineación horizontal",
+    "category": "appearance",
+    "kind": "choice",
+    "default": "RIGHT",
+    "choices": [
+      "LEFT",
+      "CENTER",
+      "RIGHT"
+    ]
+  },
+  {
+    "mod": "jei",
+    "key": "ingredientList.verticalAlignment",
+    "label": "Vertical alignment",
+    "spanish": "Alineación vertical",
+    "category": "appearance",
+    "kind": "choice",
+    "default": "TOP",
+    "choices": [
+      "TOP",
+      "CENTER",
+      "BOTTOM"
+    ]
+  },
+  {
+    "mod": "jei",
+    "key": "ingredientList.layoutMode",
+    "label": "Layout mode",
+    "spanish": "Distribución",
+    "category": "appearance",
+    "kind": "choice",
+    "default": "RECTANGULAR",
+    "choices": [
+      "RECTANGULAR",
+      "MAXIMIZE_AVAILABLE_SPACE"
+    ]
+  },
+  {
+    "mod": "jei",
+    "key": "ingredientList.ingredientSortStages",
+    "label": "Ingredient sort stages",
+    "spanish": "Orden de ingredientes",
+    "category": "appearance",
+    "kind": "list",
+    "default": [
+      "MOD_NAME",
+      "INGREDIENT_TYPE",
+      "CREATIVE_MENU"
+    ],
+    "choices": [
+      "MOD_NAME",
+      "INGREDIENT_TYPE",
+      "ALPHABETICAL",
+      "CREATIVE_MENU",
+      "TAG",
+      "ARMOR",
+      "MAX_DURABILITY"
+    ]
+  },
+  {
+    "mod": "jei",
+    "key": "ingredientList.toastReflowEnabled",
+    "label": "Toast reflow enabled",
+    "spanish": "Reubicar avisos",
+    "category": "appearance",
+    "kind": "bool",
+    "default": true
+  },
+  {
+    "mod": "jei",
+    "key": "ingredientList.compactInventoryEffects",
+    "label": "Compact inventory effects",
+    "spanish": "Efectos compactos en el inventario",
+    "category": "appearance",
+    "kind": "bool",
+    "default": true
+  },
+  {
+    "mod": "jei",
+    "key": "bookmarkList.maxRows",
+    "label": "Max rows",
+    "spanish": "Filas máximas",
+    "category": "favorites",
+    "kind": "integer",
+    "default": 16,
+    "min": 1,
+    "max": 100
+  },
+  {
+    "mod": "jei",
+    "key": "bookmarkList.maxColumns",
+    "label": "Max columns",
+    "spanish": "Columnas máximas",
+    "category": "favorites",
+    "kind": "integer",
+    "default": 9,
+    "min": 2,
+    "max": 100
+  },
+  {
+    "mod": "jei",
+    "key": "bookmarkList.horizontalAlignment",
+    "label": "Horizontal alignment",
+    "spanish": "Alineación horizontal",
+    "category": "favorites",
+    "kind": "choice",
+    "default": "LEFT",
+    "choices": [
+      "LEFT",
+      "CENTER",
+      "RIGHT"
+    ]
+  },
+  {
+    "mod": "jei",
+    "key": "bookmarkList.verticalAlignment",
+    "label": "Vertical alignment",
+    "spanish": "Alineación vertical",
+    "category": "favorites",
+    "kind": "choice",
+    "default": "TOP",
+    "choices": [
+      "TOP",
+      "CENTER",
+      "BOTTOM"
+    ]
+  },
+  {
+    "mod": "jei",
+    "key": "bookmarkList.layoutMode",
+    "label": "Layout mode",
+    "spanish": "Distribución",
+    "category": "favorites",
+    "kind": "choice",
+    "default": "RECTANGULAR",
+    "choices": [
+      "RECTANGULAR",
+      "MAXIMIZE_AVAILABLE_SPACE"
+    ]
+  },
+  {
+    "mod": "jei",
+    "key": "bookmarkList.addBookmarksToFrontEnabled",
+    "label": "Add bookmarks to front enabled",
+    "spanish": "Posición de nuevos favoritos",
+    "category": "favorites",
+    "kind": "choice",
+    "default": "END",
+    "choices": [
+      "END",
+      "FRONT"
+    ]
+  },
+  {
+    "mod": "jei",
+    "key": "bookmarkList.bookmarkOutputAsRecipe",
+    "label": "Bookmark output as recipe",
+    "spanish": "Guardar resultado como receta",
+    "category": "favorites",
+    "kind": "bool",
+    "default": true
+  },
+  {
+    "mod": "jei",
+    "key": "bookmarkList.dragToRearrangeBookmarksEnabled",
+    "label": "Drag to rearrange bookmarks enabled",
+    "spanish": "Reordenar favoritos al arrastrar",
+    "category": "favorites",
+    "kind": "bool",
+    "default": true
+  },
+  {
+    "mod": "jei",
+    "key": "bookmarkList.bookmarkTooltipPreview",
+    "label": "Bookmark tooltip preview",
+    "spanish": "Vista previa de favoritos",
+    "category": "favorites",
+    "kind": "bool",
+    "default": true
+  },
+  {
+    "mod": "jei",
+    "key": "bookmarkList.bookmarkTooltipIngredients",
+    "label": "Bookmark tooltip ingredients",
+    "spanish": "Ingredientes en favoritos",
+    "category": "favorites",
+    "kind": "bool",
+    "default": false
+  },
+  {
+    "mod": "jei",
+    "key": "bookmarkList.holdShiftToShowBookmarkTooltipFeatures",
+    "label": "Hold shift to show bookmark tooltip features",
+    "spanish": "Mantener Mayús para detalles",
+    "category": "favorites",
+    "kind": "bool",
+    "default": true
+  },
+  {
+    "mod": "jei",
+    "key": "input.guiResizeEnabled",
+    "label": "Gui resize enabled",
+    "spanish": "Permitir cambiar el tamaño",
+    "category": "general",
+    "kind": "bool",
+    "default": true
+  },
+  {
+    "mod": "jei",
+    "key": "input.dragDelayInMilliseconds",
+    "label": "Drag delay in milliseconds",
+    "spanish": "Espera para arrastrar (ms)",
+    "category": "general",
+    "kind": "integer",
+    "default": 150,
+    "min": 0,
+    "max": 1000
+  },
+  {
+    "mod": "jei",
+    "key": "input.smoothScrollingEnabled",
+    "label": "Smooth scrolling enabled",
+    "spanish": "Desplazamiento suave",
+    "category": "general",
+    "kind": "bool",
+    "default": true
+  },
+  {
+    "mod": "jei",
+    "key": "input.smoothScrollRate",
+    "label": "Smooth scroll rate",
+    "spanish": "Velocidad de desplazamiento",
+    "category": "general",
+    "kind": "integer",
+    "default": 9,
+    "min": 1,
+    "max": 50
+  },
+  {
+    "mod": "jei",
+    "key": "input.recipeSlotCyclingEnabled",
+    "label": "Recipe slot cycling enabled",
+    "spanish": "Alternar ingredientes de las recetas",
+    "category": "general",
+    "kind": "bool",
+    "default": true
+  },
+  {
+    "mod": "jei",
+    "key": "recipes.showTagRecipesEnabled",
+    "label": "Show tag recipes enabled",
+    "spanish": "Mostrar recetas de etiquetas",
+    "category": "recipes",
+    "kind": "bool",
+    "default": true
+  },
+  {
+    "mod": "jei",
+    "key": "recipes.recipeGuiHeight",
+    "label": "Recipe gui height",
+    "spanish": "Altura de las recetas",
+    "category": "recipes",
+    "kind": "integer",
+    "default": 350,
+    "min": 175,
+    "max": 2147483647
+  },
+  {
+    "mod": "jei",
+    "key": "recipes.recipeGuiWidth",
+    "label": "Recipe gui width",
+    "spanish": "Anchura de las recetas",
+    "category": "recipes",
+    "kind": "integer",
+    "default": 198,
+    "min": 198,
+    "max": 2147483647
+  },
+  {
+    "mod": "jei",
+    "key": "recipes.maxRecipeGuiColumns",
+    "label": "Max recipe gui columns",
+    "spanish": "Columnas de recetas",
+    "category": "recipes",
+    "kind": "integer",
+    "default": 2,
+    "min": 1,
+    "max": 10
+  },
+  {
+    "mod": "jei",
+    "key": "recipes.navigationMode",
+    "label": "Navigation mode",
+    "spanish": "Modo de navegación",
+    "category": "recipes",
+    "kind": "choice",
+    "default": "PAGED",
+    "choices": [
+      "PAGED",
+      "SCROLLING"
+    ]
+  },
+  {
+    "mod": "jei",
+    "key": "recipes.recipeSortingBookmarks",
+    "label": "Recipe sorting bookmarks",
+    "spanish": "Priorizar favoritos",
+    "category": "recipes",
+    "kind": "bool",
+    "default": true
+  },
+  {
+    "mod": "jei",
+    "key": "recipes.recipeSortingCraftable",
+    "label": "Recipe sorting craftable",
+    "spanish": "Priorizar recetas fabricables",
+    "category": "recipes",
+    "kind": "bool",
+    "default": true
+  },
+  {
+    "mod": "jei",
+    "key": "recipes.enableRecipesGuiIngredientsSummary",
+    "label": "Enable recipes gui ingredients summary",
+    "spanish": "Resumen de ingredientes",
+    "category": "recipes",
+    "kind": "bool",
+    "default": false
+  },
+  {
+    "mod": "jei",
+    "key": "tooltips.showCreativeTabNamesEnabled",
+    "label": "Show creative tab names enabled",
+    "spanish": "Mostrar pestañas creativas",
+    "category": "general",
+    "kind": "bool",
+    "default": false
+  },
+  {
+    "mod": "jei",
+    "key": "tooltips.tagContentTooltipEnabled",
+    "label": "Tag content tooltip enabled",
+    "spanish": "Mostrar contenido de etiquetas",
+    "category": "general",
+    "kind": "bool",
+    "default": true
+  },
+  {
+    "mod": "jei",
+    "key": "tooltips.hideSingleTagContentTooltipEnabled",
+    "label": "Hide single tag content tooltip enabled",
+    "spanish": "Ocultar etiquetas con un ingrediente",
+    "category": "general",
+    "kind": "bool",
+    "default": true
+  },
+  {
+    "mod": "jei",
+    "key": "lookups.lookupFluidContentsEnabled",
+    "label": "Lookup fluid contents enabled",
+    "spanish": "Consultar fluidos contenidos",
+    "category": "history",
+    "kind": "bool",
+    "default": false
+  },
+  {
+    "mod": "jei",
+    "key": "lookups.lookupBlockTagsEnabled",
+    "label": "Lookup block tags enabled",
+    "spanish": "Consultar etiquetas de bloques",
+    "category": "history",
+    "kind": "bool",
+    "default": true
+  },
+  {
+    "mod": "jei",
+    "key": "lookups.enabled",
+    "label": "Enabled",
+    "spanish": "Activado",
+    "category": "history",
+    "kind": "bool",
+    "default": false
+  },
+  {
+    "mod": "jei",
+    "key": "lookups.maxRows",
+    "label": "Max rows",
+    "spanish": "Filas máximas",
+    "category": "history",
+    "kind": "integer",
+    "default": 2,
+    "min": 1,
+    "max": 7
+  },
+  {
+    "mod": "jei",
+    "key": "lookups.maxColumns",
+    "label": "Max columns",
+    "spanish": "Columnas máximas",
+    "category": "history",
+    "kind": "integer",
+    "default": 9,
+    "min": 2,
+    "max": 100
+  },
+  {
+    "mod": "jei",
+    "key": "lookups.maxIngredients",
+    "label": "Max ingredients",
+    "spanish": "Ingredientes máximos",
+    "category": "history",
+    "kind": "integer",
+    "default": 100,
+    "min": 10,
+    "max": 1000
+  },
+  {
+    "mod": "jei",
+    "key": "lookups.displaySide",
+    "label": "Display side",
+    "spanish": "Lado del historial",
+    "category": "history",
+    "kind": "choice",
+    "default": "LEFT",
+    "choices": [
+      "LEFT",
+      "RIGHT"
+    ]
+  },
+  {
+    "mod": "jei",
+    "key": "cheating.giveMode",
+    "label": "Give mode",
+    "spanish": "Forma de entregar objetos",
+    "category": "advanced",
+    "kind": "choice",
+    "default": "MOUSE_PICKUP",
+    "choices": [
+      "INVENTORY",
+      "MOUSE_PICKUP"
+    ]
+  },
+  {
+    "mod": "jei",
+    "key": "cheating.cheatToHotbarUsingHotkeysEnabled",
+    "label": "Cheat to hotbar using hotkeys enabled",
+    "spanish": "Entregar a la barra con teclas",
+    "category": "advanced",
+    "kind": "bool",
+    "default": false
+  },
+  {
+    "mod": "jei",
+    "key": "cheating.showHiddenIngredients",
+    "label": "Show hidden ingredients",
+    "spanish": "Mostrar ingredientes ocultos",
+    "category": "advanced",
+    "kind": "bool",
+    "default": false
+  },
+  {
+    "mod": "jei",
+    "key": "advanced.catchRenderErrorsEnabled",
+    "label": "Catch render errors enabled",
+    "spanish": "Recuperarse de errores de dibujado",
+    "category": "advanced",
+    "kind": "bool",
+    "default": true
+  },
+  {
+    "mod": "jei",
+    "key": "advanced.recipeSyncWarningEnabled",
+    "label": "Recipe sync warning enabled",
+    "spanish": "Avisar de errores al sincronizar recetas",
+    "category": "advanced",
+    "kind": "bool",
+    "default": true
+  },
+  {
+    "mod": "jei",
+    "key": "advanced.lowMemorySlowSearchEnabled",
+    "label": "Low memory slow search enabled",
+    "spanish": "Búsqueda con menos memoria",
+    "category": "advanced",
+    "kind": "bool",
+    "default": false
+  },
+  {
+    "mod": "jei",
+    "key": "keys.key.jei.toggleOverlay",
+    "label": "Toggle overlay",
+    "spanish": "Mostrar u ocultar panel",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.unknown"
+    ],
+    "max": 1,
+    "modifiers": false,
+    "option": "key_key.jei.toggleOverlay"
+  },
+  {
+    "mod": "jei",
+    "key": "keys.key.jei.focusSearch",
+    "label": "Focus search",
+    "spanish": "Enfocar búsqueda",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.unknown"
+    ],
+    "max": 1,
+    "modifiers": false,
+    "option": "key_key.jei.focusSearch"
+  },
+  {
+    "mod": "jei",
+    "key": "keys.key.jei.previousPage",
+    "label": "Previous page",
+    "spanish": "Página anterior",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.unknown"
+    ],
+    "max": 1,
+    "modifiers": false,
+    "option": "key_key.jei.previousPage"
+  },
+  {
+    "mod": "jei",
+    "key": "keys.key.jei.nextPage",
+    "label": "Next page",
+    "spanish": "Página siguiente",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.unknown"
+    ],
+    "max": 1,
+    "modifiers": false,
+    "option": "key_key.jei.nextPage"
+  },
+  {
+    "mod": "jei",
+    "key": "keys.key.jei.toggleBookmarkOverlay",
+    "label": "Toggle bookmark overlay",
+    "spanish": "Mostrar favoritos",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.unknown"
+    ],
+    "max": 1,
+    "modifiers": false,
+    "option": "key_key.jei.toggleBookmarkOverlay"
+  },
+  {
+    "mod": "jei",
+    "key": "keys.key.jei.bookmark",
+    "label": "Bookmark",
+    "spanish": "Añadir a favoritos",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.a"
+    ],
+    "max": 1,
+    "modifiers": false,
+    "option": "key_key.jei.bookmark"
+  },
+  {
+    "mod": "jei",
+    "key": "keys.key.jei.showRecipe",
+    "label": "Show recipe",
+    "spanish": "Ver recetas",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.r"
+    ],
+    "max": 1,
+    "modifiers": false,
+    "option": "key_key.jei.showRecipe"
+  },
+  {
+    "mod": "jei",
+    "key": "keys.key.jei.showRecipe2",
+    "label": "Show recipe2",
+    "spanish": "Ver recetas (alternativa)",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.mouse.left"
+    ],
+    "max": 1,
+    "modifiers": false,
+    "option": "key_key.jei.showRecipe2"
+  },
+  {
+    "mod": "jei",
+    "key": "keys.key.jei.showUses",
+    "label": "Show uses",
+    "spanish": "Ver usos",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.u"
+    ],
+    "max": 1,
+    "modifiers": false,
+    "option": "key_key.jei.showUses"
+  },
+  {
+    "mod": "jei",
+    "key": "keys.key.jei.showUses2",
+    "label": "Show uses2",
+    "spanish": "Ver usos (alternativa)",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.mouse.right"
+    ],
+    "max": 1,
+    "modifiers": false,
+    "option": "key_key.jei.showUses2"
+  },
+  {
+    "mod": "jei",
+    "key": "keys.key.jei.transferRecipeBookmark",
+    "label": "Transfer recipe bookmark",
+    "spanish": "Transferir favorito",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.unknown"
+    ],
+    "max": 1,
+    "modifiers": false,
+    "option": "key_key.jei.transferRecipeBookmark"
+  },
+  {
+    "mod": "jei",
+    "key": "keys.key.jei.maxTransferRecipeBookmark",
+    "label": "Max transfer recipe bookmark",
+    "spanish": "Transferir favorito al máximo",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.unknown"
+    ],
+    "max": 1,
+    "modifiers": false,
+    "option": "key_key.jei.maxTransferRecipeBookmark"
+  },
+  {
+    "mod": "jei",
+    "key": "keys.key.jei.transferRecipeGui",
+    "label": "Transfer recipe gui",
+    "spanish": "Transferir receta",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.unknown"
+    ],
+    "max": 1,
+    "modifiers": false,
+    "option": "key_key.jei.transferRecipeGui"
+  },
+  {
+    "mod": "jei",
+    "key": "keys.key.jei.maxTransferRecipeGui",
+    "label": "Max transfer recipe gui",
+    "spanish": "Transferir receta al máximo",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.unknown"
+    ],
+    "max": 1,
+    "modifiers": false,
+    "option": "key_key.jei.maxTransferRecipeGui"
+  },
+  {
+    "mod": "jei",
+    "key": "keys.key.jei.quickMove",
+    "label": "Quick move",
+    "spanish": "Mover rápidamente",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.unknown"
+    ],
+    "max": 1,
+    "modifiers": false,
+    "option": "key_key.jei.quickMove"
+  },
+  {
+    "mod": "jei",
+    "key": "keys.key.jei.shareToChat",
+    "label": "Share to chat",
+    "spanish": "Compartir en el chat",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.unknown"
+    ],
+    "max": 1,
+    "modifiers": false,
+    "option": "key_key.jei.shareToChat"
+  },
+  {
+    "mod": "jei",
+    "key": "keys.key.jei.clearSearchBar",
+    "label": "Clear search bar",
+    "spanish": "Vaciar búsqueda",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.mouse.right"
+    ],
+    "max": 1,
+    "modifiers": false,
+    "option": "key_key.jei.clearSearchBar"
+  },
+  {
+    "mod": "jei",
+    "key": "keys.key.jei.previousSearch",
+    "label": "Previous search",
+    "spanish": "Búsqueda anterior",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.up"
+    ],
+    "max": 1,
+    "modifiers": false,
+    "option": "key_key.jei.previousSearch"
+  },
+  {
+    "mod": "jei",
+    "key": "keys.key.jei.nextSearch",
+    "label": "Next search",
+    "spanish": "Búsqueda siguiente",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.down"
+    ],
+    "max": 1,
+    "modifiers": false,
+    "option": "key_key.jei.nextSearch"
+  },
+  {
+    "mod": "jei",
+    "key": "keys.key.jei.toggleCheatMode",
+    "label": "Toggle cheat mode",
+    "spanish": "Cambiar entrega de objetos",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.unknown"
+    ],
+    "max": 1,
+    "modifiers": false,
+    "option": "key_key.jei.toggleCheatMode"
+  },
+  {
+    "mod": "jei",
+    "key": "keys.key.jei.cheatOneItem",
+    "label": "Cheat one item",
+    "spanish": "Entregar un objeto",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.mouse.left"
+    ],
+    "max": 1,
+    "modifiers": false,
+    "option": "key_key.jei.cheatOneItem"
+  },
+  {
+    "mod": "jei",
+    "key": "keys.key.jei.cheatOneItem2",
+    "label": "Cheat one item2",
+    "spanish": "Entregar un objeto (alternativa)",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.mouse.right"
+    ],
+    "max": 1,
+    "modifiers": false,
+    "option": "key_key.jei.cheatOneItem2"
+  },
+  {
+    "mod": "jei",
+    "key": "keys.key.jei.cheatItemStack",
+    "label": "Cheat item stack",
+    "spanish": "Entregar pila",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.unknown"
+    ],
+    "max": 1,
+    "modifiers": false,
+    "option": "key_key.jei.cheatItemStack"
+  },
+  {
+    "mod": "jei",
+    "key": "keys.key.jei.cheatItemStack2",
+    "label": "Cheat item stack2",
+    "spanish": "Entregar pila (alternativa)",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.mouse.middle"
+    ],
+    "max": 1,
+    "modifiers": false,
+    "option": "key_key.jei.cheatItemStack2"
+  },
+  {
+    "mod": "jei",
+    "key": "keys.key.jei.toggleCheatModeConfigButton",
+    "label": "Toggle cheat mode config button",
+    "spanish": "Entrega desde ajustes",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.unknown"
+    ],
+    "max": 1,
+    "modifiers": false,
+    "option": "key_key.jei.toggleCheatModeConfigButton"
+  },
+  {
+    "mod": "jei",
+    "key": "keys.key.jei.toggleEditMode",
+    "label": "Toggle edit mode",
+    "spanish": "Cambiar modo de edición",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.unknown"
+    ],
+    "max": 1,
+    "modifiers": false,
+    "option": "key_key.jei.toggleEditMode"
+  },
+  {
+    "mod": "jei",
+    "key": "keys.key.jei.toggleHideIngredient",
+    "label": "Toggle hide ingredient",
+    "spanish": "Ocultar ingrediente",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.unknown"
+    ],
+    "max": 1,
+    "modifiers": false,
+    "option": "key_key.jei.toggleHideIngredient"
+  },
+  {
+    "mod": "jei",
+    "key": "keys.key.jei.toggleWildcardHideIngredient",
+    "label": "Toggle wildcard hide ingredient",
+    "spanish": "Ocultar variantes del ingrediente",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.unknown"
+    ],
+    "max": 1,
+    "modifiers": false,
+    "option": "key_key.jei.toggleWildcardHideIngredient"
+  },
+  {
+    "mod": "jei",
+    "key": "keys.key.jei.recipeBack",
+    "label": "Recipe back",
+    "spanish": "Receta anterior",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.backspace"
+    ],
+    "max": 1,
+    "modifiers": false,
+    "option": "key_key.jei.recipeBack"
+  },
+  {
+    "mod": "jei",
+    "key": "keys.key.jei.recipeForward",
+    "label": "Recipe forward",
+    "spanish": "Receta siguiente",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.unknown"
+    ],
+    "max": 1,
+    "modifiers": false,
+    "option": "key_key.jei.recipeForward"
+  },
+  {
+    "mod": "jei",
+    "key": "keys.key.jei.previousRecipePage",
+    "label": "Previous recipe page",
+    "spanish": "Página de recetas anterior",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.page.up"
+    ],
+    "max": 1,
+    "modifiers": false,
+    "option": "key_key.jei.previousRecipePage"
+  },
+  {
+    "mod": "jei",
+    "key": "keys.key.jei.nextRecipePage",
+    "label": "Next recipe page",
+    "spanish": "Página de recetas siguiente",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.page.down"
+    ],
+    "max": 1,
+    "modifiers": false,
+    "option": "key_key.jei.nextRecipePage"
+  },
+  {
+    "mod": "jei",
+    "key": "keys.key.jei.pauseRecipeCycling",
+    "label": "Pause recipe cycling",
+    "spanish": "Pausar alternancia de ingredientes",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.left.shift"
+    ],
+    "max": 1,
+    "modifiers": false,
+    "option": "key_key.jei.pauseRecipeCycling"
+  },
+  {
+    "mod": "jei",
+    "key": "keys.key.jei.previousCategory",
+    "label": "Previous category",
+    "spanish": "Categoría anterior",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.unknown"
+    ],
+    "max": 1,
+    "modifiers": false,
+    "option": "key_key.jei.previousCategory"
+  },
+  {
+    "mod": "jei",
+    "key": "keys.key.jei.nextCategory",
+    "label": "Next category",
+    "spanish": "Categoría siguiente",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.unknown"
+    ],
+    "max": 1,
+    "modifiers": false,
+    "option": "key_key.jei.nextCategory"
+  },
+  {
+    "mod": "jei",
+    "key": "keys.key.jei.closeRecipeGui",
+    "label": "Close recipe gui",
+    "spanish": "Cerrar recetas",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.escape"
+    ],
+    "max": 1,
+    "modifiers": false,
+    "option": "key_key.jei.closeRecipeGui"
+  },
+  {
+    "mod": "jei",
+    "key": "keys.key.jei.copy.recipe.id",
+    "label": "Copy recipe id",
+    "spanish": "Copiar identificador de receta",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.unknown"
+    ],
+    "max": 1,
+    "modifiers": false,
+    "option": "key_key.jei.copy.recipe.id"
+  },
+  {
+    "mod": "rei",
+    "key": "basics.cheating",
+    "label": "Cheating",
+    "spanish": "Entrega de objetos",
+    "category": "general",
+    "kind": "choice",
+    "default": "OFF",
+    "choices": [
+      "OFF",
+      "ON",
+      "WHEN_CREATIVE"
+    ]
+  },
+  {
+    "mod": "rei",
+    "key": "basics.favoritesEnabled",
+    "label": "Favorites enabled",
+    "spanish": "Mostrar favoritos",
+    "category": "general",
+    "kind": "bool",
+    "default": true
+  },
+  {
+    "mod": "rei",
+    "key": "basics.reduceMotion",
+    "label": "Reduce motion",
+    "spanish": "Reducir movimiento",
+    "category": "general",
+    "kind": "bool",
+    "default": false
+  },
+  {
+    "mod": "rei",
+    "key": "basics.keyBindings.recipeKeybind",
+    "label": "Recipe keybind",
+    "spanish": "Ver recetas",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.r"
+    ],
+    "max": 1,
+    "modifiers": true
+  },
+  {
+    "mod": "rei",
+    "key": "basics.keyBindings.usageKeybind",
+    "label": "Usage keybind",
+    "spanish": "Ver usos",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.u"
+    ],
+    "max": 1,
+    "modifiers": true
+  },
+  {
+    "mod": "rei",
+    "key": "basics.keyBindings.hideKeybind",
+    "label": "Hide keybind",
+    "spanish": "Mostrar u ocultar",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "ctrl key.keyboard.o"
+    ],
+    "max": 1,
+    "modifiers": true
+  },
+  {
+    "mod": "rei",
+    "key": "basics.keyBindings.previousPageKeybind",
+    "label": "Previous page keybind",
+    "spanish": "Página anterior",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.unknown"
+    ],
+    "max": 1,
+    "modifiers": true
+  },
+  {
+    "mod": "rei",
+    "key": "basics.keyBindings.nextPageKeybind",
+    "label": "Next page keybind",
+    "spanish": "Página siguiente",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.unknown"
+    ],
+    "max": 1,
+    "modifiers": true
+  },
+  {
+    "mod": "rei",
+    "key": "basics.keyBindings.focusSearchFieldKeybind",
+    "label": "Focus search field keybind",
+    "spanish": "Enfocar búsqueda",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.unknown"
+    ],
+    "max": 1,
+    "modifiers": true
+  },
+  {
+    "mod": "rei",
+    "key": "basics.keyBindings.copyRecipeIdentifierKeybind",
+    "label": "Copy recipe identifier keybind",
+    "spanish": "Copiar identificador de receta",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.mouse.middle"
+    ],
+    "max": 1,
+    "modifiers": true
+  },
+  {
+    "mod": "rei",
+    "key": "basics.keyBindings.favoriteKeybind",
+    "label": "Favorite keybind",
+    "spanish": "Añadir a favoritos",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.a"
+    ],
+    "max": 1,
+    "modifiers": true
+  },
+  {
+    "mod": "rei",
+    "key": "basics.keyBindings.exportImageKeybind",
+    "label": "Export image keybind",
+    "spanish": "Exportar imagen",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.f8"
+    ],
+    "max": 1,
+    "modifiers": true
+  },
+  {
+    "mod": "rei",
+    "key": "basics.keyBindings.previousScreenKeybind",
+    "label": "Previous screen keybind",
+    "spanish": "Volver",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.backspace"
+    ],
+    "max": 1,
+    "modifiers": true
+  },
+  {
+    "mod": "rei",
+    "key": "basics.overlayVisible",
+    "label": "Overlay visible",
+    "spanish": "Mostrar panel",
+    "category": "general",
+    "kind": "bool",
+    "default": true
+  },
+  {
+    "mod": "rei",
+    "key": "basics.cheatingStyle",
+    "label": "Cheating style",
+    "spanish": "Forma de entregar objetos",
+    "category": "general",
+    "kind": "choice",
+    "default": "GRAB",
+    "choices": [
+      "GRAB",
+      "GIVE"
+    ]
+  },
+  {
+    "mod": "rei",
+    "key": "appearance.recipeScreenType",
+    "label": "Recipe screen type",
+    "spanish": "Pantalla de recetas",
+    "category": "appearance",
+    "kind": "choice",
+    "default": "UNSET",
+    "choices": [
+      "UNSET",
+      "ORIGINAL",
+      "COMPOSITE"
+    ]
+  },
+  {
+    "mod": "rei",
+    "key": "appearance.theme",
+    "label": "Theme",
+    "spanish": "Tema",
+    "category": "appearance",
+    "kind": "choice",
+    "default": "LIGHT",
+    "choices": [
+      "LIGHT",
+      "DARK"
+    ]
+  },
+  {
+    "mod": "rei",
+    "key": "appearance.layout.searchFieldLocation",
+    "label": "Search field location",
+    "spanish": "Posición de la búsqueda",
+    "category": "appearance",
+    "kind": "choice",
+    "default": "CENTER",
+    "choices": [
+      "CENTER",
+      "BOTTOM_SIDE",
+      "TOP_SIDE"
+    ]
+  },
+  {
+    "mod": "rei",
+    "key": "appearance.layout.configButtonLocation",
+    "label": "Config button location",
+    "spanish": "Posición del botón de ajustes",
+    "category": "appearance",
+    "kind": "choice",
+    "default": "LOWER",
+    "choices": [
+      "UPPER",
+      "LOWER"
+    ]
+  },
+  {
+    "mod": "rei",
+    "key": "appearance.layout.showCraftableOnlyButton",
+    "label": "Show craftable only button",
+    "spanish": "Botón de recetas fabricables",
+    "category": "appearance",
+    "kind": "bool",
+    "default": true
+  },
+  {
+    "mod": "rei",
+    "key": "appearance.recipeBorder",
+    "label": "Recipe border",
+    "spanish": "Bordes de recetas",
+    "category": "appearance",
+    "kind": "choice",
+    "default": "DEFAULT",
+    "choices": [
+      "DEFAULT",
+      "LIGHTER",
+      "NONE"
+    ]
+  },
+  {
+    "mod": "rei",
+    "key": "appearance.scrollingEntryListWidget",
+    "label": "Scrolling entry list widget",
+    "spanish": "Lista con desplazamiento",
+    "category": "appearance",
+    "kind": "bool",
+    "default": false
+  },
+  {
+    "mod": "rei",
+    "key": "appearance.hideEntryPanelIfIdle",
+    "label": "Hide entry panel if idle",
+    "spanish": "Ocultar panel en reposo",
+    "category": "appearance",
+    "kind": "bool",
+    "default": false
+  },
+  {
+    "mod": "rei",
+    "key": "appearance.rainbow",
+    "label": "Rainbow",
+    "spanish": "Colores arcoíris",
+    "category": "appearance",
+    "kind": "bool",
+    "default": false
+  },
+  {
+    "mod": "rei",
+    "key": "appearance.horizontalEntriesBoundaries",
+    "label": "Horizontal entries boundaries",
+    "spanish": "Anchura relativa del panel",
+    "category": "appearance",
+    "kind": "number",
+    "default": 1,
+    "min": 0.1,
+    "max": 1
+  },
+  {
+    "mod": "rei",
+    "key": "appearance.verticalEntriesBoundaries",
+    "label": "Vertical entries boundaries",
+    "spanish": "Altura relativa del panel",
+    "category": "appearance",
+    "kind": "number",
+    "default": 1,
+    "min": 0.1,
+    "max": 1
+  },
+  {
+    "mod": "rei",
+    "key": "appearance.horizontalEntriesBoundariesColumns",
+    "label": "Horizontal entries boundaries columns",
+    "spanish": "Columnas del panel",
+    "category": "appearance",
+    "kind": "integer",
+    "default": 50,
+    "min": 1,
+    "max": 1000
+  },
+  {
+    "mod": "rei",
+    "key": "appearance.verticalEntriesBoundariesRows",
+    "label": "Vertical entries boundaries rows",
+    "spanish": "Filas del panel",
+    "category": "appearance",
+    "kind": "integer",
+    "default": 1000,
+    "min": 1,
+    "max": 1000
+  },
+  {
+    "mod": "rei",
+    "key": "appearance.horizontalEntriesBoundariesAlignment",
+    "label": "Horizontal entries boundaries alignment",
+    "spanish": "Posición horizontal del panel",
+    "category": "appearance",
+    "kind": "number",
+    "default": 1,
+    "min": 0,
+    "max": 1
+  },
+  {
+    "mod": "rei",
+    "key": "appearance.verticalEntriesBoundariesAlignment",
+    "label": "Vertical entries boundaries alignment",
+    "spanish": "Posición vertical del panel",
+    "category": "appearance",
+    "kind": "number",
+    "default": 0.5,
+    "min": 0,
+    "max": 1
+  },
+  {
+    "mod": "rei",
+    "key": "appearance.favoritesHorizontalEntriesBoundaries",
+    "label": "Favorites horizontal entries boundaries",
+    "spanish": "Anchura relativa de favoritos",
+    "category": "appearance",
+    "kind": "number",
+    "default": 1,
+    "min": 0.1,
+    "max": 1
+  },
+  {
+    "mod": "rei",
+    "key": "appearance.favoritesHorizontalEntriesBoundariesColumns",
+    "label": "Favorites horizontal entries boundaries columns",
+    "spanish": "Columnas de favoritos",
+    "category": "appearance",
+    "kind": "integer",
+    "default": 50,
+    "min": 1,
+    "max": 1000
+  },
+  {
+    "mod": "rei",
+    "key": "appearance.syntaxHighlightingMode",
+    "label": "Syntax highlighting mode",
+    "spanish": "Colores de la búsqueda",
+    "category": "appearance",
+    "kind": "choice",
+    "default": "COLORFUL",
+    "choices": [
+      "PLAIN",
+      "PLAIN_UNDERSCORED",
+      "COLORFUL",
+      "COLORFUL_UNDERSCORED"
+    ]
+  },
+  {
+    "mod": "rei",
+    "key": "appearance.isFocusModeZoomed",
+    "label": "Is focus mode zoomed",
+    "spanish": "Ampliar al enfocar",
+    "category": "appearance",
+    "kind": "bool",
+    "default": false
+  },
+  {
+    "mod": "rei",
+    "key": "functionality.disableRecipeBook",
+    "label": "Disable recipe book",
+    "spanish": "Ocultar libro de recetas",
+    "category": "advanced",
+    "kind": "bool",
+    "default": false
+  },
+  {
+    "mod": "rei",
+    "key": "functionality.leftSideMobEffects",
+    "label": "Left side mob effects",
+    "spanish": "Efectos al lado izquierdo",
+    "category": "advanced",
+    "kind": "bool",
+    "default": false
+  },
+  {
+    "mod": "rei",
+    "key": "functionality.isSubsetsEnabled",
+    "label": "Is subsets enabled",
+    "spanish": "Mostrar subconjuntos",
+    "category": "advanced",
+    "kind": "bool",
+    "default": false
+  },
+  {
+    "mod": "rei",
+    "key": "functionality.allowInventoryHighlighting",
+    "label": "Allow inventory highlighting",
+    "spanish": "Resaltar inventario",
+    "category": "advanced",
+    "kind": "bool",
+    "default": true
+  },
+  {
+    "mod": "rei",
+    "key": "functionality.inventoryHighlightingDarkenOpacity",
+    "label": "Inventory highlighting darken opacity",
+    "spanish": "Oscurecimiento del inventario",
+    "category": "advanced",
+    "kind": "number",
+    "default": 0.85,
+    "min": 0,
+    "max": 1
+  },
+  {
+    "mod": "rei",
+    "key": "functionality.inventoryHighlightingOpacity",
+    "label": "Inventory highlighting opacity",
+    "spanish": "Intensidad del resaltado",
+    "category": "advanced",
+    "kind": "number",
+    "default": 1,
+    "min": 0,
+    "max": 1
+  },
+  {
+    "mod": "rei",
+    "key": "functionality.itemCheatingMode",
+    "label": "Item cheating mode",
+    "spanish": "Comportamiento de entrega",
+    "category": "advanced",
+    "kind": "choice",
+    "default": "REI_LIKE",
+    "choices": [
+      "REI_LIKE",
+      "JEI_LIKE"
+    ]
+  },
+  {
+    "mod": "rei",
+    "key": "advanced.tooltips.appendModNames",
+    "label": "Append mod names",
+    "spanish": "Mostrar nombres de mods",
+    "category": "general",
+    "kind": "bool",
+    "default": true
+  },
+  {
+    "mod": "rei",
+    "key": "advanced.tooltips.displayFavoritesTooltip",
+    "label": "Display favorites tooltip",
+    "spanish": "Detalles de favoritos",
+    "category": "general",
+    "kind": "bool",
+    "default": false
+  },
+  {
+    "mod": "rei",
+    "key": "advanced.tooltips.displayIMEHints",
+    "label": "Display imehints",
+    "spanish": "Mostrar ayuda del método de entrada",
+    "category": "general",
+    "kind": "bool",
+    "default": true
+  },
+  {
+    "mod": "rei",
+    "key": "advanced.layout.entryPanelOrdering",
+    "label": "Entry panel ordering",
+    "spanish": "Orden de la lista",
+    "category": "recipes",
+    "kind": "choice",
+    "default": "REGISTRY_ASCENDING",
+    "choices": [
+      "REGISTRY_ASCENDING",
+      "NAME_ASCENDING",
+      "GROUPS_ASCENDING",
+      "REGISTRY_DESCENDING",
+      "NAME_DESCENDING",
+      "GROUPS_DESCENDING"
+    ]
+  },
+  {
+    "mod": "rei",
+    "key": "advanced.layout.maxRecipesPerPage",
+    "label": "Max recipes per page",
+    "spanish": "Recetas por página",
+    "category": "recipes",
+    "kind": "integer",
+    "default": 8,
+    "min": -2147483648,
+    "max": 2147483647
+  },
+  {
+    "mod": "rei",
+    "key": "advanced.layout.maxRecipesPageHeight",
+    "label": "Max recipes page height",
+    "spanish": "Altura de la página de recetas",
+    "category": "recipes",
+    "kind": "integer",
+    "default": 300,
+    "min": -2147483648,
+    "max": 2147483647
+  },
+  {
+    "mod": "rei",
+    "key": "advanced.layout.debugRenderTimeRequired",
+    "label": "Debug render time required",
+    "spanish": "Medir tiempo de dibujado",
+    "category": "recipes",
+    "kind": "bool",
+    "default": false
+  },
+  {
+    "mod": "rei",
+    "key": "advanced.layout.mergeDisplayUnderOne",
+    "label": "Merge display under one",
+    "spanish": "Agrupar recetas iguales",
+    "category": "recipes",
+    "kind": "bool",
+    "default": true
+  },
+  {
+    "mod": "rei",
+    "key": "advanced.layout.favoriteAddWidgetMode",
+    "label": "Favorite add widget mode",
+    "spanish": "Botón para añadir favoritos",
+    "category": "recipes",
+    "kind": "choice",
+    "default": "ALWAYS_VISIBLE",
+    "choices": [
+      "ALWAYS_INVISIBLE",
+      "AUTO_HIDE",
+      "ALWAYS_VISIBLE"
+    ]
+  },
+  {
+    "mod": "rei",
+    "key": "advanced.accessibility.entrySize",
+    "label": "Entry size",
+    "spanish": "Tamaño de ingredientes",
+    "category": "appearance",
+    "kind": "number",
+    "default": 1,
+    "min": 0.25,
+    "max": 4
+  },
+  {
+    "mod": "rei",
+    "key": "advanced.accessibility.displayPanelLocation",
+    "label": "Display panel location",
+    "spanish": "Posición del panel",
+    "category": "appearance",
+    "kind": "choice",
+    "default": "RIGHT",
+    "choices": [
+      "LEFT",
+      "RIGHT"
+    ]
+  },
+  {
+    "mod": "rei",
+    "key": "advanced.accessibility.compositeScrollBarPermanent",
+    "label": "Composite scroll bar permanent",
+    "spanish": "Barra de desplazamiento permanente",
+    "category": "appearance",
+    "kind": "bool",
+    "default": false
+  },
+  {
+    "mod": "rei",
+    "key": "advanced.accessibility.toastDisplayedOnCopyIdentifier",
+    "label": "Toast displayed on copy identifier",
+    "spanish": "Avisar al copiar identificadores",
+    "category": "appearance",
+    "kind": "bool",
+    "default": true
+  },
+  {
+    "mod": "rei",
+    "key": "advanced.accessibility.useCompactTabs",
+    "label": "Use compact tabs",
+    "spanish": "Pestañas compactas",
+    "category": "appearance",
+    "kind": "bool",
+    "default": true
+  },
+  {
+    "mod": "rei",
+    "key": "advanced.accessibility.useCompactTabButtons",
+    "label": "Use compact tab buttons",
+    "spanish": "Botones de pestañas compactos",
+    "category": "appearance",
+    "kind": "bool",
+    "default": false
+  },
+  {
+    "mod": "rei",
+    "key": "advanced.search.debugSearchTimeRequired",
+    "label": "Debug search time required",
+    "spanish": "Medir tiempo de búsqueda",
+    "category": "search",
+    "kind": "bool",
+    "default": false
+  },
+  {
+    "mod": "rei",
+    "key": "advanced.search.asyncSearch",
+    "label": "Async search",
+    "spanish": "Búsqueda en segundo plano",
+    "category": "search",
+    "kind": "bool",
+    "default": true
+  },
+  {
+    "mod": "rei",
+    "key": "advanced.search.asyncSearchPartitionSize",
+    "label": "Async search partition size",
+    "spanish": "Tamaño de lotes de búsqueda",
+    "category": "search",
+    "kind": "integer",
+    "default": 100,
+    "min": -2147483648,
+    "max": 2147483647
+  },
+  {
+    "mod": "rei",
+    "key": "advanced.search.patchAsyncThreadCrash",
+    "label": "Patch async thread crash",
+    "spanish": "Recuperar fallos de búsqueda",
+    "category": "search",
+    "kind": "bool",
+    "default": true
+  },
+  {
+    "mod": "rei",
+    "key": "advanced.search.tooltipSearch",
+    "label": "Tooltip search",
+    "spanish": "Buscar en descripciones",
+    "category": "search",
+    "kind": "choice",
+    "default": "ALWAYS",
+    "choices": [
+      "ALWAYS",
+      "PREFIX",
+      "NEVER"
+    ]
+  },
+  {
+    "mod": "rei",
+    "key": "advanced.search.tagSearch",
+    "label": "Tag search",
+    "spanish": "Buscar por etiquetas",
+    "category": "search",
+    "kind": "choice",
+    "default": "PREFIX",
+    "choices": [
+      "ALWAYS",
+      "PREFIX",
+      "NEVER"
+    ]
+  },
+  {
+    "mod": "rei",
+    "key": "advanced.search.identifierSearch",
+    "label": "Identifier search",
+    "spanish": "Buscar por identificador",
+    "category": "search",
+    "kind": "choice",
+    "default": "ALWAYS",
+    "choices": [
+      "ALWAYS",
+      "PREFIX",
+      "NEVER"
+    ]
+  },
+  {
+    "mod": "rei",
+    "key": "advanced.search.modSearch",
+    "label": "Mod search",
+    "spanish": "Buscar por mod",
+    "category": "search",
+    "kind": "choice",
+    "default": "PREFIX",
+    "choices": [
+      "ALWAYS",
+      "PREFIX",
+      "NEVER"
+    ]
+  },
+  {
+    "mod": "rei",
+    "key": "advanced.miscellaneous.clickableRecipeArrows",
+    "label": "Clickable recipe arrows",
+    "spanish": "Flechas de recetas pulsables",
+    "category": "advanced",
+    "kind": "bool",
+    "default": true
+  },
+  {
+    "mod": "rei",
+    "key": "advanced.miscellaneous.registerRecipesInAnotherThread",
+    "label": "Register recipes in another thread",
+    "spanish": "Cargar recetas en segundo plano",
+    "category": "advanced",
+    "kind": "bool",
+    "default": true
+  },
+  {
+    "mod": "rei",
+    "key": "advanced.miscellaneous.cachingFastEntryRendering",
+    "label": "Caching fast entry rendering",
+    "spanish": "Caché de dibujado rápido",
+    "category": "advanced",
+    "kind": "bool",
+    "default": false
+  },
+  {
+    "mod": "rei",
+    "key": "advanced.miscellaneous.cachingDisplayLookup",
+    "label": "Caching display lookup",
+    "spanish": "Caché de consulta de recetas",
+    "category": "advanced",
+    "kind": "bool",
+    "default": true
+  },
+  {
+    "mod": "rei",
+    "key": "advanced.miscellaneous.forceLocalRecipes",
+    "label": "Force local recipes",
+    "spanish": "Recetas locales del cliente",
+    "category": "advanced",
+    "kind": "choice",
+    "default": "AUTO",
+    "choices": [
+      "NEVER",
+      "AUTO",
+      "ALWAYS"
+    ]
+  },
+  {
+    "mod": "rei",
+    "key": "advanced.filtering.shouldFilterDisplays",
+    "label": "Should filter displays",
+    "spanish": "Filtrar recetas",
+    "category": "advanced",
+    "kind": "bool",
+    "default": true
+  },
+  {
+    "mod": "emi",
+    "key": "general.enabled",
+    "label": "Enabled",
+    "spanish": "Activado",
+    "category": "general",
+    "kind": "bool",
+    "default": true
+  },
+  {
+    "mod": "emi",
+    "key": "general.cheat-mode",
+    "label": "Cheat mode",
+    "spanish": "Entrega de objetos",
+    "category": "general",
+    "kind": "choice",
+    "default": "creative",
+    "choices": [
+      "true",
+      "false",
+      "creative"
+    ]
+  },
+  {
+    "mod": "emi",
+    "key": "general.help-level",
+    "label": "Help level",
+    "spanish": "Nivel de ayuda",
+    "category": "general",
+    "kind": "choice",
+    "default": "normal",
+    "choices": [
+      "verbose",
+      "normal",
+      "none"
+    ]
+  },
+  {
+    "mod": "emi",
+    "key": "general.index-source",
+    "label": "Index source",
+    "spanish": "Origen de la lista",
+    "category": "general",
+    "kind": "choice",
+    "default": "creative",
+    "choices": [
+      "creative",
+      "registered",
+      "creative-plus-registered"
+    ]
+  },
+  {
+    "mod": "emi",
+    "key": "general.search-sidebar",
+    "label": "Search sidebar",
+    "spanish": "Panel de búsqueda",
+    "category": "general",
+    "kind": "choice",
+    "default": "right",
+    "choices": [
+      "none",
+      "left",
+      "right",
+      "top",
+      "bottom"
+    ]
+  },
+  {
+    "mod": "emi",
+    "key": "general.search-tooltip-by-default",
+    "label": "Search tooltip by default",
+    "spanish": "Buscar descripciones por defecto",
+    "category": "general",
+    "kind": "bool",
+    "default": true
+  },
+  {
+    "mod": "emi",
+    "key": "general.search-mod-name-by-default",
+    "label": "Search mod name by default",
+    "spanish": "Buscar mods por defecto",
+    "category": "general",
+    "kind": "bool",
+    "default": false
+  },
+  {
+    "mod": "emi",
+    "key": "general.search-tags-by-default",
+    "label": "Search tags by default",
+    "spanish": "Buscar etiquetas por defecto",
+    "category": "general",
+    "kind": "bool",
+    "default": false
+  },
+  {
+    "mod": "emi",
+    "key": "ui.recipe-book-action",
+    "label": "Recipe book action",
+    "spanish": "Acción del libro de recetas",
+    "category": "recipes",
+    "kind": "choice",
+    "default": "toggle-craftables",
+    "choices": [
+      "default",
+      "toggle-craftables",
+      "toggle-visibility"
+    ]
+  },
+  {
+    "mod": "emi",
+    "key": "ui.effect-location",
+    "label": "Effect location",
+    "spanish": "Posición de efectos",
+    "category": "appearance",
+    "kind": "choice",
+    "default": "top",
+    "choices": [
+      "top",
+      "left-compressed",
+      "right-compressed",
+      "left",
+      "right",
+      "hidden"
+    ]
+  },
+  {
+    "mod": "emi",
+    "key": "ui.show-hover-overlay",
+    "label": "Show hover overlay",
+    "spanish": "Resaltar al pasar el cursor",
+    "category": "appearance",
+    "kind": "bool",
+    "default": true
+  },
+  {
+    "mod": "emi",
+    "key": "ui.append-mod-id",
+    "label": "Append mod id",
+    "spanish": "Mostrar mod de ingredientes",
+    "category": "appearance",
+    "kind": "bool",
+    "default": true
+  },
+  {
+    "mod": "emi",
+    "key": "ui.append-item-mod-id",
+    "label": "Append item mod id",
+    "spanish": "Mostrar mod de objetos",
+    "category": "appearance",
+    "kind": "bool",
+    "default": true
+  },
+  {
+    "mod": "emi",
+    "key": "ui.miscraft-prevention",
+    "label": "Miscraft prevention",
+    "spanish": "Evitar errores al fabricar",
+    "category": "appearance",
+    "kind": "bool",
+    "default": true
+  },
+  {
+    "mod": "emi",
+    "key": "ui.fluid-unit",
+    "label": "Fluid unit",
+    "spanish": "Unidad de fluidos",
+    "category": "appearance",
+    "kind": "choice",
+    "default": "liters",
+    "choices": [
+      "liters",
+      "millibuckets",
+      "droplets"
+    ]
+  },
+  {
+    "mod": "emi",
+    "key": "ui.use-batched-renderer",
+    "label": "Use batched renderer",
+    "spanish": "Dibujado por lotes",
+    "category": "appearance",
+    "kind": "bool",
+    "default": false
+  },
+  {
+    "mod": "emi",
+    "key": "ui.center-search-bar",
+    "label": "Center search bar",
+    "spanish": "Centrar barra de búsqueda",
+    "category": "appearance",
+    "kind": "bool",
+    "default": true
+  },
+  {
+    "mod": "emi",
+    "key": "ui.search-sidebar-focus",
+    "label": "Search sidebar focus",
+    "spanish": "Panel al buscar",
+    "category": "sidebars",
+    "kind": "choice",
+    "default": "index",
+    "choices": [
+      "none",
+      "index",
+      "craftables",
+      "favorites",
+      "lookup-history",
+      "craft-history",
+      "empty"
+    ]
+  },
+  {
+    "mod": "emi",
+    "key": "ui.empty-search-sidebar-focus",
+    "label": "Empty search sidebar focus",
+    "spanish": "Panel al vaciar búsqueda",
+    "category": "sidebars",
+    "kind": "choice",
+    "default": "none",
+    "choices": [
+      "none",
+      "index",
+      "craftables",
+      "favorites",
+      "lookup-history",
+      "craft-history",
+      "empty"
+    ]
+  },
+  {
+    "mod": "emi",
+    "key": "ui.emi-config-button-visibility",
+    "label": "Emi config button visibility",
+    "spanish": "Botón de ajustes de EMI",
+    "category": "appearance",
+    "kind": "choice",
+    "default": "shown",
+    "choices": [
+      "auto",
+      "shown",
+      "hidden"
+    ]
+  },
+  {
+    "mod": "emi",
+    "key": "ui.recipe-tree-button-visibility",
+    "label": "Recipe tree button visibility",
+    "spanish": "Botón del árbol de recetas",
+    "category": "recipes",
+    "kind": "choice",
+    "default": "auto",
+    "choices": [
+      "auto",
+      "shown",
+      "hidden"
+    ]
+  },
+  {
+    "mod": "emi",
+    "key": "ui.maximum-recipe-screen-height",
+    "label": "Maximum recipe screen height",
+    "spanish": "Altura máxima de recetas",
+    "category": "recipes",
+    "kind": "integer",
+    "default": 256,
+    "min": -2147483648,
+    "max": 2147483647
+  },
+  {
+    "mod": "emi",
+    "key": "ui.minimum-recipe-screen-width",
+    "label": "Minimum recipe screen width",
+    "spanish": "Anchura mínima de recetas",
+    "category": "recipes",
+    "kind": "integer",
+    "default": 176,
+    "min": -2147483648,
+    "max": 2147483647
+  },
+  {
+    "mod": "emi",
+    "key": "ui.vertical-margin",
+    "label": "Vertical margin",
+    "spanish": "Margen vertical",
+    "category": "appearance",
+    "kind": "integer",
+    "default": 20,
+    "min": -2147483648,
+    "max": 2147483647
+  },
+  {
+    "mod": "emi",
+    "key": "ui.workstation-location",
+    "label": "Workstation location",
+    "spanish": "Posición de estaciones de trabajo",
+    "category": "appearance",
+    "kind": "choice",
+    "default": "bottom",
+    "choices": [
+      "none",
+      "left",
+      "right",
+      "bottom"
+    ]
+  },
+  {
+    "mod": "emi",
+    "key": "ui.show-cost-per-batch",
+    "label": "Show cost per batch",
+    "spanish": "Coste por lote",
+    "category": "appearance",
+    "kind": "bool",
+    "default": true
+  },
+  {
+    "mod": "emi",
+    "key": "ui.recipe-default-button",
+    "label": "Recipe default button",
+    "spanish": "Botón de receta predeterminada",
+    "category": "recipes",
+    "kind": "bool",
+    "default": true
+  },
+  {
+    "mod": "emi",
+    "key": "ui.recipe-tree-button",
+    "label": "Recipe tree button",
+    "spanish": "Botón de árbol de recetas",
+    "category": "recipes",
+    "kind": "bool",
+    "default": true
+  },
+  {
+    "mod": "emi",
+    "key": "ui.recipe-fill-button",
+    "label": "Recipe fill button",
+    "spanish": "Botón para rellenar ingredientes",
+    "category": "recipes",
+    "kind": "bool",
+    "default": true
+  },
+  {
+    "mod": "emi",
+    "key": "ui.recipe-screenshot-button",
+    "label": "Recipe screenshot button",
+    "spanish": "Botón para capturar recetas",
+    "category": "recipes",
+    "kind": "bool",
+    "default": false
+  },
+  {
+    "mod": "emi",
+    "key": "ui.recipe-screenshot-scale",
+    "label": "Recipe screenshot scale",
+    "spanish": "Escala de captura de recetas",
+    "category": "recipes",
+    "kind": "integer",
+    "default": 0,
+    "min": -2147483648,
+    "max": 2147483647
+  },
+  {
+    "mod": "emi",
+    "key": "ui.left-sidebar-pages",
+    "label": "Left sidebar pages",
+    "spanish": "Panel izquierdo · Páginas",
+    "category": "sidebars",
+    "kind": "list",
+    "default": [
+      "favorites"
+    ],
+    "choices": [
+      "index",
+      "craftables",
+      "favorites",
+      "lookup-history",
+      "craft-history",
+      "empty",
+      "chess"
+    ]
+  },
+  {
+    "mod": "emi",
+    "key": "ui.left-sidebar-subpanels",
+    "label": "Left sidebar subpanels",
+    "spanish": "Panel izquierdo · Subpaneles",
+    "category": "sidebars",
+    "kind": "panels",
+    "default": []
+  },
+  {
+    "mod": "emi",
+    "key": "ui.left-sidebar-size",
+    "label": "Left sidebar size",
+    "spanish": "Panel izquierdo · Tamaño",
+    "category": "sidebars",
+    "kind": "integers",
+    "default": [
+      12,
+      100
+    ],
+    "min": -2147483648,
+    "max": 2147483647,
+    "labels": [
+      "Columns",
+      "Rows"
+    ]
+  },
+  {
+    "mod": "emi",
+    "key": "ui.left-sidebar-margins",
+    "label": "Left sidebar margins",
+    "spanish": "Panel izquierdo · Márgenes",
+    "category": "sidebars",
+    "kind": "integers",
+    "default": [
+      2,
+      2,
+      2,
+      2
+    ],
+    "min": -2147483648,
+    "max": 2147483647,
+    "labels": [
+      "Top",
+      "Right",
+      "Bottom",
+      "Left"
+    ]
+  },
+  {
+    "mod": "emi",
+    "key": "ui.left-sidebar-align",
+    "label": "Left sidebar align",
+    "spanish": "Panel izquierdo · Alineación",
+    "category": "sidebars",
+    "kind": "alignment",
+    "default": [
+      "left",
+      "top"
+    ]
+  },
+  {
+    "mod": "emi",
+    "key": "ui.left-sidebar-header",
+    "label": "Left sidebar header",
+    "spanish": "Panel izquierdo · Cabecera",
+    "category": "sidebars",
+    "kind": "choice",
+    "default": "visible",
+    "choices": [
+      "visible",
+      "invisible"
+    ]
+  },
+  {
+    "mod": "emi",
+    "key": "ui.left-sidebar-theme",
+    "label": "Left sidebar theme",
+    "spanish": "Panel izquierdo · Tema",
+    "category": "sidebars",
+    "kind": "choice",
+    "default": "transparent",
+    "choices": [
+      "transparent",
+      "vanilla",
+      "modern"
+    ]
+  },
+  {
+    "mod": "emi",
+    "key": "ui.right-sidebar-pages",
+    "label": "Right sidebar pages",
+    "spanish": "Panel derecho · Páginas",
+    "category": "sidebars",
+    "kind": "list",
+    "default": [
+      "index",
+      "craftables"
+    ],
+    "choices": [
+      "index",
+      "craftables",
+      "favorites",
+      "lookup-history",
+      "craft-history",
+      "empty",
+      "chess"
+    ]
+  },
+  {
+    "mod": "emi",
+    "key": "ui.right-sidebar-subpanels",
+    "label": "Right sidebar subpanels",
+    "spanish": "Panel derecho · Subpaneles",
+    "category": "sidebars",
+    "kind": "panels",
+    "default": []
+  },
+  {
+    "mod": "emi",
+    "key": "ui.right-sidebar-size",
+    "label": "Right sidebar size",
+    "spanish": "Panel derecho · Tamaño",
+    "category": "sidebars",
+    "kind": "integers",
+    "default": [
+      12,
+      100
+    ],
+    "min": -2147483648,
+    "max": 2147483647,
+    "labels": [
+      "Columns",
+      "Rows"
+    ]
+  },
+  {
+    "mod": "emi",
+    "key": "ui.right-sidebar-margins",
+    "label": "Right sidebar margins",
+    "spanish": "Panel derecho · Márgenes",
+    "category": "sidebars",
+    "kind": "integers",
+    "default": [
+      2,
+      2,
+      2,
+      2
+    ],
+    "min": -2147483648,
+    "max": 2147483647,
+    "labels": [
+      "Top",
+      "Right",
+      "Bottom",
+      "Left"
+    ]
+  },
+  {
+    "mod": "emi",
+    "key": "ui.right-sidebar-align",
+    "label": "Right sidebar align",
+    "spanish": "Panel derecho · Alineación",
+    "category": "sidebars",
+    "kind": "alignment",
+    "default": [
+      "right",
+      "top"
+    ]
+  },
+  {
+    "mod": "emi",
+    "key": "ui.right-sidebar-header",
+    "label": "Right sidebar header",
+    "spanish": "Panel derecho · Cabecera",
+    "category": "sidebars",
+    "kind": "choice",
+    "default": "visible",
+    "choices": [
+      "visible",
+      "invisible"
+    ]
+  },
+  {
+    "mod": "emi",
+    "key": "ui.right-sidebar-theme",
+    "label": "Right sidebar theme",
+    "spanish": "Panel derecho · Tema",
+    "category": "sidebars",
+    "kind": "choice",
+    "default": "transparent",
+    "choices": [
+      "transparent",
+      "vanilla",
+      "modern"
+    ]
+  },
+  {
+    "mod": "emi",
+    "key": "ui.top-sidebar-pages",
+    "label": "Top sidebar pages",
+    "spanish": "Panel superior · Páginas",
+    "category": "sidebars",
+    "kind": "list",
+    "default": [],
+    "choices": [
+      "index",
+      "craftables",
+      "favorites",
+      "lookup-history",
+      "craft-history",
+      "empty",
+      "chess"
+    ]
+  },
+  {
+    "mod": "emi",
+    "key": "ui.top-sidebar-subpanels",
+    "label": "Top sidebar subpanels",
+    "spanish": "Panel superior · Subpaneles",
+    "category": "sidebars",
+    "kind": "panels",
+    "default": []
+  },
+  {
+    "mod": "emi",
+    "key": "ui.top-sidebar-size",
+    "label": "Top sidebar size",
+    "spanish": "Panel superior · Tamaño",
+    "category": "sidebars",
+    "kind": "integers",
+    "default": [
+      9,
+      9
+    ],
+    "min": -2147483648,
+    "max": 2147483647,
+    "labels": [
+      "Columns",
+      "Rows"
+    ]
+  },
+  {
+    "mod": "emi",
+    "key": "ui.top-sidebar-margins",
+    "label": "Top sidebar margins",
+    "spanish": "Panel superior · Márgenes",
+    "category": "sidebars",
+    "kind": "integers",
+    "default": [
+      2,
+      2,
+      2,
+      2
+    ],
+    "min": -2147483648,
+    "max": 2147483647,
+    "labels": [
+      "Top",
+      "Right",
+      "Bottom",
+      "Left"
+    ]
+  },
+  {
+    "mod": "emi",
+    "key": "ui.top-sidebar-align",
+    "label": "Top sidebar align",
+    "spanish": "Panel superior · Alineación",
+    "category": "sidebars",
+    "kind": "alignment",
+    "default": [
+      "center",
+      "center"
+    ]
+  },
+  {
+    "mod": "emi",
+    "key": "ui.top-sidebar-header",
+    "label": "Top sidebar header",
+    "spanish": "Panel superior · Cabecera",
+    "category": "sidebars",
+    "kind": "choice",
+    "default": "visible",
+    "choices": [
+      "visible",
+      "invisible"
+    ]
+  },
+  {
+    "mod": "emi",
+    "key": "ui.top-sidebar-theme",
+    "label": "Top sidebar theme",
+    "spanish": "Panel superior · Tema",
+    "category": "sidebars",
+    "kind": "choice",
+    "default": "transparent",
+    "choices": [
+      "transparent",
+      "vanilla",
+      "modern"
+    ]
+  },
+  {
+    "mod": "emi",
+    "key": "ui.bottom-sidebar-pages",
+    "label": "Bottom sidebar pages",
+    "spanish": "Panel inferior · Páginas",
+    "category": "sidebars",
+    "kind": "list",
+    "default": [],
+    "choices": [
+      "index",
+      "craftables",
+      "favorites",
+      "lookup-history",
+      "craft-history",
+      "empty",
+      "chess"
+    ]
+  },
+  {
+    "mod": "emi",
+    "key": "ui.bottom-sidebar-subpanels",
+    "label": "Bottom sidebar subpanels",
+    "spanish": "Panel inferior · Subpaneles",
+    "category": "sidebars",
+    "kind": "panels",
+    "default": []
+  },
+  {
+    "mod": "emi",
+    "key": "ui.bottom-sidebar-size",
+    "label": "Bottom sidebar size",
+    "spanish": "Panel inferior · Tamaño",
+    "category": "sidebars",
+    "kind": "integers",
+    "default": [
+      9,
+      9
+    ],
+    "min": -2147483648,
+    "max": 2147483647,
+    "labels": [
+      "Columns",
+      "Rows"
+    ]
+  },
+  {
+    "mod": "emi",
+    "key": "ui.bottom-sidebar-margins",
+    "label": "Bottom sidebar margins",
+    "spanish": "Panel inferior · Márgenes",
+    "category": "sidebars",
+    "kind": "integers",
+    "default": [
+      2,
+      2,
+      2,
+      2
+    ],
+    "min": -2147483648,
+    "max": 2147483647,
+    "labels": [
+      "Top",
+      "Right",
+      "Bottom",
+      "Left"
+    ]
+  },
+  {
+    "mod": "emi",
+    "key": "ui.bottom-sidebar-align",
+    "label": "Bottom sidebar align",
+    "spanish": "Panel inferior · Alineación",
+    "category": "sidebars",
+    "kind": "alignment",
+    "default": [
+      "center",
+      "center"
+    ]
+  },
+  {
+    "mod": "emi",
+    "key": "ui.bottom-sidebar-header",
+    "label": "Bottom sidebar header",
+    "spanish": "Panel inferior · Cabecera",
+    "category": "sidebars",
+    "kind": "choice",
+    "default": "visible",
+    "choices": [
+      "visible",
+      "invisible"
+    ]
+  },
+  {
+    "mod": "emi",
+    "key": "ui.bottom-sidebar-theme",
+    "label": "Bottom sidebar theme",
+    "spanish": "Panel inferior · Tema",
+    "category": "sidebars",
+    "kind": "choice",
+    "default": "transparent",
+    "choices": [
+      "transparent",
+      "vanilla",
+      "modern"
+    ]
+  },
+  {
+    "mod": "emi",
+    "key": "binds.toggle-visibility",
+    "label": "Toggle visibility",
+    "spanish": "Mostrar u ocultar",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.o"
+    ],
+    "max": 8,
+    "modifiers": true
+  },
+  {
+    "mod": "emi",
+    "key": "binds.focus-search",
+    "label": "Focus search",
+    "spanish": "Enfocar búsqueda",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.f"
+    ],
+    "max": 8,
+    "modifiers": true
+  },
+  {
+    "mod": "emi",
+    "key": "binds.clear-search",
+    "label": "Clear search",
+    "spanish": "Vaciar búsqueda",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.unknown"
+    ],
+    "max": 8,
+    "modifiers": true
+  },
+  {
+    "mod": "emi",
+    "key": "binds.view-recipes",
+    "label": "View recipes",
+    "spanish": "Ver recetas",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.mouse.left"
+    ],
+    "max": 8,
+    "modifiers": true
+  },
+  {
+    "mod": "emi",
+    "key": "binds.view-uses",
+    "label": "View uses",
+    "spanish": "Ver usos",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.mouse.right"
+    ],
+    "max": 8,
+    "modifiers": true
+  },
+  {
+    "mod": "emi",
+    "key": "binds.favorite",
+    "label": "Favorite",
+    "spanish": "Añadir a favoritos",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.a"
+    ],
+    "max": 8,
+    "modifiers": true
+  },
+  {
+    "mod": "emi",
+    "key": "binds.default-stack",
+    "label": "Default stack",
+    "spanish": "Elegir receta predeterminada",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "ctrl key.mouse.left"
+    ],
+    "max": 8,
+    "modifiers": true
+  },
+  {
+    "mod": "emi",
+    "key": "binds.view-stack-tree",
+    "label": "View stack tree",
+    "spanish": "Ver árbol de un ingrediente",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.unknown"
+    ],
+    "max": 8,
+    "modifiers": true
+  },
+  {
+    "mod": "emi",
+    "key": "binds.view-tree",
+    "label": "View tree",
+    "spanish": "Ver árbol de recetas",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.unknown"
+    ],
+    "max": 8,
+    "modifiers": true
+  },
+  {
+    "mod": "emi",
+    "key": "binds.back",
+    "label": "Back",
+    "spanish": "Volver",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.backspace"
+    ],
+    "max": 8,
+    "modifiers": true
+  },
+  {
+    "mod": "emi",
+    "key": "binds.forward",
+    "label": "Forward",
+    "spanish": "Avanzar",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.unknown"
+    ],
+    "max": 8,
+    "modifiers": true
+  },
+  {
+    "mod": "emi",
+    "key": "binds.craft-one",
+    "label": "Craft one",
+    "spanish": "Fabricar una vez",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.mouse.left"
+    ],
+    "max": 8,
+    "modifiers": true
+  },
+  {
+    "mod": "emi",
+    "key": "binds.craft-all",
+    "label": "Craft all",
+    "spanish": "Fabricar todo",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "shift key.mouse.left"
+    ],
+    "max": 8,
+    "modifiers": true
+  },
+  {
+    "mod": "emi",
+    "key": "binds.craft-one-to-inventory",
+    "label": "Craft one to inventory",
+    "spanish": "Fabricar uno al inventario",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.unknown"
+    ],
+    "max": 8,
+    "modifiers": true
+  },
+  {
+    "mod": "emi",
+    "key": "binds.craft-all-to-inventory",
+    "label": "Craft all to inventory",
+    "spanish": "Fabricar todo al inventario",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.unknown"
+    ],
+    "max": 8,
+    "modifiers": true
+  },
+  {
+    "mod": "emi",
+    "key": "binds.craft-one-to-cursor",
+    "label": "Craft one to cursor",
+    "spanish": "Fabricar uno al cursor",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "ctrl key.mouse.left"
+    ],
+    "max": 8,
+    "modifiers": true
+  },
+  {
+    "mod": "emi",
+    "key": "binds.show-craft",
+    "label": "Show craft",
+    "spanish": "Mostrar receta elegida",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.left.shift"
+    ],
+    "max": 8,
+    "modifiers": true
+  },
+  {
+    "mod": "emi",
+    "key": "binds.cheat-one-to-inventory",
+    "label": "Cheat one to inventory",
+    "spanish": "Entregar uno al inventario",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "ctrl key.mouse.right"
+    ],
+    "max": 8,
+    "modifiers": true
+  },
+  {
+    "mod": "emi",
+    "key": "binds.cheat-stack-to-inventory",
+    "label": "Cheat stack to inventory",
+    "spanish": "Entregar pila al inventario",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "ctrl key.mouse.left"
+    ],
+    "max": 8,
+    "modifiers": true
+  },
+  {
+    "mod": "emi",
+    "key": "binds.cheat-one-to-cursor",
+    "label": "Cheat one to cursor",
+    "spanish": "Entregar uno al cursor",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "ctrl key.mouse.middle"
+    ],
+    "max": 8,
+    "modifiers": true
+  },
+  {
+    "mod": "emi",
+    "key": "binds.cheat-stack-to-cursor",
+    "label": "Cheat stack to cursor",
+    "spanish": "Entregar pila al cursor",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.unknown"
+    ],
+    "max": 8,
+    "modifiers": true
+  },
+  {
+    "mod": "emi",
+    "key": "binds.delete-cursor-stack",
+    "label": "Delete cursor stack",
+    "spanish": "Eliminar pila del cursor",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.mouse.left"
+    ],
+    "max": 8,
+    "modifiers": true
+  },
+  {
+    "mod": "emi",
+    "key": "binds.copy-recipe-id",
+    "label": "Copy recipe id",
+    "spanish": "Copiar identificador de receta",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "key.keyboard.unknown"
+    ],
+    "max": 8,
+    "modifiers": true
+  },
+  {
+    "mod": "emi",
+    "key": "binds.hide-stack",
+    "label": "Hide stack",
+    "spanish": "Ocultar ingrediente",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "ctrl key.mouse.left"
+    ],
+    "max": 8,
+    "modifiers": true
+  },
+  {
+    "mod": "emi",
+    "key": "binds.hide-stack-by-id",
+    "label": "Hide stack by id",
+    "spanish": "Ocultar ingredientes con el mismo identificador",
+    "category": "keys",
+    "kind": "keys",
+    "default": [
+      "ctrl shift key.mouse.left"
+    ],
+    "max": 8,
+    "modifiers": true
+  }
+]

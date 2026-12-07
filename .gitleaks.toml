@@ -1,0 +1,7 @@
+# Secret scan for the public source export (scripts/export-public-source.ps1).
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Sync fingerprints: SHA-256 digests of mod classes whose names contain Key or Secret (KeyBindings.class, SuperSecretSettings.class), not credentials"
+paths = ['''crates/noxmera-core/src/mod_settings/fingerprints\.json''']

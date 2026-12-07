@@ -1,0 +1,15 @@
+# Text files are stored and checked out with LF on every platform, so files
+# written by editors and tools on Windows never show up as spurious changes.
+* text=auto eol=lf
+
+# Unified diffs intentionally prefix empty context lines with a space.
+vendor/gpui_macos/window-lifetime.patch -whitespace
+vendor/gpui_apple/resource-budgets.patch -whitespace
+
+# Preserve indentation in the unmodified upstream Metal shader.
+vendor/gpui_apple/src/shaders.metal whitespace=-space-before-tab
+
+# Keep upstream artwork notices byte-for-byte, including blank-line indentation.
+static/icons/licenses/Prism-COPYING.md -whitespace
+static/catpacks/CC-BY-SA-4.0.txt -whitespace
+static/catpacks/COPYING.md -whitespace

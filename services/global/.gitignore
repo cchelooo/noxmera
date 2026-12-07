@@ -1,0 +1,7 @@
+.dev.vars*
+.env*
+.wrangler/
+/target/
+node_modules/
+wrangler.jsonc
+wrangler.toml
