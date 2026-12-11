@@ -1,0 +1,5 @@
+[advisories]
+# curve25519-dalek's AVX-512 backend. Version 4.1.3 only builds it on nightly;
+# Noxmera builds on stable (https://rustsec.org/advisories/RUSTSEC-2026-0620).
+# Drop this once ed25519-dalek allows curve25519-dalek >= 5.1.
+ignore = ["RUSTSEC-2026-0620"]

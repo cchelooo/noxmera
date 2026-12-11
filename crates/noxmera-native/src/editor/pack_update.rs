@@ -98,7 +98,7 @@ impl InstanceEditor {
             };
             let title = tr(cx, "Modpack update", "Actualizar modpack");
             let bounds = gpui::Bounds::centered(None, gpui::size(px(640.), px(500.)), cx);
-            let result = crate::window_state::open(
+            crate::window_state::open(
                 "pack-update",
                 cx,
                 gpui::WindowOptions {
@@ -119,14 +119,16 @@ impl InstanceEditor {
                     view.read(cx).focus.clone().focus(window, cx);
                     view
                 },
+                move |result, cx| {
+                    owner.update(cx, |this, cx| {
+                        match result {
+                            Ok(handle) => this.pack_update_window = Some(handle),
+                            Err(error) => this.message = Some(error.to_string()),
+                        }
+                        cx.notify();
+                    });
+                },
             );
-            owner.update(cx, |this, cx| {
-                match result {
-                    Ok(handle) => this.pack_update_window = Some(handle),
-                    Err(error) => this.message = Some(error.to_string()),
-                }
-                cx.notify();
-            });
         });
     }
 }

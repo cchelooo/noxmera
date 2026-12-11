@@ -105,8 +105,8 @@ impl StepSlider {
                         keys(this, position, cx);
                         cx.stop_propagation();
                     }))
-                    .on_scroll_wheel(cx.listener(
-                        move |this, event: &gpui::ScrollWheelEvent, window, cx| {
+                    .on_scroll(
+                        cx.listener(move |this, event: &gpui::ScrollEvent, window, cx| {
                             let (slider, change) = &wheel;
                             let steps = crate::ui::memory_slider::wheel_steps(
                                 event,
@@ -118,8 +118,8 @@ impl StepSlider {
                                 change(this, moved as usize, cx);
                             }
                             cx.stop_propagation();
-                        },
-                    ))
+                        }),
+                    )
             })
             .child(
                 div()

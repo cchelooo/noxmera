@@ -949,11 +949,12 @@ mod tests {
                 cx.update_window(window.into(), |_, w, cx| w.draw(cx).clear(cx))
                     .unwrap();
                 cx.run_until_parked();
-                visual.simulate_event(gpui::ScrollWheelEvent {
+                visual.simulate_event(gpui::ScrollEvent {
                     position: point(px(4.), px(350.)),
                     delta: gpui::ScrollDelta::Pixels(point(px(0.), px(-4000.))),
                     modifiers: Default::default(),
                     touch_phase: gpui::TouchPhase::Moved,
+                    source: Default::default(),
                 });
                 cx.update_window(window.into(), |_, w, cx| w.draw(cx).clear(cx))
                     .unwrap();

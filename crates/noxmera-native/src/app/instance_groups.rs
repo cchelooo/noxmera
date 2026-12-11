@@ -597,9 +597,7 @@ impl Launcher {
                                         .when(!vertical, |row| {
                                             row.overflow_x_scroll()
                                                 .track_scroll(&handle)
-                                                .on_scroll_wheel(
-                                                    cx.listener(|_, _, _, cx| cx.notify()),
-                                                )
+                                                .on_scroll(cx.listener(|_, _, _, cx| cx.notify()))
                                         })
                                         .child(body),
                                 )

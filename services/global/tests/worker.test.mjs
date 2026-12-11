@@ -8,6 +8,7 @@ import './transfer.test.mjs';
 import './r2.test.mjs';
 import './server.test.mjs';
 import './share.test.mjs';
+import './share-page.test.mjs';
 
 test('only the authenticated administrator can retire another publisher pack, with a reviewed revision',async()=>{
   const f=await fixture(),admin=await f.login(OWNER),friend=await f.login(FRIEND),spoof=await f.login({...OTHER,name:OWNER.name});

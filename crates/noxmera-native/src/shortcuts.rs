@@ -1,9 +1,10 @@
 //! Configurable shortcuts at runtime: binds the actions from
 //! `noxmera_core::shortcuts`, applies changes immediately (a later binding wins in
 //! GPUI and `NoAction` turns the old key off) and formats keys for people.
-use gpui::{App, Global, KeyBinding, Keystroke, NoAction};
+use gpui::{Action, App, Global, KeyBinding, KeyBindingContextPredicate, Keystroke, NoAction};
 use noxmera_core::shortcuts::{self, Definition, ShortcutStore};
 use std::collections::{BTreeMap, HashSet};
+use std::rc::Rc;
 
 pub struct ShortcutState {
     store: ShortcutStore,
@@ -137,35 +138,49 @@ pub fn from_keystroke(keystroke: &Keystroke) -> String {
     parts.join("-")
 }
 
-fn binding(definition: &Definition, key: &str) -> Option<KeyBinding> {
-    // `KeyBinding::new` panics on keys GPUI cannot parse; check every stroke first.
-    if key
-        .split(' ')
-        .any(|stroke| Keystroke::parse(stroke).is_err())
-    {
-        return None;
-    }
-    let context = definition.context;
-    Some(match definition.id {
-        "open_spotlight" => KeyBinding::new(key, crate::OpenSpotlight, context),
-        "show_shortcuts" => KeyBinding::new(key, crate::ShowShortcuts, context),
-        "close_window" => KeyBinding::new(key, crate::CloseWindow, context),
-        "focus_search" => KeyBinding::new(key, crate::ui::list_search::FocusSearch, context),
-        "new_instance" => KeyBinding::new(key, crate::NewInstance, context),
-        "open_settings" => KeyBinding::new(key, crate::OpenSettings, context),
-        "open_import" => KeyBinding::new(key, crate::OpenImport, context),
-        "reload_library" => KeyBinding::new(key, crate::ReloadLibrary, context),
-        "launch_instance" => KeyBinding::new(key, crate::LaunchInstance, context),
-        "edit_instance" => KeyBinding::new(key, crate::EditInstance, context),
-        "go_instances" => KeyBinding::new(key, crate::GoInstances, context),
-        "go_skins" => KeyBinding::new(key, crate::GoSkins, context),
-        "go_modrinth" => KeyBinding::new(key, crate::GoModrinth, context),
-        "go_curseforge" => KeyBinding::new(key, crate::GoCurseForge, context),
-        "go_global" => KeyBinding::new(key, crate::GoGlobal, context),
-        "go_import" => KeyBinding::new(key, crate::GoImport, context),
-        "go_sync" => KeyBinding::new(key, crate::GoSync, context),
+fn binding(definition: &Definition, key: &str, cx: &App) -> Option<KeyBinding> {
+    // Keys GPUI cannot parse are skipped (`load` rejects them).
+    let action: Box<dyn Action> = match definition.id {
+        "open_spotlight" => Box::new(crate::OpenSpotlight),
+        "show_shortcuts" => Box::new(crate::ShowShortcuts),
+        "close_window" => Box::new(crate::CloseWindow),
+        "focus_search" => Box::new(crate::ui::list_search::FocusSearch),
+        "new_instance" => Box::new(crate::NewInstance),
+        "open_settings" => Box::new(crate::OpenSettings),
+        "open_import" => Box::new(crate::OpenImport),
+        "reload_library" => Box::new(crate::ReloadLibrary),
+        "launch_instance" => Box::new(crate::LaunchInstance),
+        "edit_instance" => Box::new(crate::EditInstance),
+        "go_instances" => Box::new(crate::GoInstances),
+        "go_skins" => Box::new(crate::GoSkins),
+        "go_modrinth" => Box::new(crate::GoModrinth),
+        "go_curseforge" => Box::new(crate::GoCurseForge),
+        "go_global" => Box::new(crate::GoGlobal),
+        "go_import" => Box::new(crate::GoImport),
+        "go_sync" => Box::new(crate::GoSync),
         _ => return None,
-    })
+    };
+    load(key, action, definition.context, cx)
+}
+
+/// A fixed key that may use `secondary-` (Ctrl, or Cmd on macOS), which
+/// `KeyBinding::new` no longer resolves.
+pub fn fixed<A: Action>(
+    key: &'static str,
+    action: A,
+    context: Option<&str>,
+    cx: &App,
+) -> KeyBinding {
+    load(key, Box::new(action), context, cx).unwrap_or_else(|| panic!("invalid fixed key {key}"))
+}
+
+/// A binding for a key typed at runtime (`KeyBinding::new` only takes static keys).
+fn load(key: &str, action: Box<dyn Action>, context: Option<&str>, cx: &App) -> Option<KeyBinding> {
+    let predicate = match context {
+        Some(context) => Some(Rc::new(KeyBindingContextPredicate::parse(context).ok()?)),
+        None => None,
+    };
+    KeyBinding::load(key, action, predicate, false, None, cx).ok()
 }
 
 /// Esc closes a secondary window, like Ctrl+Q. Menus, selects and dialogs inside
@@ -195,12 +210,12 @@ fn apply(cx: &mut App) {
     );
     let mut bindings = Vec::new();
     for (key, context) in previous.iter().filter(|entry| !used.contains(*entry)) {
-        if Keystroke::parse(key).is_ok() {
-            bindings.push(KeyBinding::new(key, NoAction, *context));
+        if let Some(binding) = load(key, Box::new(NoAction), *context, cx) {
+            bindings.push(binding);
         }
     }
     for (definition, key) in &effective {
-        if let Some(binding) = binding(definition, key) {
+        if let Some(binding) = binding(definition, key, cx) {
             bindings.push(binding);
         }
     }

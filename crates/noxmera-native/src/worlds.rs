@@ -766,7 +766,7 @@ impl WorldManager {
                 .map_or(folder.as_str(), |r| &r.entry.name)
         );
         let bounds = gpui::Bounds::centered(None, gpui::size(px(1100.), px(700.)), cx);
-        match crate::window_state::open(
+        crate::window_state::open_in(
             "world-datapacks",
             cx,
             gpui::WindowOptions {
@@ -794,13 +794,16 @@ impl WorldManager {
                 view.read(cx).focus.clone().focus(window, cx);
                 view
             },
-        ) {
-            Ok(handle) => {
-                self.packs.insert(folder, handle);
-            }
-            Err(error) => self.message = Some(crate::i18n::message(cx, &error)),
-        };
-        cx.notify();
+            move |this, result, cx| {
+                match result {
+                    Ok(handle) => {
+                        this.packs.insert(folder, handle);
+                    }
+                    Err(error) => this.message = Some(crate::i18n::message(cx, &error)),
+                };
+                cx.notify();
+            },
+        );
     }
 }
 fn cell(text: impl Into<gpui::SharedString>, width: f32) -> gpui::Div {

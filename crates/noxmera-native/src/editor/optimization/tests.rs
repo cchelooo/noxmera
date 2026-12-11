@@ -244,6 +244,9 @@ fn declining_hardware_keeps_the_general_download_available(cx: &mut gpui::TestAp
     view.update(cx, |this, _, cx| this.optimization.hide(cx))
         .unwrap();
     cx.run_until_parked();
+    // GPUI keeps a tile painted in the last frame until a frame without it.
+    cx.update_window(view.into(), |_, window, cx| window.draw(cx).clear(cx))
+        .unwrap();
     cx.update_window(view.into(), |_, window, _| {
         assert!(!window.has_image_atlas_entry(&icon));
     })

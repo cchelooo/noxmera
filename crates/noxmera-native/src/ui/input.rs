@@ -669,14 +669,6 @@ struct PrepaintState {
     selection: Option<PaintQuad>,
 }
 
-impl IntoElement for TextElement {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
-
 impl Element for TextElement {
     type RequestLayoutState = ();
     type PrepaintState = PrepaintState;
@@ -933,26 +925,27 @@ impl Focusable for TextInput {
 }
 
 pub fn init(cx: &mut App) {
-    cx.bind_keys([
+    let bindings = [
         KeyBinding::new("backspace", Backspace, Some("TextInput")),
         KeyBinding::new("delete", Delete, Some("TextInput")),
-        KeyBinding::new("secondary-backspace", DeleteWordLeft, Some("TextInput")),
-        KeyBinding::new("secondary-delete", DeleteWordRight, Some("TextInput")),
+        crate::shortcuts::fixed("secondary-backspace", DeleteWordLeft, Some("TextInput"), cx),
+        crate::shortcuts::fixed("secondary-delete", DeleteWordRight, Some("TextInput"), cx),
         KeyBinding::new("left", Left, Some("TextInput")),
         KeyBinding::new("right", Right, Some("TextInput")),
         KeyBinding::new("shift-left", SelectLeft, Some("TextInput")),
         KeyBinding::new("shift-right", SelectRight, Some("TextInput")),
-        KeyBinding::new("secondary-a", SelectAll, Some("TextInput")),
-        KeyBinding::new("secondary-v", Paste, Some("TextInput")),
-        KeyBinding::new("secondary-c", Copy, Some("TextInput")),
-        KeyBinding::new("secondary-x", Cut, Some("TextInput")),
-        KeyBinding::new("secondary-z", Undo, Some("TextInput")),
-        KeyBinding::new("secondary-y", Redo, Some("TextInput")),
-        KeyBinding::new("secondary-shift-z", Redo, Some("TextInput")),
+        crate::shortcuts::fixed("secondary-a", SelectAll, Some("TextInput"), cx),
+        crate::shortcuts::fixed("secondary-v", Paste, Some("TextInput"), cx),
+        crate::shortcuts::fixed("secondary-c", Copy, Some("TextInput"), cx),
+        crate::shortcuts::fixed("secondary-x", Cut, Some("TextInput"), cx),
+        crate::shortcuts::fixed("secondary-z", Undo, Some("TextInput"), cx),
+        crate::shortcuts::fixed("secondary-y", Redo, Some("TextInput"), cx),
+        crate::shortcuts::fixed("secondary-shift-z", Redo, Some("TextInput"), cx),
         KeyBinding::new("home", Home, Some("TextInput")),
         KeyBinding::new("end", End, Some("TextInput")),
         KeyBinding::new("ctrl-cmd-space", ShowCharacterPalette, Some("TextInput")),
-    ]);
+    ];
+    cx.bind_keys(bindings);
 }
 
 // IME selection offsets refer to the newly composed text, not the whole field.

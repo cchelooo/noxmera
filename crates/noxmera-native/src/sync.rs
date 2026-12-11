@@ -138,7 +138,7 @@ impl Render for SyncPanel {
                             crate::sync::layout::WINDOW_SIZE.1,
                             cx,
                         );
-                        match crate::window_state::open(
+                        crate::window_state::open_in(
                             "minecraft-settings",
                             cx,
                             window_options,
@@ -148,11 +148,14 @@ impl Render for SyncPanel {
                                 view.read(cx).focus.clone().focus(window, cx);
                                 view
                             },
-                        ) {
-                            Ok(handle) => this.settings = Some(handle),
-                            Err(e) => this.error = Some(e.to_string()),
-                        }
-                        cx.notify();
+                            move |this, result, cx| {
+                                match result {
+                                    Ok(handle) => this.settings = Some(handle),
+                                    Err(e) => this.error = Some(e.to_string()),
+                                }
+                                cx.notify();
+                            },
+                        );
                     },
                     cx,
                 )
@@ -179,7 +182,7 @@ impl Render for SyncPanel {
                             crate::sync::layout::WINDOW_SIZE.1,
                             cx,
                         );
-                        match crate::window_state::open(
+                        crate::window_state::open_in(
                             "sodium-mods-settings",
                             cx,
                             sodium_options,
@@ -191,11 +194,14 @@ impl Render for SyncPanel {
                                     )
                                 })
                             },
-                        ) {
-                            Ok(handle) => this.sodium_mods = Some(handle),
-                            Err(e) => this.error = Some(e.to_string()),
-                        }
-                        cx.notify();
+                            move |this, result, cx| {
+                                match result {
+                                    Ok(handle) => this.sodium_mods = Some(handle),
+                                    Err(e) => this.error = Some(e.to_string()),
+                                }
+                                cx.notify();
+                            },
+                        );
                     },
                     cx,
                 )
@@ -222,7 +228,7 @@ impl Render for SyncPanel {
                             crate::sync::layout::WINDOW_SIZE.1,
                             cx,
                         );
-                        match crate::window_state::open(
+                        crate::window_state::open_in(
                             "xaero-settings",
                             cx,
                             window_options,
@@ -230,11 +236,14 @@ impl Render for SyncPanel {
                                 crate::platform::configure_window(window);
                                 cx.new(|cx| crate::sync::xaero::XaeroSettings::new(paths, game, cx))
                             },
-                        ) {
-                            Ok(handle) => this.xaero = Some(handle),
-                            Err(e) => this.error = Some(e.to_string()),
-                        }
-                        cx.notify();
+                            move |this, result, cx| {
+                                match result {
+                                    Ok(handle) => this.xaero = Some(handle),
+                                    Err(e) => this.error = Some(e.to_string()),
+                                }
+                                cx.notify();
+                            },
+                        );
                     },
                     cx,
                 )
@@ -275,7 +284,7 @@ impl Render for SyncPanel {
                                     crate::sync::layout::WINDOW_SIZE.1,
                                     cx,
                                 );
-                                match crate::window_state::open(
+                                crate::window_state::open_in(
                                     role,
                                     cx,
                                     window_options,
@@ -287,15 +296,18 @@ impl Render for SyncPanel {
                                             )
                                         })
                                     },
-                                ) {
-                                    Ok(handle) => {
-                                        this.recipes.insert(component, handle);
-                                    }
-                                    Err(error) => {
-                                        this.error = Some(crate::i18n::message(cx, &error))
-                                    }
-                                }
-                                cx.notify();
+                                    move |this, result, cx| {
+                                        match result {
+                                            Ok(handle) => {
+                                                this.recipes.insert(component, handle);
+                                            }
+                                            Err(error) => {
+                                                this.error = Some(crate::i18n::message(cx, &error))
+                                            }
+                                        }
+                                        cx.notify();
+                                    },
+                                );
                             },
                             cx,
                         )
@@ -323,7 +335,7 @@ impl Render for SyncPanel {
                             crate::sync::layout::WINDOW_SIZE.1,
                             cx,
                         );
-                        match crate::window_state::open(
+                        crate::window_state::open_in(
                             "litematica-settings",
                             cx,
                             window_options,
@@ -335,11 +347,14 @@ impl Render for SyncPanel {
                                     )
                                 })
                             },
-                        ) {
-                            Ok(handle) => this.litematica = Some(handle),
-                            Err(e) => this.error = Some(e.to_string()),
-                        }
-                        cx.notify();
+                            move |this, result, cx| {
+                                match result {
+                                    Ok(handle) => this.litematica = Some(handle),
+                                    Err(e) => this.error = Some(e.to_string()),
+                                }
+                                cx.notify();
+                            },
+                        );
                     },
                     cx,
                 )
@@ -366,7 +381,7 @@ impl Render for SyncPanel {
                             crate::sync::layout::WINDOW_SIZE.1,
                             cx,
                         );
-                        match crate::window_state::open(
+                        crate::window_state::open_in(
                             "extras-settings",
                             cx,
                             window_options,
@@ -376,11 +391,14 @@ impl Render for SyncPanel {
                                     crate::sync::extras::ExtrasSettings::new(paths, game, cx)
                                 })
                             },
-                        ) {
-                            Ok(handle) => this.extras = Some(handle),
-                            Err(e) => this.error = Some(e.to_string()),
-                        }
-                        cx.notify();
+                            move |this, result, cx| {
+                                match result {
+                                    Ok(handle) => this.extras = Some(handle),
+                                    Err(e) => this.error = Some(e.to_string()),
+                                }
+                                cx.notify();
+                            },
+                        );
                     },
                     cx,
                 )

@@ -85,7 +85,7 @@ pub fn open(
     )
     .into();
     let bounds = gpui::Bounds::centered(None, gpui::size(px(620.), px(520.)), cx);
-    let result = crate::window_state::open(
+    crate::window_state::open(
         "checker-files",
         cx,
         gpui::WindowOptions {
@@ -110,10 +110,12 @@ pub fn open(
             focus.focus(window, cx);
             view
         },
+        |result, _| {
+            if let Err(error) = result {
+                log::warn!("Could not open the CurseForge files window: {error}");
+            }
+        },
     );
-    if let Err(error) = result {
-        log::warn!("Could not open the CurseForge files window: {error}");
-    }
 }
 
 impl CheckerWindow {

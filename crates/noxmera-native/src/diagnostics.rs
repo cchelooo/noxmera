@@ -97,11 +97,18 @@ impl log::Log for Logger {
     fn enabled(&self, meta: &log::Metadata<'_>) -> bool {
         meta.level() <= log::Level::Info
             && (meta.target().starts_with("noxmera_")
-                || (meta.level() == log::Level::Error && meta.target().starts_with("gpui")))
+                || (meta.level() == log::Level::Error
+                    && (meta.target().starts_with("gpui") || meta.target().is_empty())))
     }
     fn log(&self, record: &log::Record<'_>) {
         if self.enabled(record.metadata()) {
-            self.write(record.level(), record.target(), &record.args().to_string());
+            let named = record
+                .target()
+                .is_empty()
+                .then(|| record.file().and_then(gpui_target))
+                .flatten();
+            let target = named.as_deref().unwrap_or(record.target());
+            self.write(record.level(), target, &record.args().to_string());
         }
     }
     fn flush(&self) {
@@ -112,6 +119,27 @@ impl log::Log for Logger {
         }
     }
 }
+/// GPUI's `log_err` names its records after a `crates/` path segment, which a
+/// crates.io or vendored copy lacks, so they arrive with an empty target. Name
+/// them from the source file: `…/gpui-0.3.0/src/window.rs` → `gpui::window`.
+fn gpui_target(file: &str) -> Option<String> {
+    let file = file.replace('\\', "/");
+    let parts: Vec<&str> = file.split('/').collect();
+    let at = parts
+        .windows(2)
+        .rposition(|pair| pair[0].starts_with("gpui") && pair[1] == "src")?;
+    let krate = parts[at].split('-').next()?;
+    let module = parts[at + 2..].join("::");
+    let module = module.trim_end_matches(".rs");
+    Some(if module.is_empty() || module == krate {
+        krate.to_owned()
+    } else if module.starts_with(krate) {
+        module.to_owned()
+    } else {
+        format!("{krate}::{module}")
+    })
+}
+
 fn timestamp() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -320,6 +348,30 @@ mod tests {
         );
     }
     #[test]
+    fn gpui_errors_without_a_target_are_named_after_their_source_file() {
+        let registry = r"C:\Users\Friend\.cargo\registry\src\index.crates.io-1949\";
+        assert_eq!(
+            gpui_target(&format!(r"{registry}gpui-0.3.0\src\window.rs")).as_deref(),
+            Some("gpui::window")
+        );
+        assert_eq!(
+            gpui_target("/repo/vendor/gpui_platform_windows/src/events.rs").as_deref(),
+            Some("gpui_platform_windows::events")
+        );
+        assert_eq!(
+            gpui_target(&format!(r"{registry}gpui-0.3.0\src\app\async_context.rs")).as_deref(),
+            Some("gpui::app::async_context")
+        );
+        assert_eq!(
+            gpui_target(&format!(r"{registry}gpui-0.3.0\src\gpui.rs")).as_deref(),
+            Some("gpui")
+        );
+        assert_eq!(
+            gpui_target(r"C:\repo\crates\noxmera-native\src\app.rs"),
+            None
+        );
+    }
+    #[test]
     fn reports_strip_historical_hardware_and_only_include_the_opt_in_snapshot() {
         let root = tempfile::tempdir().unwrap();
         let logs = root.path().join("logs");
@@ -327,7 +379,7 @@ mod tests {
         for name in ["launcher-100-1.log", "launcher-101-1.previous.log"] {
             fs::write(logs.join(name), concat!(
                 "100.005 INFO noxmera_native::diagnostics: Hardware: logical_threads=8; cpu=OldProcessor\n",
-                "100.010 INFO gpui_windows::directx_devices: Selected GPU: OldAdapter; vendor_id=0x1234; device_id=0x4321\n",
+                "100.010 INFO gpui_renderer_d3d11::directx_devices: Selected GPU: OldAdapter; vendor_id=0x1234; device_id=0x4321\n",
                 "100.020 INFO noxmera_native::instance_import: Import completed\n",
             )).unwrap();
         }

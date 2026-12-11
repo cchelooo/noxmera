@@ -131,7 +131,7 @@ enum GridScroll {
 }
 fn card_scroll(
     handle: &UniformListScrollHandle,
-    event: &gpui::ScrollWheelEvent,
+    event: &gpui::ScrollEvent,
     window: &Window,
     grid: CardGrid,
 ) -> GridScroll {
@@ -615,7 +615,7 @@ impl Skins {
                     )
                     .with_tracked_scrollbars(&self.cape_scroll)
                     .overflow_hidden()
-                    .on_scroll_wheel(cx.listener(|this, event, window, cx| {
+                    .on_scroll(cx.listener(|this, event, window, cx| {
                         let movement = card_scroll(
                             &this.cape_scroll,
                             event,
@@ -854,7 +854,7 @@ impl Skins {
                     this.cards_key(event, window, cx)
                 }))
                 .overflow_hidden()
-                .on_scroll_wheel(cx.listener(|this, event, window, cx| {
+                .on_scroll(cx.listener(|this, event, window, cx| {
                     if card_scroll(&this.scroll, event, window, CardGrid {
                         columns: this.skin_columns,
                         items: this.rows.len(),
@@ -1244,20 +1244,20 @@ mod tests {
             crate::ui::typography::init(cx);
             fixture(cx, temp.path())
         });
-        let window = cx
-            .update(|cx| {
-                cx.open_window(
-                    gpui::WindowOptions {
-                        window_bounds: Some(gpui::WindowBounds::Windowed(gpui::Bounds::new(
-                            gpui::point(px(0.), px(0.)),
-                            gpui::size(px(960.), px(640.)),
-                        ))),
-                        ..Default::default()
-                    },
-                    |_, _| skins.clone(),
-                )
-            })
-            .unwrap();
+        let window = cx.update(|cx| {
+            let skins = skins.clone();
+            cx.open_window(
+                gpui::WindowOptions {
+                    window_bounds: Some(gpui::WindowBounds::Windowed(gpui::Bounds::new(
+                        gpui::point(px(0.), px(0.)),
+                        gpui::size(px(960.), px(640.)),
+                    ))),
+                    ..Default::default()
+                },
+                move |_, _| skins,
+            )
+        });
+        let window = crate::window_state::finish(cx, window);
         let click = |cx: &mut gpui::TestAppContext, selector| {
             cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
                 .unwrap();
@@ -1359,7 +1359,7 @@ mod tests {
         let wheel = |cx: &mut gpui::TestAppContext, x: f32, y: f32, dy: f32| {
             cx.update_window(window.into(), |_, window, cx| {
                 window.dispatch_event(
-                    gpui::PlatformInput::ScrollWheel(gpui::ScrollWheelEvent {
+                    gpui::PlatformInput::Scroll(gpui::ScrollEvent {
                         position: origin + gpui::point(px(x), px(y)),
                         delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.), px(dy))),
                         ..Default::default()
@@ -1451,9 +1451,11 @@ mod tests {
             crate::ui::typography::init(cx);
             fixture(cx, root)
         });
-        let window = cx
-            .update(|cx| cx.open_window(Default::default(), |_, _| skins.clone()))
-            .unwrap();
+        let window = cx.update(|cx| {
+            let skins = skins.clone();
+            cx.open_window(Default::default(), move |_, _| skins)
+        });
+        let window = crate::window_state::finish(cx, window);
         (skins, window.into())
     }
     /// Draws, delivers one display frame and lets the render finish. Returns

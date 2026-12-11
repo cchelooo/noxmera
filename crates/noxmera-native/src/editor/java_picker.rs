@@ -53,6 +53,9 @@ impl InstanceEditor {
         requirement: noxmera_core::minecraft::RuntimeRequirement,
         cx: &mut Context<Self>,
     ) {
+        if crate::window_state::opening(Some("java-manager"), cx) {
+            return;
+        }
         let manager = cx.new(|cx| {
             let manager = crate::java_manager::JavaManager::new(
                 self.store.paths().clone(),
@@ -86,7 +89,7 @@ impl InstanceEditor {
         ));
         let bounds = gpui::Bounds::centered(None, gpui::size(px(900.), px(620.)), cx);
         let title = crate::i18n::text(cx, "Java installations");
-        match crate::window_state::open(
+        crate::window_state::open_in(
             "java-manager",
             cx,
             gpui::WindowOptions {
@@ -103,10 +106,11 @@ impl InstanceEditor {
                 crate::platform::configure_window(window);
                 manager
             },
-        ) {
-            Ok(handle) => self.java_window = Some(handle),
-            Err(error) => self.message = Some(crate::i18n::message(cx, &error)),
-        }
+            |this, result, cx| match result {
+                Ok(handle) => this.java_window = Some(handle),
+                Err(error) => this.message = Some(crate::i18n::message(cx, &error)),
+            },
+        );
     }
 
     pub(super) fn choose_java(&mut self, cx: &mut Context<Self>) {

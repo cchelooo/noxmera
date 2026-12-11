@@ -229,7 +229,7 @@ impl Launcher {
             .overflow_y_scroll()
             .track_scroll(&self.nav_scroll)
             // Re-render so the "more options" hint follows the scroll position.
-            .on_scroll_wheel(cx.listener(|_, _, _, cx| cx.notify()))
+            .on_scroll(cx.listener(|_, _, _, cx| cx.notify()))
             .gap_1()
             .when(!cfg!(target_os = "windows"), |navigation| navigation.child(
                 div()

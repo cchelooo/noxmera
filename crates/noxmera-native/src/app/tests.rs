@@ -67,11 +67,8 @@ fn ctrl_k_opens_quick_search_that_redirects_and_closes_with_escape(cx: &mut gpui
         cx.set_global(theme);
         cx.set_global(crate::settings::Preferences(Default::default()));
         crate::ui::input::init(cx);
-        cx.bind_keys([gpui::KeyBinding::new(
-            "secondary-k",
-            crate::OpenSpotlight,
-            None,
-        )]);
+        let spotlight = crate::shortcuts::fixed("secondary-k", crate::OpenSpotlight, None, cx);
+        cx.bind_keys([spotlight]);
     });
     let view = cx.open_window(gpui::size(px(960.), px(640.)), |_, cx| {
         let runtime = NetworkRuntime::new().unwrap();
@@ -626,11 +623,12 @@ fn navigation_keeps_button_height_and_scrolls_in_short_windows(cx: &mut gpui::Te
             hidden_below,
             "'more options' hint only when options are hidden, at {height}"
         );
-        visual.simulate_event(gpui::ScrollWheelEvent {
+        visual.simulate_event(gpui::ScrollEvent {
             position: navigation.center(),
             delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.), px(-2000.))),
             modifiers: Default::default(),
             touch_phase: gpui::TouchPhase::Moved,
+            source: Default::default(),
         });
         cx.update_window(view.into(), |_, window, cx| window.draw(cx).clear(cx))
             .unwrap();
@@ -652,11 +650,12 @@ fn navigation_keeps_button_height_and_scrolls_in_short_windows(cx: &mut gpui::Te
         }
         assert_eq!(sync.size.height, px(40.));
         // Start the next size with navigation at the top again.
-        visual.simulate_event(gpui::ScrollWheelEvent {
+        visual.simulate_event(gpui::ScrollEvent {
             position: navigation.center(),
             delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.), px(2000.))),
             modifiers: Default::default(),
             touch_phase: gpui::TouchPhase::Moved,
+            source: Default::default(),
         });
     }
 }
@@ -922,6 +921,119 @@ fn minecraft_exit_refreshes_library_without_discarding_screen_or_dialog(
         assert!(!this.busy);
     });
 }
+/// A launcher window with one instance, and no editor open.
+fn launcher_with_fixture(
+    root: &std::path::Path,
+    cx: &mut gpui::TestAppContext,
+) -> gpui::WindowHandle<Launcher> {
+    let store = InstanceStore::new(noxmera_core::LauncherPaths::new(root));
+    store
+        .create(&noxmera_core::Instance::new(
+            "Fixture".into(),
+            "1.21.1".into(),
+        ))
+        .unwrap();
+    cx.update(|cx| {
+        cx.set_global(theme::Theme::default_at(root));
+        cx.set_global(crate::settings::Preferences(Default::default()));
+        crate::ui::input::init(cx);
+    });
+    let view = cx.open_window(gpui::size(px(960.), px(640.)), |_, cx| {
+        let runtime = NetworkRuntime::new().unwrap();
+        let accounts = cx.new(|cx| {
+            Accounts::fixture(
+                noxmera_core::accounts::AccountStore::new(store.paths().clone()),
+                runtime.clone(),
+                cx,
+            )
+        });
+        Launcher::with_accounts(store.clone(), runtime, accounts, cx)
+    });
+    cx.run_until_parked();
+    view
+}
+fn editor_windows(cx: &mut gpui::TestAppContext) -> Vec<gpui::WindowHandle<InstanceEditor>> {
+    cx.update(|cx| {
+        cx.windows()
+            .into_iter()
+            .filter_map(|window| window.downcast::<InstanceEditor>())
+            .collect()
+    })
+}
+
+// The editor's window exists only on a later turn: what a launch has to say must
+// wait for it, not get lost because the editor was closed.
+#[gpui::test]
+fn a_failed_launch_reaches_an_editor_that_was_closed(cx: &mut gpui::TestAppContext) {
+    let root = tempfile::tempdir().unwrap();
+    let view = launcher_with_fixture(root.path(), cx);
+    let error = noxmera_core::game::LaunchError::JavaRequired {
+        requirement: noxmera_core::minecraft::RuntimeRequirement {
+            major: 21,
+            architecture: "x64".into(),
+        },
+        message: "Missing".into(),
+    };
+    view.update(cx, |this, _, cx| {
+        this.launch_failed("Fixture".into(), Default::default(), error.clone(), cx)
+    })
+    .unwrap();
+    cx.run_until_parked();
+    let editors = editor_windows(cx);
+    assert_eq!(editors.len(), 1);
+    assert!(cx.has_pending_prompt(), "Offers to download Java");
+    editors[0]
+        .read_with(cx, |editor, cx| {
+            assert_eq!(editor.exit_shown(cx).0, Some(error.to_string()));
+        })
+        .unwrap();
+}
+
+#[gpui::test]
+fn a_crash_is_explained_in_an_editor_that_was_closed(cx: &mut gpui::TestAppContext) {
+    let root = tempfile::tempdir().unwrap();
+    let view = launcher_with_fixture(root.path(), cx);
+    view.update(cx, |this, _, cx| {
+        this.launch_finished("Fixture".into(), Default::default(), Ok(1), cx)
+    })
+    .unwrap();
+    cx.run_until_parked();
+    let editors = editor_windows(cx);
+    assert_eq!(editors.len(), 1);
+    editors[0]
+        .read_with(cx, |editor, cx| {
+            assert!(editor.showing_console());
+            let (status, explained) = editor.exit_shown(cx);
+            assert!(status.is_some_and(|text| text.contains('1')));
+            assert!(explained, "The crash assistant ran");
+        })
+        .unwrap();
+}
+
+#[gpui::test]
+fn a_double_click_opens_one_editor_and_one_settings_window(cx: &mut gpui::TestAppContext) {
+    let root = tempfile::tempdir().unwrap();
+    let view = launcher_with_fixture(root.path(), cx);
+    view.update(cx, |this, _, cx| {
+        for _ in 0..2 {
+            this.open_editor("Fixture".into(), None, cx);
+            this.open_settings(cx);
+        }
+    })
+    .unwrap();
+    cx.run_until_parked();
+    assert_eq!(editor_windows(cx).len(), 1);
+    assert_eq!(cx.update(|cx| cx.windows().len()), 3);
+    // Both are remembered: asking again brings them forward.
+    view.update(cx, |this, _, cx| {
+        this.open_editor("Fixture".into(), None, cx);
+        this.open_settings(cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    assert_eq!(cx.update(|cx| cx.windows().len()), 3);
+}
+
 #[test]
 fn library_recency_promotes_creation_and_start_within_unchanged_groups() {
     let root = tempfile::tempdir().unwrap();

@@ -485,7 +485,7 @@ impl SyncPanel {
             .flex().items_center().justify_center()
             .on_mouse_down(gpui::MouseButton::Left, cx.listener(|_, _, _, cx| cx.stop_propagation()))
             .on_mouse_down(gpui::MouseButton::Right, cx.listener(|_, _, _, cx| cx.stop_propagation()))
-            .on_scroll_wheel(cx.listener(|_, _, _, cx| cx.stop_propagation()))
+            .on_scroll(cx.listener(|_, _, _, cx| cx.stop_propagation()))
             .on_action(cx.listener(|this, _: &crate::CloseWindow, _, cx| { if !this.transfer.busy { this.transfer.choosing = false; this.transfer.drafts = None; } cx.stop_propagation(); cx.notify(); }))
             .child(div().id("sync-transfer-dialog").debug_selector(|| "sync-transfer-dialog".into()).w(px(620.)).max_w_full().max_h_full().p_4().border_1().border_color(rgb(p.border)).bg(rgb(p.panel)).flex().flex_col().gap_3()
                 .child(div().text_lg().child(tr(cx, "Import Sync", "Importar Sync")))

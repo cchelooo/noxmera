@@ -33,6 +33,10 @@ fn remove(paths: &[PathBuf]) -> Result<(), String> {
     })
 }
 
+// Only the real Recycle Bin path uses the crate; keep Cargo's unused check quiet.
+#[cfg(any(test, feature = "test-support"))]
+use trash as _;
+
 #[cfg(any(test, feature = "test-support"))]
 fn remove(paths: &[PathBuf]) -> Result<(), String> {
     for path in paths {

@@ -2,10 +2,10 @@
 resolver = "3"
 members = ["crates/noxmera-core", "crates/noxmera-native"]
 default-members = ["crates/noxmera-native"]
-exclude = ["vendor/gpui_macos", "vendor/gpui_apple", "vendor/gpui_windows"]
+exclude = ["vendor/gpui_platform_windows", "vendor/gpui_renderer_d3d11"]
 
 [workspace.package]
-version = "1.1.0"
+version = "1.2.0"
 edition = "2024"
 license = "GPL-3.0-only"
 
@@ -14,8 +14,8 @@ noxmera-core = { path = "crates/noxmera-core" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tempfile = "3"
-gpui = { git = "https://github.com/zed-industries/zed", rev = "fc9258b4632544c0819953c59e2c31b9e92ea362", default-features = false }
-gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "fc9258b4632544c0819953c59e2c31b9e92ea362", default-features = false }
+gpui = { version = "=0.3.0", default-features = false }
+gpui_platform = { version = "=0.3.0", default-features = false }
 
 [profile.release]
 lto = "thin"
@@ -25,8 +25,7 @@ strip = "debuginfo"
 [profile.dev]
 debug = 1
 
-# Platform lifetime and renderer budgets; see each vendor crate's NOXMERA_PATCH.md.
-[patch."https://github.com/zed-industries/zed"]
-gpui_macos = { path = "vendor/gpui_macos" }
-gpui_apple = { path = "vendor/gpui_apple" }
-gpui_windows = { path = "vendor/gpui_windows" }
+# Window lifetime and atlas budget on Windows; see each vendor crate's NOXMERA_PATCH.md.
+[patch.crates-io]
+gpui_platform_windows = { path = "vendor/gpui_platform_windows" }
+gpui_renderer_d3d11 = { path = "vendor/gpui_renderer_d3d11" }

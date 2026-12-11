@@ -111,6 +111,8 @@ pub struct Launcher {
     library_loaded: bool,
     library_task: Option<Task<()>>,
     editors: std::collections::HashMap<String, gpui::WindowHandle<InstanceEditor>>,
+    /// Editors asked for that do not exist yet, with what to do in them then.
+    opening_editors: std::collections::HashMap<String, Vec<windows::EditorAction>>,
     busy: bool,
     message: Option<String>,
     task: Option<Task<()>>,
@@ -247,6 +249,7 @@ impl Launcher {
             library_loaded: false,
             library_task: None,
             editors: std::collections::HashMap::new(),
+            opening_editors: Default::default(),
             busy: false,
             message: None,
             task: None,

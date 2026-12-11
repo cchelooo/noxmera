@@ -204,7 +204,7 @@ impl GlobalPanel {
                 .id("global-publish-changes-area")
                 .w_full()
                 .when(overflowing, |area| {
-                    area.on_scroll_wheel(cx.listener(|_, _, _, cx| cx.stop_propagation()))
+                    area.on_scroll(cx.listener(|_, _, _, cx| cx.stop_propagation()))
                 })
                 .child(self.change_list(rows.len(), can_edit, cx)),
         )

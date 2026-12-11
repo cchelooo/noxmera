@@ -18,15 +18,16 @@ actions!(
     ]
 );
 pub fn init(cx: &mut App) {
-    cx.bind_keys([
-        KeyBinding::new("secondary-a", SelectAll, Some("EditorList")),
+    let bindings = [
+        crate::shortcuts::fixed("secondary-a", SelectAll, Some("EditorList"), cx),
         KeyBinding::new("delete", DeleteSelection, Some("EditorList")),
-        KeyBinding::new("secondary-f", FocusSearch, Some("EditorList")),
+        crate::shortcuts::fixed("secondary-f", FocusSearch, Some("EditorList"), cx),
         // Same as the right-click menu (`ui::list_menu`); text fields keep their own.
-        KeyBinding::new("secondary-c", CopySelection, Some("EditorList")),
-        KeyBinding::new("secondary-v", PasteFiles, Some("EditorList")),
+        crate::shortcuts::fixed("secondary-c", CopySelection, Some("EditorList"), cx),
+        crate::shortcuts::fixed("secondary-v", PasteFiles, Some("EditorList"), cx),
         KeyBinding::new("f2", RenameSelection, Some("EditorList")),
-    ]);
+    ];
+    cx.bind_keys(bindings);
 }
 pub struct Search {
     pub input: Entity<TextInput>,

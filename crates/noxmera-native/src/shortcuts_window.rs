@@ -33,7 +33,7 @@ pub fn open(cx: &mut App) {
     }
     let title: gpui::SharedString = tr(cx, "Keyboard shortcuts", "Atajos de teclado").into();
     let bounds = gpui::Bounds::centered(None, gpui::size(px(640.), px(560.)), cx);
-    let opened = crate::window_state::open(
+    crate::window_state::open(
         "keyboard-shortcuts",
         cx,
         gpui::WindowOptions {
@@ -59,11 +59,11 @@ pub fn open(cx: &mut App) {
             focus.focus(window, cx);
             view
         },
+        |opened, cx| match opened {
+            Ok(handle) => cx.set_global(OpenWindow(handle)),
+            Err(error) => log::warn!("Could not open the shortcuts window: {error}"),
+        },
     );
-    match opened {
-        Ok(handle) => cx.set_global(OpenWindow(handle)),
-        Err(error) => log::warn!("Could not open the shortcuts window: {error}"),
-    }
 }
 
 impl ShortcutsWindow {

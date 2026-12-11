@@ -975,44 +975,40 @@ impl ModBrowser {
         if !self.planning {
             self.prepare_plan(false, cx);
         }
-        let browser = cx.entity();
-        // open_window renders immediately. Defer it until this browser's mutable
-        // lease ends: the confirmation reads the browser to display its plan.
-        cx.defer(move |cx| {
-            let source = browser.clone();
-            let bounds =
-                gpui::Bounds::centered(None, gpui::size(gpui::px(660.), gpui::px(420.)), cx);
-            let result = crate::window_state::open(
-                "download-confirm",
-                cx,
-                gpui::WindowOptions {
-                    kind: gpui::WindowKind::Normal,
-                    is_resizable: true,
-                    window_min_size: Some(gpui::size(gpui::px(480.), gpui::px(300.))),
-                    window_bounds: Some(gpui::WindowBounds::Windowed(bounds)),
-                    titlebar: Some(gpui::TitlebarOptions {
-                        appears_transparent: cfg!(target_os = "windows"),
-                        title: Some(crate::i18n::text(cx, "Confirmar descarga")),
-                        ..Default::default()
-                    }),
-                    app_id: Some("com.noxmera.native".into()),
+        // The window is built on GPUI's next turn, after this update: the
+        // confirmation can read the browser to display its plan.
+        let source = cx.entity();
+        let bounds = gpui::Bounds::centered(None, gpui::size(gpui::px(660.), gpui::px(420.)), cx);
+        crate::window_state::open_in(
+            "download-confirm",
+            cx,
+            gpui::WindowOptions {
+                kind: gpui::WindowKind::Normal,
+                is_resizable: true,
+                window_min_size: Some(gpui::size(gpui::px(480.), gpui::px(300.))),
+                window_bounds: Some(gpui::WindowBounds::Windowed(bounds)),
+                titlebar: Some(gpui::TitlebarOptions {
+                    appears_transparent: cfg!(target_os = "windows"),
+                    title: Some(crate::i18n::text(cx, "Confirmar descarga")),
                     ..Default::default()
-                },
-                move |window, cx| {
-                    crate::platform::configure_window(window);
-                    let view = cx.new(|cx| DownloadReview::new(&source, cx));
-                    view.focus_handle(cx).focus(window, cx);
-                    view
-                },
-            );
-            browser.update(cx, |this, cx| {
+                }),
+                app_id: Some("com.noxmera.native".into()),
+                ..Default::default()
+            },
+            move |window, cx| {
+                crate::platform::configure_window(window);
+                let view = cx.new(|cx| DownloadReview::new(&source, cx));
+                view.focus_handle(cx).focus(window, cx);
+                view
+            },
+            |this, result, cx| {
                 match result {
                     Ok(handle) => this.review = Some(handle),
                     Err(error) => this.status = Some(crate::i18n::message(cx, &error)),
                 }
                 cx.notify();
-            });
-        });
+            },
+        );
     }
     fn install(
         &mut self,

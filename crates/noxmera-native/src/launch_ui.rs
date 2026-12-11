@@ -10,6 +10,7 @@ impl Global for GameProcesses {}
 /// A hidden launcher must finish reaping its games and saving their time.
 pub fn quit_if_idle(cx: &mut gpui::App) {
     if cx.windows().is_empty()
+        && !crate::window_state::opening(None, cx)
         && !crate::updater::blocks_exit(cx)
         && !cx
             .try_global::<GameProcesses>()

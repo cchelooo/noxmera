@@ -52,7 +52,7 @@ pub(crate) fn normalize_text(text: &str) -> Option<String> {
 /// (Windows sends a notch as several lines); a touchpad's small deltas add up in
 /// `carry` until they make a step. Positive means up.
 pub(crate) fn wheel_steps(
-    event: &gpui::ScrollWheelEvent,
+    event: &gpui::ScrollEvent,
     line_height: gpui::Pixels,
     carry: &Cell<f32>,
 ) -> i32 {
@@ -205,8 +205,8 @@ impl MemorySlider {
                         cx.stop_propagation();
                     }))
                     // The wheel over the slider: up adds a step, down removes one.
-                    .on_scroll_wheel(cx.listener(
-                        move |_, event: &gpui::ScrollWheelEvent, window, cx| {
+                    .on_scroll(
+                        cx.listener(move |_, event: &gpui::ScrollEvent, window, cx| {
                             let steps = wheel_steps(event, window.line_height(), &wheel.wheel);
                             if steps != 0 {
                                 let mut value = wheel.value(cx);
@@ -216,8 +216,8 @@ impl MemorySlider {
                                 wheel.set(value, cx);
                             }
                             cx.stop_propagation();
-                        },
-                    ))
+                        }),
+                    )
             })
             .child(
                 div()
@@ -357,7 +357,7 @@ mod tests {
         let wheel = |cx: &mut gpui::TestAppContext, lines: f32| {
             cx.update_window(view.into(), |_, window, cx| {
                 window.dispatch_event(
-                    gpui::PlatformInput::ScrollWheel(gpui::ScrollWheelEvent {
+                    gpui::PlatformInput::Scroll(gpui::ScrollEvent {
                         position: track.center(),
                         delta: gpui::ScrollDelta::Lines(gpui::point(0., lines)),
                         ..Default::default()

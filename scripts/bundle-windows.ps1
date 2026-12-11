@@ -23,7 +23,7 @@ try {
     $signatureNote = if ($Sign) { 'Noxmera.exe y el instalador llevan firma Authenticode.' } else { 'Paquete portable sin firma Authenticode.' }
     # Noxmera itself is GPL-3.0-only; the license travels with every package.
     Copy-Item -LiteralPath 'LICENSE' -Destination (Join-Path $package 'LICENSE.txt')
-    Copy-Item -LiteralPath 'vendor/gpui_macos/LICENSE-APACHE' -Destination (Join-Path $package 'GPUI_LICENSE.txt')
+    Copy-Item -LiteralPath 'vendor/gpui_platform_windows/LICENSE-APACHE' -Destination (Join-Path $package 'GPUI_LICENSE.txt')
     Copy-Item -LiteralPath 'static/licenses' -Destination (Join-Path $package 'ThirdPartyLicenses') -Recurse
     # Include artwork sources and notices, including the GPL artwork from Prism.
     Copy-Item -LiteralPath 'static/icons' -Destination (Join-Path $package 'IconAssets') -Recurse

@@ -115,19 +115,6 @@ test('storage limits: 500 MB per share, a total ceiling and six shares an hour',
   f.db.close();
 });
 
-test('the share page opens the launcher and reveals nothing about the instance',async()=>{
-  const {f,owner}=await setup();
-  const {token}=(await f.request('shares',owner,manifest([],[MOD]))).value;
-  const response=await raw(f,`s/${token}`);
-  assert.equal(response.status,200);
-  assert.match(response.headers.get('Content-Security-Policy'),/default-src 'none'/);
-  const html=await response.text();
-  assert.ok(html.includes(`noxmera://share/${token}`));
-  assert.ok(!html.includes('Summer') && !html.includes('Owner'));
-  assert.equal((await raw(f,'s/nope')).status,404);
-  f.db.close();
-});
-
 test('a shared instance carries its icon: a built-in name, or a custom PNG as one more chunk',async()=>{
   const {f,owner,friend}=await setup();
   const png=await file('icon','not really a png');

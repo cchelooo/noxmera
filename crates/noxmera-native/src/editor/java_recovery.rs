@@ -45,6 +45,9 @@ impl InstanceEditor {
     }
 
     fn download_required_java(&mut self, requirement: RuntimeRequirement, cx: &mut Context<Self>) {
+        if crate::window_state::opening(Some("java-download"), cx) {
+            return;
+        }
         if let Some(handle) = self.java_window {
             let active = handle
                 .read_with(cx, |manager, _| manager.operation_active())
@@ -140,7 +143,7 @@ impl InstanceEditor {
         ));
         let bounds = gpui::Bounds::centered(None, gpui::size(px(820.), px(560.)), cx);
         let title = crate::i18n::localized_format!(cx, "Download Java", "Descargar Java");
-        match crate::window_state::open(
+        crate::window_state::open_in(
             "java-download",
             cx,
             gpui::WindowOptions {
@@ -162,10 +165,13 @@ impl InstanceEditor {
                 });
                 manager
             },
-        ) {
-            Ok(handle) => self.java_window = Some(handle),
-            Err(error) => self.message = Some(crate::i18n::message(cx, &error)),
-        }
-        cx.notify();
+            |this, result, cx| {
+                match result {
+                    Ok(handle) => this.java_window = Some(handle),
+                    Err(error) => this.message = Some(crate::i18n::message(cx, &error)),
+                }
+                cx.notify();
+            },
+        );
     }
 }

@@ -227,21 +227,26 @@ fn main() {
             .detach();
             let root = store.paths().root().to_owned();
             cx.set_global(MainWindow { store, runtime });
-            open_main_window(cx).expect("No se pudo abrir la ventana nativa");
+            let pending_root = root.clone();
+            open_main_window(cx, move |result, cx| {
+                result.expect("No se pudo abrir la ventana nativa");
+                if let Some(link) = share_link::take_pending(&pending_root) {
+                    app::open_share(link, cx);
+                }
+            });
             cx.activate(true);
-            if let Some(link) = share_link::take_pending(&root) {
-                app::open_share(link, cx);
-            }
             #[cfg(target_os = "windows")]
             if let Some(mut requests) = show_requests {
                 cx.spawn(async move |cx| {
                     use futures::StreamExt;
                     while requests.next().await.is_some() {
+                        let root = root.clone();
                         cx.update(|cx| {
-                            show_main_window(cx);
-                            if let Some(link) = share_link::take_pending(&root) {
-                                app::open_share(link, cx);
-                            }
+                            show_main_window(cx, move |cx| {
+                                if let Some(link) = share_link::take_pending(&root) {
+                                    app::open_share(link, cx);
+                                }
+                            });
                         });
                     }
                 })
@@ -259,7 +264,7 @@ struct MainWindow {
 }
 impl gpui::Global for MainWindow {}
 
-fn open_main_window(cx: &mut App) -> Result<(), String> {
+fn open_main_window(cx: &mut App, opened: impl FnOnce(Result<(), String>, &mut App) + 'static) {
     let MainWindow { store, runtime } = cx.global::<MainWindow>();
     let (store, runtime) = (store.clone(), runtime.clone());
     let bounds = Bounds::centered(None, size(px(960.0), px(640.0)), cx);
@@ -281,21 +286,23 @@ fn open_main_window(cx: &mut App) -> Result<(), String> {
             platform::configure_window(window);
             cx.new(|cx| Launcher::new(store, runtime, cx))
         },
-    )
-    .map(|_| ())
+        move |result, cx| opened(result.map(|_| ()), cx),
+    );
 }
 
 /// Another start asked to see the launcher: focus the main window, or open it
 /// again when it was closed (the process stayed alive for a running game).
 #[cfg(target_os = "windows")]
-fn show_main_window(cx: &mut App) {
+fn show_main_window(cx: &mut App, shown: impl FnOnce(&mut App) + 'static) {
     if app::focus_main_window(cx) {
+        shown(cx);
         return;
     }
     log::info!("Reopening the launcher window on request");
-    if let Err(error) = open_main_window(cx) {
-        log::error!("Could not reopen the launcher window: {error}");
-    }
+    open_main_window(cx, move |result, cx| match result {
+        Ok(()) => shown(cx),
+        Err(error) => log::error!("Could not reopen the launcher window: {error}"),
+    });
     cx.activate(true);
 }
 

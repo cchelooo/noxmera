@@ -76,7 +76,7 @@ pub fn modal_blocker<T: 'static>(
             action(this, window, cx);
             cx.stop_propagation();
         }))
-        .on_scroll_wheel(cx.listener(|_, _, _, cx| cx.stop_propagation()))
+        .on_scroll(cx.listener(|_, _, _, cx| cx.stop_propagation()))
 }
 
 pub fn card(title: impl Into<SharedString>, control: impl IntoElement, cx: &App) -> Div {

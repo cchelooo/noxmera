@@ -33,7 +33,7 @@ def main():
                            for font in ("press-start-2p", "nunito"))
     (contents / "Resources/FONT_LICENSES.txt").write_text(notices)
     shutil.copy2(root / "LICENSE", contents / "Resources/LICENSE.txt")
-    shutil.copy2(root / "vendor/gpui_macos/LICENSE-APACHE", contents / "Resources/GPUI_LICENSE.txt")
+    shutil.copy2(root / "vendor/gpui_platform_windows/LICENSE-APACHE", contents / "Resources/GPUI_LICENSE.txt")
     shutil.copytree(root / "static/licenses", contents / "Resources/ThirdPartyLicenses", dirs_exist_ok=True)
     shutil.copytree(root / "static/icons", contents / "Resources/IconAssets", dirs_exist_ok=True)
     shutil.copytree(root / "static/catpacks", contents / "Resources/CatPackAssets", dirs_exist_ok=True)

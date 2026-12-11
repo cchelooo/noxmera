@@ -254,7 +254,7 @@ impl ModManager {
             crate::i18n::text(cx, kind.label()),
             name = name
         );
-        match crate::window_state::open(
+        crate::window_state::open_in(
             "content-download",
             cx,
             gpui::WindowOptions {
@@ -277,32 +277,37 @@ impl ModManager {
                 browser.focus_handle(cx).focus(window, cx);
                 browser
             },
-        ) {
-            Ok(handle) => {
-                if let Ok(browser) = handle.entity(cx) {
-                    self.browser_subscription =
-                        Some(cx.subscribe(&browser, |this, _, event: &BrowserEvent, cx| {
-                            if let BrowserEvent::Installed(count) = event {
-                                this.refresh(this.offset, cx);
-                                this.message = Some(crate::i18n::localized_format!(
-                                    cx,
-                                    "{count} files installed",
-                                    "{count} archivos instalados",
-                                    count = count
-                                ));
-                            } else {
-                                this.browser = None;
-                                this.browser_subscription = None;
-                                this.refresh(this.offset, cx);
-                            }
-                            cx.notify();
-                        }));
+            |this, result, cx| {
+                match result {
+                    Ok(handle) => {
+                        if let Ok(browser) = handle.entity(cx) {
+                            this.browser_subscription = Some(cx.subscribe(
+                                &browser,
+                                |this, _, event: &BrowserEvent, cx| {
+                                    if let BrowserEvent::Installed(count) = event {
+                                        this.refresh(this.offset, cx);
+                                        this.message = Some(crate::i18n::localized_format!(
+                                            cx,
+                                            "{count} files installed",
+                                            "{count} archivos instalados",
+                                            count = count
+                                        ));
+                                    } else {
+                                        this.browser = None;
+                                        this.browser_subscription = None;
+                                        this.refresh(this.offset, cx);
+                                    }
+                                    cx.notify();
+                                },
+                            ));
+                        }
+                        this.browser = Some(handle);
+                    }
+                    Err(error) => this.message = Some(error.to_string()),
                 }
-                self.browser = Some(handle);
-            }
-            Err(error) => self.message = Some(error.to_string()),
-        }
-        cx.notify();
+                cx.notify();
+            },
+        );
     }
     fn render_summary(&self, cx: &gpui::App) -> gpui::Div {
         let p = theme::palette(cx);

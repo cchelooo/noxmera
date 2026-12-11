@@ -19,10 +19,11 @@ pub fn catalog_tile(title: &str, image: Option<&Arc<RenderImage>>, size: Pixels,
     }
 }
 
-/// Window updates temporarily remove the active window from App.windows.
-/// Defer eviction until it is back, so its sprite atlas is cleared as well.
+/// Frees an image from every window's atlas. GPUI queues the window being
+/// updated until its update ends, and keeps a tile still on screen until the
+/// first frame that no longer paints it.
 pub fn release(image: std::sync::Arc<gpui::RenderImage>, cx: &mut gpui::App) {
-    cx.defer(move |cx| cx.drop_image(image, None));
+    cx.drop_image(image, None);
 }
 
 /// Keep only the viewport plus a small overscan, independent of pages visited.
@@ -267,6 +268,12 @@ mod tests {
                 assert!(window.has_image_atlas_entry(&image));
                 release(image.clone(), cx);
             });
+            // GPUI keeps a tile painted in the last frame until a frame without it.
+            window.draw(
+                gpui::point(px(0.), px(0.)),
+                gpui::size(px(32.), px(32.)),
+                |_, _| gpui::div().into_any_element(),
+            );
             window.update(|window, _| {
                 assert!(!window.has_image_atlas_entry(&image));
             });

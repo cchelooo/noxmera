@@ -2,7 +2,9 @@
 // instance at a time for two hours. Mods from Modrinth are only referenced; the
 // launcher uploads configuration and files no catalog has. Storage is bounded
 // per share and in total, and the cron removes everything once a share expires.
-import {CHUNK,MANIFEST_LIMIT,fail,identifier,integer,keys,metadata,portable,now,random,bytes,json,reply} from './common.mjs';
+import {CHUNK,MANIFEST_LIMIT,HttpError,fail,identifier,integer,keys,metadata,portable,now,random,bytes,json,reply} from './common.mjs';
+import {CHECKER,expiredPage,language,sharePage} from './share-page.mjs';
+import {ASSETS,URLS} from './share-assets.mjs';
 
 export const LIFETIME=2*3600;
 // Downloads that already started may finish after the link stops opening.
@@ -143,8 +145,9 @@ async function complete(env,token,account) {
   await env.DB.prepare('UPDATE shares SET ready=1 WHERE token=?').bind(token).run();
   return summary({...row,ready:1});
 }
-// Reading needs a session; the link opens until it expires and its files stay
-// a little longer for downloads already under way.
+// The link opens until it expires and its files stay a little longer for
+// downloads already under way. Installing needs a session; the web page (/s/)
+// shows what the link installs to anyone who has it.
 async function readable(env,token,grace) {
   identifier(token);
   const row=await env.DB.prepare('SELECT shares.*,users.name AS owner_name FROM shares JOIN users ON users.uuid=shares.owner_uuid WHERE token=? AND ready=1').bind(token).first();
@@ -152,16 +155,48 @@ async function readable(env,token,grace) {
   return row;
 }
 
-export function page(token) {
-  const deep=`noxmera://share/${token}`;
-  const html=`<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Noxmera</title>
-<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#101010;color:#eee;font:16px system-ui,sans-serif}main{max-width:440px;padding:24px;text-align:center}a{display:inline-block;margin:8px;padding:10px 16px;border:1px solid #2c2c2c;background:#1c1c1c;color:#eee;text-decoration:none}a.primary{background:#173323;border-color:#65dc99;color:#65dc99}p{color:#a0a0a0}</style></head>
-<body><main><h1>Noxmera</h1><p>Abre este enlace en Noxmera Launcher para instalar la instancia compartida. Caduca a las 2 horas.<br>Open this link in Noxmera Launcher to install the shared instance. It expires after 2 hours.</p>
-<a class="primary" href="${deep}">Abrir en Noxmera / Open in Noxmera</a><a href="https://github.com/cchelooo/noxmera/releases/latest">Descargar Noxmera / Download Noxmera</a>
-<p>Si no se abre, copia este enlace y usa «Importar desde enlace» en Noxmera.<br>If it does not open, copy this link and use “Import from link” in Noxmera.</p></main>
-<script>location.href=${JSON.stringify(deep)}</script></body></html>`;
-  return new Response(html,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
-    'Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"}});
+function html(content,status,nonce) {
+  return new Response(content,{status,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Vary':'Accept-Language','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
+    'Content-Security-Policy':`default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'; font-src 'self'; img-src 'self' https://cdn.modrinth.com; connect-src https://api.modrinth.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`}});
+}
+// CurseForge files the launcher downloads separately; a bad list only hides them.
+async function manual(env,token,manifest) {
+  const file=manifest.files.find(entry=>entry.path===CHECKER);
+  if(!file || file.chunks.length!==1 || file.size>1024*1024) return [];
+  try {
+    const object=await bucket(env).get(objectKey(token,file.chunks[0].sha256));
+    const list=JSON.parse(await object.text());
+    return Array.isArray(list)?list.slice(0,MAX_MODS):[];
+  } catch { return []; }
+}
+function iconUrl(token,manifest) {
+  const reference=manifest.icon?.reference??'';
+  if(CUSTOM_ICON.test(reference)) return `/s/${token}/icon`;
+  return URLS[BUILTIN_ICON.exec(reference)?.[1]??manifest.loader] ?? URLS.minecraft;
+}
+// The web page of a link, readable by whoever has it (no session).
+export async function page(env,request,token) {
+  const lang=language(request.headers.get('Accept-Language')),nonce=random(16);
+  try {
+    const row=await readable(env,token,false),manifest=JSON.parse(row.manifest);
+    return html(sharePage({token,link:`${new URL(request.url).origin}/s/${token}`,lang,name:row.name,owner:row.owner_name,expires:row.expires,now:now(),
+      manifest,manual:await manual(env,token,manifest),icon:iconUrl(token,manifest),nonce}),200,nonce);
+  } catch(error) {
+    if(error instanceof HttpError && [400,404].includes(error.status)) return html(expiredPage({lang,nonce}),404,nonce);
+    throw error;
+  }
+}
+export async function icon(env,token) {
+  const row=await readable(env,token,false),custom=CUSTOM_ICON.exec(JSON.parse(row.manifest).icon?.reference??'');
+  const object=custom && await bucket(env).get(objectKey(token,custom[1]));
+  if(!object || !object.body) fail(404,'This shared instance has expired');
+  return new Response(object.body,{headers:{'Content-Type':'image/png','Content-Length':String(object.size),'Cache-Control':'private, max-age=3600','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'"}});
+}
+// Fonts and pictures of the page; their names carry a hash of their content.
+export function asset(name) {
+  if(!Object.hasOwn(ASSETS,name)) fail(404,'Unknown file');
+  const {type,data}=ASSETS[name];
+  return new Response(Uint8Array.from(atob(data),char=>char.charCodeAt(0)),{headers:{'Content-Type':type,'Cache-Control':'public, max-age=31536000, immutable','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'"}});
 }
 
 // Authenticated routes under /v1/shares; null when the path is not a share route.

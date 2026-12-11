@@ -68,20 +68,18 @@ fn main() {
             }
         })
         .detach();
-        let window = cx
-            .open_window(
-                WindowOptions {
-                    show: false,
-                    focus: false,
-                    window_bounds: Some(gpui::WindowBounds::Windowed(gpui::Bounds::new(
-                        gpui::point(px(0.), px(0.)),
-                        size(px(100.), px(100.)),
-                    ))),
-                    ..Default::default()
-                },
-                |_, cx| cx.new(|_| Empty),
-            )
-            .unwrap();
+        let window = cx.open_window(
+            WindowOptions {
+                show: false,
+                focus: false,
+                window_bounds: Some(gpui::WindowBounds::Windowed(gpui::Bounds::new(
+                    gpui::point(px(0.), px(0.)),
+                    size(px(100.), px(100.)),
+                ))),
+                ..Default::default()
+            },
+            |_, cx| cx.new(|_| Empty),
+        );
         // Start after native initialization so a slow/cold GPU cannot let the
         // fixture finish before the last-window-close path is exercised.
         std::thread::spawn(move || {
@@ -114,6 +112,7 @@ fn main() {
             cx.background_executor()
                 .timer(Duration::from_millis(200))
                 .await;
+            let window = window.await.unwrap();
             let _ = window.update(cx, |_, w, _| w.remove_window());
         })
         .detach();

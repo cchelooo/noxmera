@@ -1001,7 +1001,7 @@ fn short_settings_window_scrolls_each_page_while_footer_keeps_space(cx: &mut gpu
         assert!(bounds.size.height > px(200.));
         cx.update_window(window.into(), |_, window, cx| {
             window.dispatch_event(
-                gpui::PlatformInput::ScrollWheel(gpui::ScrollWheelEvent {
+                gpui::PlatformInput::Scroll(gpui::ScrollEvent {
                     position: bounds.center(),
                     delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.), px(-160.))),
                     ..Default::default()

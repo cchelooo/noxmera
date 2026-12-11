@@ -22,6 +22,12 @@ impl InstanceEditor {
             cx.quit();
         }
     }
+    /// The console's status and whether the last exit is being explained.
+    #[cfg(test)]
+    pub(crate) fn exit_shown(&self, cx: &gpui::App) -> (Option<String>, bool) {
+        let status = self.console.read(cx).status_text().map(str::to_owned);
+        (status, self.crash_task.is_some())
+    }
     pub(crate) fn showing_console(&self) -> bool {
         self.section == Section::Console
     }

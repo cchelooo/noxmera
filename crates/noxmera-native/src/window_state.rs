@@ -6,7 +6,7 @@ use gpui::{
 };
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, HashSet},
     fs,
     io::{Read, Write},
     path::{Path, PathBuf},
@@ -250,12 +250,78 @@ impl Tracker {
         }));
     }
 }
+/// Windows asked for that do not exist yet, by role and title.
+#[derive(Default)]
+struct Opening(HashSet<(&'static str, gpui::SharedString)>);
+impl Global for Opening {}
+/// Whether a window is about to appear (of one role, or any).
+pub fn opening(role: Option<&str>, cx: &App) -> bool {
+    cx.try_global::<Opening>().is_some_and(|opening| {
+        opening
+            .0
+            .iter()
+            .any(|(key, _)| role.is_none_or(|role| *key == role))
+    })
+}
+/// Opens a production window. GPUI 0.3 creates windows on a later foreground
+/// turn, so `opened` receives the handle (or the error) once the window exists.
+/// More input can arrive before that (a double click): a second request for the
+/// same role and title is ignored, without calling its `opened`. Callers that
+/// prepare something for the new window first ask `opening`.
 pub fn open<T: Render + 'static>(
     key: &'static str,
     cx: &mut App,
+    options: WindowOptions,
+    build: impl FnOnce(&mut Window, &mut App) -> Entity<T> + 'static,
+    opened: impl FnOnce(Result<WindowHandle<T>, String>, &mut App) + 'static,
+) {
+    let title = options.titlebar.as_ref().and_then(|bar| bar.title.clone());
+    let pending = (key, title.unwrap_or_default());
+    if !cx.default_global::<Opening>().0.insert(pending.clone()) {
+        return;
+    }
+    let task = request(key, cx, options, build);
+    cx.spawn(async move |cx| {
+        let result = task.await.map_err(|e| e.to_string());
+        cx.update(|cx| {
+            cx.default_global::<Opening>().0.remove(&pending);
+            opened(result, cx)
+        });
+    })
+    .detach();
+}
+/// [`open`] for a view that keeps the new window: `opened` runs on that view once
+/// the window exists, and not at all if the view was released meanwhile.
+pub fn open_in<O: 'static, T: Render + 'static>(
+    key: &'static str,
+    cx: &mut gpui::Context<O>,
+    options: WindowOptions,
+    build: impl FnOnce(&mut Window, &mut App) -> Entity<T> + 'static,
+    opened: impl FnOnce(&mut O, Result<WindowHandle<T>, String>, &mut gpui::Context<O>) + 'static,
+) {
+    let owner = cx.entity().downgrade();
+    open(key, cx, options, build, move |result, cx| {
+        let _ = owner.update(cx, |this, cx| opened(this, result, cx));
+    });
+}
+/// Test helper: lets a pending window request run and returns its window.
+#[cfg(test)]
+pub(crate) fn finish<T: 'static>(
+    cx: &mut gpui::TestAppContext,
+    task: gpui::Task<gpui::Result<T>>,
+) -> T {
+    use futures::FutureExt;
+    cx.run_until_parked();
+    task.now_or_never()
+        .expect("window request still pending")
+        .unwrap()
+}
+fn request<T: Render + 'static>(
+    key: &'static str,
+    cx: &mut App,
     mut options: WindowOptions,
-    build: impl FnOnce(&mut Window, &mut App) -> Entity<T>,
-) -> Result<WindowHandle<T>, String> {
+    build: impl FnOnce(&mut Window, &mut App) -> Entity<T> + 'static,
+) -> gpui::Task<gpui::Result<WindowHandle<T>>> {
     restore(key, &mut options, cx);
     if !cx.has_global::<WindowLocations>() {
         cx.set_global(WindowLocations::default());
@@ -332,7 +398,6 @@ pub fn open<T: Render + 'static>(
         }
         view
     })
-    .map_err(|e| e.to_string())
 }
 #[cfg(test)]
 mod tests {
@@ -381,12 +446,11 @@ mod tests {
         cx: &mut gpui::TestAppContext,
     ) {
         let parent = cx.update(|cx| {
-            open("main", cx, WindowOptions::default(), |_, cx| {
+            request("main", cx, WindowOptions::default(), |_, cx| {
                 cx.new(|_| Probe)
             })
-            .unwrap()
         });
-        cx.run_until_parked();
+        let parent = finish(cx, parent);
         cx.update_window(parent.into(), |_, window, cx| {
             window.activate_window();
             let id = window.window_handle().window_id();
@@ -411,11 +475,16 @@ mod tests {
             assert_eq!(source_display(cx), Some(primary));
         })
         .unwrap();
-        cx.update_window(parent.into(), |_, window, cx| {
-            let child = open("settings", cx, WindowOptions::default(), |_, cx| {
-                cx.new(|_| Probe)
+        // The child's placement is decided while the parent is the active window.
+        let child = cx
+            .update_window(parent.into(), |_, _, cx| {
+                request("settings", cx, WindowOptions::default(), |_, cx| {
+                    cx.new(|_| Probe)
+                })
             })
             .unwrap();
+        let child = finish(cx, child);
+        cx.update_window(parent.into(), |_, window, cx| {
             child
                 .update(cx, |_, child, cx| {
                     assert_eq!(
@@ -434,6 +503,47 @@ mod tests {
             assert!(locations.displays.is_empty());
             assert!(locations.main.is_none());
         });
+    }
+    #[gpui::test]
+    fn a_double_request_opens_one_window_and_other_titles_open_their_own(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        use std::{cell::RefCell, rc::Rc};
+        let handles = Rc::new(RefCell::new(Vec::new()));
+        let ask = |title: &'static str, cx: &mut App| {
+            let handles = handles.clone();
+            let options = WindowOptions {
+                titlebar: Some(gpui::TitlebarOptions {
+                    title: Some(title.into()),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            };
+            open(
+                "editor",
+                cx,
+                options,
+                |_, cx| cx.new(|_| Probe),
+                move |handle, _| handles.borrow_mut().push(handle.unwrap()),
+            );
+        };
+        cx.update(|cx| {
+            assert!(!opening(None, cx));
+            ask("Editor: A", cx);
+            ask("Editor: A", cx);
+            ask("Editor: B", cx);
+            assert!(opening(Some("editor"), cx) && !opening(Some("settings"), cx));
+        });
+        cx.run_until_parked();
+        assert_eq!(handles.borrow().len(), 2, "One window per title");
+        cx.update(|cx| {
+            assert_eq!(cx.windows().len(), 2);
+            assert!(!opening(None, cx));
+            // Once it exists, asking again is a new request.
+            ask("Editor: A", cx);
+        });
+        cx.run_until_parked();
+        assert_eq!(handles.borrow().len(), 3);
     }
     #[test]
     fn roles_keep_sizes_separate_and_ignore_minimized_or_invalid_bounds() {
@@ -477,9 +587,9 @@ mod tests {
         };
         let handle = cx.update(|cx| {
             cx.set_global(WindowState::load(root.path()));
-            open("settings", cx, defaults(), |_, cx| cx.new(|_| Probe)).unwrap()
+            request("settings", cx, defaults(), |_, cx| cx.new(|_| Probe))
         });
-        cx.run_until_parked();
+        let handle = finish(cx, handle);
         cx.executor().advance_clock(Duration::from_millis(501));
         cx.run_until_parked();
         cx.simulate_window_resize(handle.into(), size(px(860.), px(660.)));
@@ -496,8 +606,9 @@ mod tests {
         assert_eq!(WindowState::load(root.path()).sizes["settings"].width, 900.);
         let reopened = cx.update(|cx| {
             cx.set_global(WindowState::load(root.path()));
-            open("settings", cx, defaults(), |_, cx| cx.new(|_| Probe)).unwrap()
+            request("settings", cx, defaults(), |_, cx| cx.new(|_| Probe))
         });
+        let reopened = finish(cx, reopened);
         cx.update_window(reopened.into(), |_, window, _| {
             assert_eq!(
                 window.window_bounds().get_bounds().size,

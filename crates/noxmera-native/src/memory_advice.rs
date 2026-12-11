@@ -121,7 +121,7 @@ pub fn open(store: InstanceStore, advice: Advice, launch: Launch, cx: &mut App) 
     )
     .into();
     let bounds = gpui::Bounds::centered(None, gpui::size(px(520.), px(320.)), cx);
-    let result = crate::window_state::open(
+    crate::window_state::open(
         "memory-advice",
         cx,
         gpui::WindowOptions {
@@ -151,10 +151,12 @@ pub fn open(store: InstanceStore, advice: Advice, launch: Launch, cx: &mut App) 
             focus.focus(window, cx);
             view
         },
+        |result, _| {
+            if let Err(error) = result {
+                log::warn!("Could not open the memory window: {error}");
+            }
+        },
     );
-    if let Err(error) = result {
-        log::warn!("Could not open the memory window: {error}");
-    }
 }
 
 impl MemoryAdvice {

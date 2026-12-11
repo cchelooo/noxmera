@@ -2,6 +2,10 @@
 //! creation, account, skins and Global.
 use super::*;
 
+/// Something to do in an editor window once it exists.
+pub(super) type EditorAction =
+    Box<dyn FnOnce(&mut InstanceEditor, &mut Window, &mut Context<InstanceEditor>)>;
+
 impl Launcher {
     pub(super) fn open_skins(&mut self, cx: &mut Context<Self>) {
         if matches!(self.screen, Screen::Skins(_)) {
@@ -95,7 +99,7 @@ impl Launcher {
         let game = self.game.clone();
         let bounds = gpui::Bounds::centered(None, gpui::size(px(900.), px(700.)), cx);
         let accounts = self.accounts.clone();
-        match crate::window_state::open(
+        crate::window_state::open_in(
             "settings",
             cx,
             gpui::WindowOptions {
@@ -123,11 +127,14 @@ impl Launcher {
                 gpui::Focusable::focus_handle(view.read(cx), cx).focus(window, cx);
                 view
             },
-        ) {
-            Ok(handle) => self.settings = Some(handle),
-            Err(error) => self.message = Some(crate::i18n::message(cx, &error)),
-        }
-        cx.notify();
+            |this, result, cx| {
+                match result {
+                    Ok(handle) => this.settings = Some(handle),
+                    Err(error) => this.message = Some(crate::i18n::message(cx, &error)),
+                }
+                cx.notify();
+            },
+        );
     }
     pub(super) fn open_sync(&mut self, cx: &mut Context<Self>) {
         if matches!(self.screen, Screen::Sync(_)) {
@@ -176,6 +183,12 @@ impl Launcher {
         cx: &mut Context<Self>,
     ) {
         self.menu = None;
+        if self.opening_editors.contains_key(&name) {
+            self.with_editor(&name, cx, move |editor, _, cx| {
+                editor.show_console(console.unwrap_or(false), cx)
+            });
+            return;
+        }
         if let Some(handle) = self.editors.get(&name)
             && handle
                 .update(cx, |editor, window, cx| {
@@ -188,6 +201,7 @@ impl Launcher {
         }
         self.editors.retain(|_, handle| handle.read(cx).is_ok());
         self.editors.remove(&name);
+        self.opening_editors.insert(name.clone(), Vec::new());
         let store = self.store.clone();
         let game = self.game.clone();
         let runtime = self.runtime.clone();
@@ -196,7 +210,7 @@ impl Launcher {
         let bounds = gpui::Bounds::centered(None, gpui::size(px(1100.0), px(740.0)), cx);
         let editor_name = name.clone();
         let accounts = self.accounts.clone();
-        match crate::window_state::open(
+        crate::window_state::open_in(
             "editor",
             cx,
             gpui::WindowOptions {
@@ -222,13 +236,42 @@ impl Launcher {
                 focus.focus(window, cx);
                 view
             },
-        ) {
-            Ok(handle) => {
-                self.editors.insert(name, handle);
-            }
-            Err(error) => self.message = Some(crate::i18n::message(cx, &error)),
+            move |this, result, cx| {
+                let waiting = this.opening_editors.remove(&name).unwrap_or_default();
+                match result {
+                    Ok(handle) => {
+                        this.editors.insert(name, handle);
+                        for action in waiting {
+                            let _ = handle.update(cx, action);
+                        }
+                    }
+                    Err(error) => this.message = Some(crate::i18n::message(cx, &error)),
+                }
+                cx.notify();
+            },
+        );
+    }
+    /// Runs `action` in an instance's editor: now if it is open, or as soon as it
+    /// exists if `open_editor` just asked for it. Nothing without an editor.
+    pub(super) fn with_editor(
+        &mut self,
+        name: &str,
+        cx: &mut Context<Self>,
+        action: impl FnOnce(&mut InstanceEditor, &mut Window, &mut Context<InstanceEditor>) + 'static,
+    ) {
+        if let Some(waiting) = self.opening_editors.get_mut(name) {
+            waiting.push(Box::new(action));
+        } else if let Some(handle) = self.editors.get(name) {
+            let _ = handle.update(cx, action);
         }
-        cx.notify();
+    }
+    /// Whether an instance's editor is open or about to be.
+    pub(super) fn has_editor(&self, name: &str, cx: &Context<Self>) -> bool {
+        self.opening_editors.contains_key(name)
+            || self
+                .editors
+                .get(name)
+                .is_some_and(|handle| handle.read(cx).is_ok())
     }
 
     pub(super) fn open_creation(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -265,7 +308,7 @@ impl Launcher {
     /// Accounts settings; signs in right away when there is no account.
     pub(super) fn open_account(&mut self, cx: &mut Context<Self>) {
         self.open_settings_page(Some(crate::settings::Page::Accounts), cx);
-        if self.settings.is_some() && self.accounts.read(cx).name().is_none() {
+        if self.accounts.read(cx).name().is_none() {
             self.accounts.update(cx, |accounts, cx| accounts.login(cx));
         }
         self.message = None;

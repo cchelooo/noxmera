@@ -177,8 +177,12 @@ export default {
       const url = new URL(request.url), path = url.pathname.replace(/\/$/,'');
       if (path === '/v1/status' && request.method === 'GET') return reply({schema:1,publisher_uuid:env.PUBLISHER_UUID || '',repository:env.GITHUB_REPOSITORY || ''});
       if (path === '/v1/catalog' && request.method === 'GET') return reply(await catalog(env,url));
-      const sharePage = /^\/s\/([a-f0-9]{32})$/.exec(path);
-      if (sharePage && request.method === 'GET') return shares.page(sharePage[1]);
+      if (path.startsWith('/s/') && request.method === 'GET') {
+        const shared = /^\/s\/([a-f0-9]{32})(\/icon)?$/.exec(path), file = /^\/s\/assets\/([\w.-]+)$/.exec(path);
+        if (file) return shares.asset(file[1]);
+        if (shared?.[2]) return await shares.icon(env,shared[1]);
+        return await shares.page(env,request,shared?.[1] ?? '');
+      }
       if (path.startsWith('/s/')) fail(404,'This shared instance has expired');
       if (path === '/v1/auth/challenge' && request.method === 'POST') return reply(await auth.challenge(request,env));
       if (path === '/v1/auth/complete' && request.method === 'POST') return reply(await auth.complete(request,env));

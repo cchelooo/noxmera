@@ -82,7 +82,7 @@ impl ModBrowser {
             )
             .into();
             let bounds = gpui::Bounds::centered(None, gpui::size(px(820.), px(620.)), cx);
-            let result = crate::window_state::open(
+            crate::window_state::open(
                 "pack-merge",
                 cx,
                 gpui::WindowOptions {
@@ -104,17 +104,19 @@ impl ModBrowser {
                     view.focus_handle(cx).focus(window, cx);
                     view
                 },
+                move |result, cx| {
+                    browser.update(cx, |this, cx| {
+                        match result {
+                            Ok(handle) => this.merge_window = Some(handle),
+                            Err(error) => {
+                                this.dismiss_merge(cx);
+                                this.status = Some(crate::i18n::message(cx, &error));
+                            }
+                        }
+                        cx.notify();
+                    });
+                },
             );
-            browser.update(cx, |this, cx| {
-                match result {
-                    Ok(handle) => this.merge_window = Some(handle),
-                    Err(error) => {
-                        this.dismiss_merge(cx);
-                        this.status = Some(crate::i18n::message(cx, &error));
-                    }
-                }
-                cx.notify();
-            });
         });
     }
     fn render_merge_window(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {

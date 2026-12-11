@@ -422,6 +422,9 @@ impl JavaManager {
             self.focus_download(cx);
             return;
         }
+        if crate::window_state::opening(Some("java-download"), cx) {
+            return;
+        }
         self.focus.focus(window, cx);
         let parent = window.window_handle();
         self.download_subscription = Some(cx.subscribe(
@@ -437,7 +440,7 @@ impl JavaManager {
         ));
         let bounds = gpui::Bounds::centered(None, gpui::size(px(820.), px(560.)), cx);
         let title = tr(cx, "Download Java", "Descargar Java");
-        match crate::window_state::open(
+        crate::window_state::open_in(
             "java-download",
             cx,
             gpui::WindowOptions {
@@ -470,43 +473,46 @@ impl JavaManager {
                 });
                 child
             },
-        ) {
-            Ok(handle) => {
-                self.download_window = Some(handle);
-                let id = handle.window_id();
-                let weak = cx.entity().downgrade();
-                self.download_closed = Some(cx.on_window_closed(move |cx, closed| {
-                    if closed != id {
-                        return;
+            move |this, result, cx| {
+                match result {
+                    Ok(handle) => {
+                        this.download_window = Some(handle);
+                        let id = handle.window_id();
+                        let weak = cx.entity().downgrade();
+                        this.download_closed = Some(cx.on_window_closed(move |cx, closed| {
+                            if closed != id {
+                                return;
+                            }
+                            let _ = weak.update(cx, |this, cx| {
+                                this.download_window = None;
+                                this.download_subscription = None;
+                                this.download_closed = None;
+                                if let Some(path) = this.pending_installed.take() {
+                                    this.status = Some(tr(
+                                        cx,
+                                        "Java installed. Select it and press Use selected.",
+                                        "Java instalado. Selecciónalo y pulsa Usar seleccionado.",
+                                    ));
+                                    this.error = false;
+                                    this.refresh_selected(path, cx);
+                                }
+                                cx.notify();
+                            });
+                            // Finish closing the child before asking AppKit to activate the parent.
+                            cx.defer(move |cx| {
+                                let _ = parent.update(cx, |_, window, _| window.activate_window());
+                            });
+                        }));
                     }
-                    let _ = weak.update(cx, |this, cx| {
-                        this.download_window = None;
+                    Err(error) => {
+                        this.status = Some(crate::i18n::message(cx, &error).into());
+                        this.error = true;
                         this.download_subscription = None;
-                        this.download_closed = None;
-                        if let Some(path) = this.pending_installed.take() {
-                            this.status = Some(tr(
-                                cx,
-                                "Java installed. Select it and press Use selected.",
-                                "Java instalado. Selecciónalo y pulsa Usar seleccionado.",
-                            ));
-                            this.error = false;
-                            this.refresh_selected(path, cx);
-                        }
-                        cx.notify();
-                    });
-                    // Finish closing the child before asking AppKit to activate the parent.
-                    cx.defer(move |cx| {
-                        let _ = parent.update(cx, |_, window, _| window.activate_window());
-                    });
-                }));
-            }
-            Err(error) => {
-                self.status = Some(crate::i18n::message(cx, &error).into());
-                self.error = true;
-                self.download_subscription = None;
-            }
-        }
-        cx.notify();
+                    }
+                }
+                cx.notify();
+            },
+        );
     }
     fn load_majors(&mut self, cx: &mut Context<Self>) {
         // Refresh major choices once when entering the downloader. Failures keep Minecraft majors.
@@ -1362,6 +1368,13 @@ mod tests {
                 });
                 child.update(cx, |this, _| this.page = Page::Download);
                 this.show_downloader(child.clone(), window, cx);
+                child
+            })
+            .unwrap();
+        // The downloader window opens on the next foreground turn.
+        cx.run_until_parked();
+        let child = window
+            .update(cx, |this, window, cx| {
                 let handle = this.download_window.unwrap();
                 this.open_download(window, cx);
                 assert_eq!(
@@ -1370,6 +1383,7 @@ mod tests {
                 );
                 assert!(this.page == Page::Installed);
                 assert!(this.downloader_open());
+                let _ = child;
                 handle
             })
             .unwrap();
@@ -1395,7 +1409,7 @@ mod tests {
             })
             .unwrap();
         // Success uses a separate event, closes the downloader and refreshes the installed list.
-        window
+        let child = window
             .update(cx, |this, window, cx| {
                 let child = cx.new(|cx| {
                     JavaManager::new(
@@ -1410,11 +1424,13 @@ mod tests {
                 });
                 child.update(cx, |this, _| this.page = Page::Download);
                 this.show_downloader(child.clone(), window, cx);
-                child.update(cx, |_, cx| {
-                    cx.emit(JavaInstalled("/fixture/new/bin/java".into()))
-                });
+                child
             })
             .unwrap();
+        cx.run_until_parked();
+        child.update(cx, |_, cx| {
+            cx.emit(JavaInstalled("/fixture/new/bin/java".into()))
+        });
         cx.run_until_parked();
         window
             .read_with(cx, |this, cx| {

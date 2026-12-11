@@ -39,21 +39,20 @@ fn main() {
     std::fs::create_dir(&output).expect("output directory must be new");
     gpui_platform::application().run(move |cx| {
         cx.set_quit_mode(gpui::QuitMode::Explicit);
-        let window = cx
-            .open_window(
-                WindowOptions {
-                    show: false,
-                    focus: false,
-                    window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                        point(px(0.), px(0.)),
-                        size(px(320.), px(240.)),
-                    ))),
-                    ..Default::default()
-                },
-                |_, cx| cx.new(|_| Fixture { paths: false }),
-            )
-            .unwrap();
+        let window = cx.open_window(
+            WindowOptions {
+                show: false,
+                focus: false,
+                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                    point(px(0.), px(0.)),
+                    size(px(320.), px(240.)),
+                ))),
+                ..Default::default()
+            },
+            |_, cx| cx.new(|_| Fixture { paths: false }),
+        );
         cx.spawn(async move |cx| {
+            let window = window.await.unwrap();
             for (index, (paths, width, height)) in [
                 (false, 320., 240.),
                 (true, 320., 240.),

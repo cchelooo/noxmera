@@ -15,12 +15,8 @@ fn main() {
         }
         fn log(&self, r: &log::Record<'_>) {
             if self.enabled(r.metadata()) {
-                if matches!(
-                    r.target(),
-                    "gpui::window" | "gpui_windows::window" | "gpui_windows::dispatcher"
-                ) {
-                    ERRORS.fetch_add(1, Ordering::Relaxed);
-                }
+                // GPUI 0.3's `log_err` leaves the target empty: count every error.
+                ERRORS.fetch_add(1, Ordering::Relaxed);
                 eprintln!(
                     "{}: {}\n{}",
                     r.target(),
@@ -67,8 +63,8 @@ fn main() {
                             cx.new(|_| Empty)
                         },
                     )
-                    .unwrap()
                 });
+                let handle = handle.await.unwrap();
                 cx.background_executor()
                     .timer(Duration::from_millis(100))
                     .await;

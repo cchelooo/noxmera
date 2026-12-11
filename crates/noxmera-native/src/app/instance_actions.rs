@@ -35,7 +35,7 @@ impl Launcher {
         )
         .into();
         let bounds = gpui::Bounds::centered(None, gpui::size(px(660.), px(480.)), cx);
-        match crate::window_state::open(
+        crate::window_state::open_in(
             "instance-icons",
             cx,
             gpui::WindowOptions {
@@ -56,11 +56,14 @@ impl Launcher {
                 view.read(cx).focus_handle(cx).focus(window, cx);
                 view
             },
-        ) {
-            Ok(handle) => self.icon_window = Some(handle),
-            Err(error) => self.message = Some(crate::i18n::message(cx, &error)),
-        }
-        cx.notify();
+            |this, result, cx| {
+                match result {
+                    Ok(handle) => this.icon_window = Some(handle),
+                    Err(error) => this.message = Some(crate::i18n::message(cx, &error)),
+                }
+                cx.notify();
+            },
+        );
     }
     pub(super) fn launch(&mut self, name: String, cx: &mut Context<Self>) {
         self.launch_checked(name, true, cx);
@@ -246,10 +249,8 @@ impl Launcher {
         if settings.console().show_on_crash || requirement.is_some() {
             self.open_editor(name.clone(), Some(false), cx);
         }
-        if let Some(requirement) = requirement
-            && let Some(handle) = self.editors.get(&name)
-        {
-            let _ = handle.update(cx, |editor, window, cx| {
+        if let Some(requirement) = requirement {
+            self.with_editor(&name, cx, move |editor, window, cx| {
                 editor.offer_java_download(requirement, window, cx)
             });
         }
@@ -287,10 +288,10 @@ impl Launcher {
             });
         }
         // Crash assistant: explain the exit (or a Mojang 429) in the editor's console.
-        if let Some(handle) = self.editors.get(&name)
-            && !presentation.close_console
-        {
-            let _ = handle.update(cx, |editor, _, cx| editor.analyze_exit(failed, cx));
+        if self.has_editor(&name, cx) && !presentation.close_console {
+            self.with_editor(&name, cx, move |editor, _, cx| {
+                editor.analyze_exit(failed, cx)
+            });
         } else if !failed && let Ok(directory) = self.store.directory(&name) {
             // Fabric/Forge error windows may close with 0 and no console open:
             // a loader error still deserves the explanation.
@@ -301,10 +302,7 @@ impl Launcher {
                 if work.await {
                     let _ = this.update(cx, |this, cx| {
                         this.open_editor(name.clone(), Some(false), cx);
-                        if let Some(handle) = this.editors.get(&name) {
-                            let _ =
-                                handle.update(cx, |editor, _, cx| editor.analyze_exit(false, cx));
-                        }
+                        this.with_editor(&name, cx, |editor, _, cx| editor.analyze_exit(false, cx));
                     });
                 }
             })
@@ -331,11 +329,9 @@ impl Launcher {
         failed: bool,
         cx: &mut Context<Self>,
     ) {
-        if let Some(handle) = self.editors.get(name) {
-            let _ = handle.update(cx, |editor, _, cx| {
-                editor.console_status(message, failed, cx)
-            });
-        }
+        self.with_editor(name, cx, move |editor, _, cx| {
+            editor.console_status(message, failed, cx)
+        });
     }
 
     pub(super) fn open_menu(

@@ -89,7 +89,7 @@ pub fn open(store: InstanceStore, runtime: NetworkRuntime, name: String, cx: &mu
     let title: gpui::SharedString =
         format!("{}: {name}", tr(cx, "Share link", "Compartir enlace")).into();
     let bounds = gpui::Bounds::centered(None, gpui::size(px(560.), px(360.)), cx);
-    let result = crate::window_state::open(
+    crate::window_state::open(
         "share-instance",
         cx,
         gpui::WindowOptions {
@@ -111,10 +111,12 @@ pub fn open(store: InstanceStore, runtime: NetworkRuntime, name: String, cx: &mu
             focus.focus(window, cx);
             view
         },
+        |result, _| {
+            if let Err(error) = result {
+                log::warn!("Could not open the share window: {error}");
+            }
+        },
     );
-    if let Err(error) = result {
-        log::warn!("Could not open the share window: {error}");
-    }
 }
 
 impl ShareWindow {

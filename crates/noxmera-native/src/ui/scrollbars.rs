@@ -2,8 +2,8 @@
 use gpui::{
     A11ySubtreeBuilder, AbsoluteLength, App, Bounds, CursorStyle, DefiniteLength, DispatchPhase,
     Element, ElementId, GlobalElementId, Hitbox, HitboxBehavior, InspectorElementId,
-    InteractiveElement, Interactivity, IntoElement, LayoutId, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, Overflow, ParentElement, Pixels, Point, ScrollHandle, Stateful,
+    InteractiveElement, Interactivity, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent,
+    MouseUpEvent, Overflow, ParentElement, Pixels, Point, ScrollHandle, Stateful,
     StatefulInteractiveElement, StyleRefinement, Styled, UniformList, UniformListScrollHandle,
     Window, fill, point, px, rgb, size,
 };
@@ -186,13 +186,6 @@ impl<E: Element + Styled> Scrollbars<E> {
 
     pub(crate) fn hide_scrollbars(mut self, hide: bool) -> Self {
         self.hide = hide;
-        self
-    }
-}
-
-impl<E: Element + Styled> IntoElement for Scrollbars<E> {
-    type Element = Self;
-    fn into_element(self) -> Self {
         self
     }
 }
