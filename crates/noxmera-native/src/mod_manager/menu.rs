@@ -255,15 +255,15 @@ impl ModManager {
     /// checks, same warning with Minecraft open).
     pub(super) fn add_external(&mut self, paths: Vec<std::path::PathBuf>, cx: &mut Context<Self>) {
         let kind = self.store.kind();
-        let paths: Vec<_> = paths
-            .into_iter()
-            .filter(|path| {
-                path.file_name()
-                    .and_then(|name| name.to_str())
-                    .is_some_and(|name| kind.accepts(name))
-            })
-            .collect();
-        if paths.is_empty() {
+        // A ZIP may hold mods too. The rest goes along to be named as left out.
+        let useful = paths.iter().any(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| {
+                    kind.accepts(name) || name.to_ascii_lowercase().ends_with(".zip")
+                })
+        });
+        if !useful {
             self.message = Some("No hay archivos que se puedan añadir aquí".into());
             cx.notify();
             return;

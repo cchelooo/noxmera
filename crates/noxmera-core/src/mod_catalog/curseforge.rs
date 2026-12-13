@@ -65,7 +65,19 @@ impl Mod {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Logo {
+    #[serde(default)]
     thumbnail_url: String,
+    #[serde(default)]
+    url: String,
+}
+impl Logo {
+    /// Some logos (animated WebP ones among them) come without a thumbnail;
+    /// Prism then shows the full logo, and so do we.
+    fn icon(self) -> Option<String> {
+        [self.thumbnail_url, self.url]
+            .into_iter()
+            .find(|url| !url.is_empty())
+    }
 }
 #[derive(Deserialize)]
 struct Author {
@@ -209,7 +221,7 @@ impl CatalogApi {
             title: short(&meta.name, 160),
             summary: short(&meta.summary, 512),
             author: String::new(),
-            icon: meta.logo.map(|logo| logo.thumbnail_url),
+            icon: meta.logo.and_then(Logo::icon),
             url: meta
                 .links
                 .website_url
@@ -350,7 +362,7 @@ impl CatalogApi {
                             .join(", "),
                         160,
                     ),
-                    icon: project.logo.map(|logo| logo.thumbnail_url),
+                    icon: project.logo.and_then(Logo::icon),
                     url: project.links.website_url.unwrap_or_else(|| {
                         format!(
                             "https://www.curseforge.com/minecraft/mc-mods/{}",
@@ -465,5 +477,26 @@ impl CatalogApi {
         )
         .await?;
         Ok(file.data.into_release())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Logo;
+
+    /// Cobblemon SMP: an animated WebP logo with an empty thumbnail (12/12).
+    #[test]
+    fn logos_without_a_thumbnail_use_the_full_logo() {
+        let icon = |json: &str| serde_json::from_str::<Logo>(json).unwrap().icon();
+        let full = "https://media.forgecdn.net/avatars/1497/387/638972731634654794.webp";
+        assert_eq!(
+            icon(&format!(r#"{{"thumbnailUrl":"","url":"{full}"}}"#)).as_deref(),
+            Some(full)
+        );
+        assert_eq!(
+            icon(r#"{"thumbnailUrl":"https://media.forgecdn.net/t.png","url":"x"}"#).as_deref(),
+            Some("https://media.forgecdn.net/t.png")
+        );
+        assert_eq!(icon(r#"{"thumbnailUrl":""}"#), None);
     }
 }

@@ -186,7 +186,7 @@ impl ImportPanel {
             .flex()
             .flex_col()
             .gap_2()
-            .child(div().text_xs().text_color(rgb(p.muted)).child(tr(
+            .child(div().text_size(crate::ui::typography::xs()).text_color(rgb(p.muted)).child(tr(
                 cx,
                 "Paste a link someone shared with \u{201c}Share link\u{201d}. It installs a copy of their instance; links last 2 hours.",
                 "Pega un enlace que alguien compartió con «Compartir enlace». Instala una copia de su instancia; los enlaces duran 2 horas.",
@@ -213,22 +213,27 @@ impl ImportPanel {
                 .map(|loader| format!(" | {loader}"))
                 .unwrap_or_default();
             view = view
-                .child(div().text_sm().child(format!(
+                .child(div().text_size(crate::ui::typography::sm()).child(format!(
                     "«{}» {} {}",
                     preview.name,
                     tr(cx, "shared by", "compartida por"),
                     preview.owner
                 )))
-                .child(div().text_xs().text_color(rgb(p.muted)).child(format!(
-                    "Minecraft {}{loader} | {} {} | {} {} | {} {}",
-                    preview.minecraft,
-                    preview.mods,
-                    tr(cx, "downloads from Modrinth", "descargas de Modrinth"),
-                    preview.files,
-                    tr(cx, "shared files", "archivos compartidos"),
-                    tr(cx, "expires in", "caduca en"),
-                    remaining(preview.expires, cx)
-                )))
+                .child(
+                    div()
+                        .text_size(crate::ui::typography::xs())
+                        .text_color(rgb(p.muted))
+                        .child(format!(
+                            "Minecraft {}{loader} | {} {} | {} {} | {} {}",
+                            preview.minecraft,
+                            preview.mods,
+                            tr(cx, "downloads from Modrinth", "descargas de Modrinth"),
+                            preview.files,
+                            tr(cx, "shared files", "archivos compartidos"),
+                            tr(cx, "expires in", "caduca en"),
+                            remaining(preview.expires, cx)
+                        )),
+                )
                 .child(div().flex().gap_2().child(button(
                     "import-link-install",
                     tr(cx, "Install", "Instalar"),
@@ -262,7 +267,7 @@ impl ImportPanel {
             );
             view = view.child(
                 div()
-                    .text_xs()
+                    .text_size(crate::ui::typography::xs())
                     .text_color(rgb(p.muted))
                     .truncate()
                     .child(progress.file),
@@ -274,8 +279,10 @@ impl ImportPanel {
                 cx,
             ));
         }
-        view.children(
-            message.map(|message| div().text_sm().child(crate::i18n::shown(cx, &message))),
-        )
+        view.children(message.map(|message| {
+            div()
+                .text_size(crate::ui::typography::sm())
+                .child(crate::i18n::shown(cx, &message))
+        }))
     }
 }

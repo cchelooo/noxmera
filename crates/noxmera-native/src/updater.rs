@@ -382,7 +382,7 @@ impl Render for UpdateManager {
             .flex()
             .flex_col()
             .gap_2()
-            .text_sm()
+            .text_size(crate::ui::typography::sm())
             .child(format!("Noxmera {}", updater::CURRENT_VERSION));
         let message = match &self.phase {
             Phase::Idle => tr(
@@ -539,7 +539,7 @@ mod tests {
     }
     impl Render for ActionsView {
         fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-            div().w_full().text_sm().child(
+            div().w_full().text_size(crate::ui::typography::sm()).child(
                 self.manager
                     .update(cx, |manager, cx| manager.install_actions(cx)),
             )

@@ -388,7 +388,7 @@ impl Render for Select {
         let label = if let Some(label) = self.multi_label(cx) {
             label
         } else if self.selected.is_none()
-            || matches!(self.title, "Ordenar" | "Type")
+            || matches!(self.title, "Ordenar" | "Type" | "Environment")
             || (matches!(
                 self.title,
                 "Instance" | "Category" | "Minecraft" | "Modloader"
@@ -441,6 +441,8 @@ impl Render for Select {
                         .w(px(12.))
                         .flex_shrink_0()
                         .text_center()
+                        // A mark in a fixed box: it does not follow the text size.
+                        .text_size(px(if self.compact { 13. } else { FIELD_TEXT_SIZE }))
                         .child("▾"),
                 )
                 .debug_selector({
@@ -448,12 +450,22 @@ impl Render for Select {
                     move || format!("select-trigger-{title}")
                 })
                 .aria_label(format!("{}: {label}", crate::i18n::text(cx, self.title)))
-                .track_focus(&self.trigger_focus)
+                // A tab stop while it can open (the handle hides the control's own).
+                .track_focus(
+                    &self
+                        .trigger_focus
+                        .clone()
+                        .tab_stop(!(self.disabled || self.items.is_empty())),
+                )
                 .h(px(if self.compact { 32. } else { FIELD_HEIGHT }))
                 .px(px(if self.compact { 8. } else { FIELD_PADDING }))
                 .py_0()
-                .text_size(px(if self.compact { 13. } else { FIELD_TEXT_SIZE }))
-                .line_height(px(FIELD_LINE_HEIGHT))
+                .text_size(crate::ui::typography::text(if self.compact {
+                    13.
+                } else {
+                    FIELD_TEXT_SIZE
+                }))
+                .line_height(crate::ui::typography::text(FIELD_LINE_HEIGHT))
                 .text_ellipsis(),
             );
         if self.expanded {
@@ -592,15 +604,19 @@ impl Render for Select {
                                                     .items_end()
                                                     .pb_1()
                                                     .px(px(FIELD_PADDING))
-                                                    .text_xs()
+                                                    .text_size(crate::ui::typography::xs())
                                                     .text_color(rgb(palette.muted))
                                                     .child(item.label.clone()),
                                             );
                                         }
                                         let label: gpui::SharedString =
-                                            if matches!(this.title, "Ordenar" | "Type")
-                                                || (matches!(this.title, "Instance" | "Category")
-                                                    && item.value.is_empty())
+                                            if matches!(
+                                                this.title,
+                                                "Ordenar" | "Type" | "Environment"
+                                            ) || (matches!(
+                                                this.title,
+                                                "Instance" | "Category" | "Minecraft" | "Modloader"
+                                            ) && item.value.is_empty())
                                             {
                                                 crate::i18n::text(cx, &item.label)
                                             } else {
@@ -642,8 +658,10 @@ impl Render for Select {
                                             )
                                             .gap_2()
                                             .px(px(FIELD_PADDING))
-                                            .text_size(px(FIELD_TEXT_SIZE))
-                                            .line_height(px(FIELD_LINE_HEIGHT))
+                                            .text_size(crate::ui::typography::text(FIELD_TEXT_SIZE))
+                                            .line_height(crate::ui::typography::text(
+                                                FIELD_LINE_HEIGHT,
+                                            ))
                                             .child(
                                                 div()
                                                     .size(px(16.))
@@ -653,7 +671,7 @@ impl Render for Select {
                                                     .justify_center()
                                                     .border_1()
                                                     .border_color(rgb(palette.border))
-                                                    .text_xs()
+                                                    .text_size(crate::ui::typography::xs())
                                                     .text_color(rgb(if mark == Some(true) {
                                                         palette.danger
                                                     } else {

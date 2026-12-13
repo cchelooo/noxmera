@@ -430,7 +430,7 @@ fn mod_list_is_one_tab_stop_moved_with_arrows_and_space_toggles(cx: &mut gpui::T
     .unwrap();
 }
 
-fn open_manager(
+pub(super) fn open_manager(
     cx: &mut gpui::TestAppContext,
     root: &std::path::Path,
     kind: ContentKind,

@@ -143,7 +143,7 @@ impl GlobalPanel {
                             this.request(Action::Retire(target.clone()), cx);
                         }
                     }, cx).debug_selector(|| "global-context-delete".into()).w_full().border_0().text_color(rgb(p.danger)))
-                    .when(!self.data.can_retire, |view| view.child(div().p_2().text_xs().text_color(rgb(p.muted))
+                    .when(!self.data.can_retire, |view| view.child(div().p_2().text_size(crate::ui::typography::xs()).text_color(rgb(p.muted))
                         .child(tr(cx,"Deletion requires the Global service update.","Eliminar requiere actualizar el servicio Global.")))))
             )).priority(2))
     }

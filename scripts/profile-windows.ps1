@@ -1,7 +1,7 @@
 param(
     [string]$Executable = 'target/release/noxmera-native.exe',
     [string]$OutputDirectory,
-    [ValidateSet('Idle', 'Views', 'Catalog')][string]$Scenario = 'Views',
+    [ValidateSet('Idle', 'Views', 'Catalog', 'CloseMain')][string]$Scenario = 'Views',
     [ValidateRange(640, 3840)][int]$Width = 960,
     [ValidateRange(480, 2160)][int]$Height = 640,
     [ValidateRange(1, 30)][int]$Samples = 5,
@@ -237,6 +237,20 @@ try {
         Measure-Stage 'catalog-resumed'
         Click-Name $main 'Instances'
         Measure-Stage 'back-from-catalog'
+    }
+    if ($Scenario -eq 'CloseMain') {
+        # «Close launcher window while playing» against «Minimize»: Settings keeps the
+        # process alive the way a running game does, with no Minecraft or account.
+        [NoxmeraMemoryWindow]::Settings($main)
+        $settings = Wait-Window 'Settings'
+        Measure-Stage 'settings-open'
+        # WM_SYSCOMMAND SC_MINIMIZE: what «Minimize launcher» leaves while playing.
+        $null = [NoxmeraMemoryWindow]::PostMessage($main,0x112,[IntPtr]0xF020,[IntPtr]::Zero)
+        Measure-Stage 'main-minimized'
+        Close-OwnWindow $main
+        if ([NoxmeraMemoryWindow]::Find($appProcess.Id,'Noxmera Launcher') -ne [IntPtr]::Zero) { throw 'The main window did not close.' }
+        Measure-Stage 'main-closed'
+        $main = $settings
     }
     Close-OwnWindow $main
     if (-not $appProcess.WaitForExit(10000) -or $appProcess.ExitCode -ne 0) { throw 'Launcher did not close normally.' }

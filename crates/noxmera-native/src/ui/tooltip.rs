@@ -22,7 +22,9 @@ impl Render for Description {
             .bg(rgb(palette.elevated))
             .border_1()
             .border_color(rgb(palette.border))
-            .text_sm()
+            // A tooltip is drawn outside its window's text style.
+            .font_family(crate::ui::typography::body(cx))
+            .text_size(crate::ui::typography::sm())
             .text_color(rgb(palette.text))
             .child(self.text.clone())
     }

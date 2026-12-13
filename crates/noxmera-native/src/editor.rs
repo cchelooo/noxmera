@@ -80,13 +80,18 @@ pub struct InstanceEditor {
     focus: gpui::FocusHandle,
     /// The sections sidebar is one tab stop (`nav_key`).
     nav_focus: gpui::FocusHandle,
+    /// Keyboard zones: Launch / Kill / Close, the settings tabs, their options and their footer.
+    game_focus: gpui::FocusHandle,
+    settings_tabs_focus: gpui::FocusHandle,
+    settings_content_focus: gpui::FocusHandle,
+    settings_footer_focus: gpui::FocusHandle,
     nav_cursor: Option<usize>,
     name: String,
     store: InstanceStore,
     section: Section,
     columns: EditorColumns,
     /// Language and launch label the columns were measured for.
-    columns_english: Option<(bool, &'static str)>,
+    columns_key: Option<(bool, &'static str, (gpui::SharedString, u16))>,
     mods: Entity<ModManager>,
     resources: Option<Entity<ModManager>>,
     shaders: Option<Entity<ModManager>>,
@@ -95,6 +100,8 @@ pub struct InstanceEditor {
     /// Schematics appears only while an enabled Litematica JAR is installed.
     litematica: bool,
     litematica_task: Option<Task<()>>,
+    /// Keeps the list on screen up to date with its folder.
+    _folder_watch: Task<()>,
     servers: Option<Entity<crate::servers::Servers>>,
     global: Option<Entity<crate::global::GlobalPanel>>,
     screenshots: Option<Entity<crate::screenshots::Screenshots>>,
@@ -519,12 +526,16 @@ impl InstanceEditor {
         let mut this = Self {
             focus: cx.focus_handle(),
             nav_focus: cx.focus_handle().tab_stop(true),
+            game_focus: cx.focus_handle(),
+            settings_tabs_focus: cx.focus_handle().tab_stop(true),
+            settings_content_focus: cx.focus_handle(),
+            settings_footer_focus: cx.focus_handle(),
             nav_cursor: None,
             name: name.clone(),
             store,
             section: Section::Console,
             columns: EditorColumns::default(),
-            columns_english: None,
+            columns_key: None,
             mods,
             resources: None,
             shaders: None,
@@ -532,6 +543,11 @@ impl InstanceEditor {
             schematics: None,
             litematica: false,
             litematica_task: None,
+            _folder_watch: crate::folder_watch::watch(
+                cx,
+                Self::watched_folder,
+                Self::folder_changed,
+            ),
             servers: None,
             global: None,
             screenshots: None,
@@ -578,6 +594,49 @@ impl InstanceEditor {
         this.check_litematica(cx);
         this.refresh_play_time(cx);
         this
+    }
+    /// The folder of the section on screen, if it is a list of files.
+    fn watched_folder(&self, cx: &gpui::App) -> Option<crate::folder_watch::Locate> {
+        match self.section {
+            Section::Mods => Some(self.mods.read(cx).watched_folder()),
+            Section::Resources => Some(self.resources.as_ref()?.read(cx).watched_folder()),
+            Section::Shaders => Some(self.shaders.as_ref()?.read(cx).watched_folder()),
+            Section::Worlds => Some(self.worlds.as_ref()?.read(cx).watched_folder()),
+            Section::Schematics => Some(self.schematics.as_ref()?.read(cx).watched_folder()),
+            Section::Screenshots => Some(self.screenshots.as_ref()?.read(cx).watched_folder()),
+            _ => None,
+        }
+    }
+    fn folder_changed(&mut self, cx: &mut Context<Self>) -> bool {
+        match self.section {
+            Section::Mods => {
+                let done = self.mods.update(cx, |pane, cx| pane.folder_changed(cx));
+                if done {
+                    self.schedule_review(cx);
+                    self.check_litematica(cx);
+                }
+                done
+            }
+            Section::Resources => Self::pane_changed(&self.resources, cx),
+            Section::Shaders => Self::pane_changed(&self.shaders, cx),
+            Section::Worlds => self
+                .worlds
+                .as_ref()
+                .is_none_or(|pane| pane.update(cx, |pane, cx| pane.folder_changed(cx))),
+            Section::Schematics => self
+                .schematics
+                .as_ref()
+                .is_none_or(|pane| pane.update(cx, |pane, cx| pane.folder_changed(cx))),
+            Section::Screenshots => self
+                .screenshots
+                .as_ref()
+                .is_none_or(|pane| pane.update(cx, |pane, cx| pane.folder_changed(cx))),
+            _ => true,
+        }
+    }
+    fn pane_changed(pane: &Option<Entity<ModManager>>, cx: &mut Context<Self>) -> bool {
+        pane.as_ref()
+            .is_none_or(|pane| pane.update(cx, |pane, cx| pane.folder_changed(cx)))
     }
     /// Off the UI thread; only JARs named like Litematica are opened, so this
     /// stays cheap enough to repeat on every tab change (mods may have changed).
@@ -871,7 +930,7 @@ impl InstanceEditor {
 
     fn render_settings_footer(&self, cx: &mut Context<Self>) -> Div {
         let p = theme::palette(cx);
-        div()
+        crate::ui::zone::zone(div(), &self.settings_footer_focus)
             .flex()
             .justify_end()
             .gap_2()
@@ -907,7 +966,8 @@ impl Render for InstanceEditor {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let english = crate::i18n::is_english(cx);
         let launch = crate::global::launch_gate::launch_label(&self.name, cx);
-        if self.columns_english != Some((english, launch)) {
+        let key = (english, launch, crate::ui::typography::text_style(cx));
+        if self.columns_key.as_ref() != Some(&key) {
             self.columns = EditorColumns::measure(
                 _window,
                 cx,
@@ -916,7 +976,7 @@ impl Render for InstanceEditor {
                     .map(|section| crate::i18n::text(cx, section.label())),
                 launch,
             );
-            self.columns_english = Some((english, launch));
+            self.columns_key = Some(key);
         }
         let columns = self.columns;
         match self.section {
@@ -968,7 +1028,7 @@ impl Render for InstanceEditor {
             .when(!cfg!(target_os = "windows"), |view| {
                 view.child(
                     div()
-                        .text_sm()
+                        .text_size(crate::ui::typography::sm())
                         .font_weight(gpui::FontWeight::BOLD)
                         .py_3()
                         .child(crate::i18n::text(cx, "Editor de Instancia")),
@@ -1048,17 +1108,25 @@ impl Render for InstanceEditor {
                     .min_h_0()
                     .flex()
                     .flex_col()
-                    .child(self.render_settings_tabs(cx))
+                    .child(self.render_settings_tabs(_window, cx))
                     .child(
-                        crate::ui::panels::tab_panel(cx)
-                            .id("editor-settings-scroll")
-                            .flex_1()
-                            .min_w_0()
-                            .min_h_0()
-                            .overflow_y_scroll()
-                            .with_tracked_scrollbars(&self.settings_scroll)
-                            .p_4()
-                            .child(self.render_editor(cx)),
+                        // The options are one zone; Esc goes back to the tabs.
+                        crate::ui::zone::back_to(
+                            crate::ui::zone::scrolling(
+                                crate::ui::panels::tab_panel(cx),
+                                &self.settings_content_focus,
+                                &self.settings_scroll,
+                            ),
+                            &self.settings_tabs_focus,
+                        )
+                        .id("editor-settings-scroll")
+                        .flex_1()
+                        .min_w_0()
+                        .min_h_0()
+                        .overflow_y_scroll()
+                        .with_tracked_scrollbars(&self.settings_scroll)
+                        .p_4()
+                        .child(self.render_editor(cx)),
                     )
                     .child(self.render_settings_footer(cx)),
             ),
@@ -1080,7 +1148,7 @@ impl Render for InstanceEditor {
                         div()
                             .id("editor-list-status")
                             .flex_shrink_0()
-                            .text_xs()
+                            .text_size(crate::ui::typography::xs())
                             .text_color(rgb(palette.muted))
                             .truncate()
                             .child(crate::i18n::text(cx, message)),
@@ -1117,14 +1185,18 @@ impl Render for InstanceEditor {
             .flex_col()
             .bg(rgb(palette.background))
             .text_color(rgb(palette.text))
-            .font_family(crate::ui::typography::BODY)
-            .text_size(px(crate::ui::typography::COMPACT_SIZE))
+            .font_family(crate::ui::typography::body(cx))
+            .text_size(crate::ui::typography::text(
+                crate::ui::typography::COMPACT_SIZE,
+            ))
             .on_action(|_: &crate::CloseWindow, window, cx| {
                 window.remove_window();
                 cx.stop_propagation();
             })
-            .on_action(|_: &crate::FocusNext, window, cx| window.focus_next(cx))
-            .on_action(|_: &crate::FocusPrevious, window, cx| window.focus_prev(cx))
+            .on_action(|_: &crate::FocusNext, window, cx| crate::ui::zone::focus_next(window, cx))
+            .on_action(|_: &crate::FocusPrevious, window, cx| {
+                crate::ui::zone::focus_previous(window, cx)
+            })
             .child(
                 div()
                     .flex_1()

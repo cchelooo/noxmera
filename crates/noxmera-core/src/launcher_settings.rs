@@ -102,6 +102,53 @@ impl Default for ConsoleSettings {
         }
     }
 }
+/// Who draws the launcher's windows (read once, when it starts).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Renderer {
+    /// The graphics card, or the processor when it is an integrated one.
+    #[default]
+    Auto,
+    Gpu,
+    /// Direct3D WARP: about 44 MiB less memory, more CPU while things move.
+    Cpu,
+}
+impl Renderer {
+    /// Value of `NOXMERA_RENDERER` for the patched renderer.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Gpu => "gpu",
+            Self::Cpu => "cpu",
+        }
+    }
+}
+/// Frame caps offered in Settings → Advanced (0 = the screen's rate).
+pub const FRAME_CAPS: [u16; 8] = [15, 30, 45, 60, 90, 120, 144, 0];
+/// Installed fonts chosen for the launcher's own windows; `None` is the bundled one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct InterfaceFonts {
+    pub text: Option<String>,
+    /// Titles, card names and the name "Noxmera".
+    pub titles: Option<String>,
+    /// Percent of the normal size, within `SIZES`.
+    pub text_size: u16,
+    pub titles_size: u16,
+}
+impl InterfaceFonts {
+    pub const SIZES: std::ops::RangeInclusive<u16> = 80..=140;
+}
+impl Default for InterfaceFonts {
+    fn default() -> Self {
+        Self {
+            text: None,
+            titles: None,
+            text_size: 100,
+            titles_size: 100,
+        }
+    }
+}
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct MinecraftSettings {
@@ -266,6 +313,10 @@ pub struct LauncherSettings {
     pub cat: CatSettings,
     pub folders: Folders,
     pub console: ConsoleSettings,
+    pub fonts: InterfaceFonts,
+    pub renderer: Renderer,
+    /// Most frames per second the windows draw; 0 is the screen's rate.
+    pub max_fps: u16,
     pub minecraft: MinecraftSettings,
     pub java: JavaSettings,
     pub imports: ImportLocations,
@@ -273,7 +324,7 @@ pub struct LauncherSettings {
     pub cache_limit_mb: u64,
     /// How the main window shows the instance cards.
     pub library: LibraryView,
-    /// Catalog icons that are animated GIFs keep their frames (more memory and data);
+    /// Catalog icons that are animated (GIF or WebP) keep their frames (more memory and data);
     /// off, they show their first frame.
     pub animated_icons: bool,
     /// Order of Edit → Mods, Resource packs, Shader packs and Data packs.
@@ -288,6 +339,9 @@ impl Default for LauncherSettings {
             cat: CatSettings::default(),
             folders: Folders::default(),
             console: ConsoleSettings::default(),
+            fonts: InterfaceFonts::default(),
+            renderer: Renderer::default(),
+            max_fps: 0,
             minecraft: MinecraftSettings::default(),
             java: JavaSettings::default(),
             imports: ImportLocations::default(),
@@ -366,11 +420,22 @@ impl LauncherSettings {
         if !(1..=1_000_000).contains(&self.console.history_limit) {
             return Err("El historial debe contener entre 1 y 1000000 líneas".into());
         }
-        if !(6..=48).contains(&self.console.font_size)
-            || self.console.font_family.trim().is_empty()
-            || self.console.font_family.len() > 128
-            || self.console.font_family.chars().any(char::is_control)
+        let valid_font = |name: &String| {
+            !name.trim().is_empty() && name.len() <= 128 && !name.chars().any(char::is_control)
+        };
+        if ![&self.fonts.text, &self.fonts.titles]
+            .into_iter()
+            .flatten()
+            .all(valid_font)
+            || !InterfaceFonts::SIZES.contains(&self.fonts.text_size)
+            || !InterfaceFonts::SIZES.contains(&self.fonts.titles_size)
         {
+            return Err("La fuente de la interfaz no es válida".into());
+        }
+        if !FRAME_CAPS.contains(&self.max_fps) {
+            return Err("Límite de fotogramas no válido".into());
+        }
+        if !(6..=48).contains(&self.console.font_size) || !valid_font(&self.console.font_family) {
             return Err(
                 "La fuente de consola debe ser válida y su tamaño estar entre 6 y 48".into(),
             );
@@ -436,6 +501,8 @@ mod tests {
         settings.console.history_limit = 73;
         settings.console.stop_on_overflow = false;
         settings.console.font_size = 18;
+        settings.renderer = Renderer::Cpu;
+        settings.max_fps = 30;
         settings.cat.enabled = true;
         settings.cat.pack = CatPack::Teawie;
         settings.cat.opacity = 73;

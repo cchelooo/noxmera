@@ -52,6 +52,8 @@ pub struct Skins {
     active: Option<String>,
     /// The skin library is one tab stop; arrows move the selection.
     cards_focus: gpui::FocusHandle,
+    /// Keyboard zones: the preview's controls, the capes and the library with its buttons.
+    zones: [gpui::FocusHandle; 3],
     model: Model,
     active_model: Model,
     cape: Option<String>,
@@ -165,6 +167,7 @@ impl Skins {
             selected: None,
             active: None,
             cards_focus: cx.focus_handle().tab_stop(true),
+            zones: [cx.focus_handle(), cx.focus_handle(), cx.focus_handle()],
             model: Model::Classic,
             active_model: Model::Classic,
             cape: None,
@@ -583,7 +586,9 @@ impl Skins {
         let next = match event.keystroke.key.as_str() {
             "left" | "h" => at.saturating_sub(1),
             "right" | "l" => (at + 1).min(last),
-            "up" | "k" => at.saturating_sub(columns),
+            // From the first row the zone takes ↑ up to the buttons.
+            "up" | "k" if at < columns => return,
+            "up" | "k" => at - columns,
             "down" | "j" => (at + columns).min(last),
             "home" => 0,
             "end" => last,

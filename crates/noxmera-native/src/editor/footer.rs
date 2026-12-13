@@ -6,7 +6,10 @@ impl InstanceEditor {
     pub(super) fn render_actions(&self, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
         let p = theme::palette(cx);
         let running = matches!(self.game.state(&self.name), Some(GameState::Running { .. }));
-        let actions = div()
+        // Last in the Tab order: list, search, buttons (group 2), these (3).
+        let actions = crate::ui::zone::zone(div(), &self.game_focus)
+            .tab_group()
+            .tab_index(3)
             .flex()
             .flex_shrink_0()
             .items_center()
@@ -72,10 +75,10 @@ impl InstanceEditor {
         div()
             .id("editor-played")
             .debug_selector(|| "editor-played".into())
-            .line_height(px(16.))
+            .line_height(crate::ui::typography::text(16.))
             .w_full()
             .min_w_0()
-            .text_xs()
+            .text_size(crate::ui::typography::xs())
             .text_color(rgb(theme::palette(cx).muted))
             .when(show, |label| {
                 label.child(crate::i18n::localized_format!(
@@ -249,7 +252,7 @@ impl InstanceEditor {
                         .id("editor-status")
                         .role(Role::Label)
                         .aria_label(label.clone())
-                        .text_xs()
+                        .text_size(crate::ui::typography::xs())
                         .text_color(rgb(p.muted))
                         .truncate()
                         .child(label),
@@ -295,7 +298,11 @@ impl InstanceEditor {
                     .items_center()
                     .gap_3()
                     .child(if let Some((selector, input)) = search {
+                        // A group like the list's pane (index 0): the search
+                        // ties with the rows and follows them, before the
+                        // buttons (group 2 inside the pane) and Launch (3).
                         let search_box = div()
+                            .tab_group()
                             .debug_selector(move || selector.to_owned())
                             .flex_1()
                             .min_w_0()

@@ -246,7 +246,7 @@ impl ModBrowser {
             .gap_2()
             .child(
                 div()
-                    .text_xs()
+                    .text_size(crate::ui::typography::xs())
                     .text_color(rgb(p.warning))
                     .child(if count == 1 {
                         crate::i18n::localized_format!(
@@ -346,22 +346,28 @@ impl ModBrowser {
                     );
                 }
                 Some(Search::Running) => {
-                    actions = actions.child(div().text_xs().text_color(rgb(p.muted)).child(
-                        crate::i18n::localized_format!(
-                            cx,
-                            "Looking for a version that fits…",
-                            "Buscando una versión que sirva…"
-                        ),
-                    ));
+                    actions = actions.child(
+                        div()
+                            .text_size(crate::ui::typography::xs())
+                            .text_color(rgb(p.muted))
+                            .child(crate::i18n::localized_format!(
+                                cx,
+                                "Looking for a version that fits…",
+                                "Buscando una versión que sirva…"
+                            )),
+                    );
                 }
                 Some(Search::Nothing) => {
-                    actions = actions.child(div().text_xs().text_color(rgb(p.muted)).child(
-                        crate::i18n::localized_format!(
-                            cx,
-                            "No version on Modrinth fixes it",
-                            "Ninguna versión de Modrinth lo arregla"
-                        ),
-                    ));
+                    actions = actions.child(
+                        div()
+                            .text_size(crate::ui::typography::xs())
+                            .text_color(rgb(p.muted))
+                            .child(crate::i18n::localized_format!(
+                                cx,
+                                "No version on Modrinth fixes it",
+                                "Ninguna versión de Modrinth lo arregla"
+                            )),
+                    );
                 }
                 None if session
                     .plan
@@ -395,7 +401,11 @@ impl ModBrowser {
                     .border_1()
                     .border_color(rgb(p.border))
                     .bg(rgb(p.panel))
-                    .child(div().text_sm().child(conflict_text(cx, review, conflict)))
+                    .child(
+                        div()
+                            .text_size(crate::ui::typography::sm())
+                            .child(conflict_text(cx, review, conflict)),
+                    )
                     .child(actions),
             );
         }
@@ -404,7 +414,7 @@ impl ModBrowser {
         {
             list = list.child(
                 div()
-                    .text_sm()
+                    .text_size(crate::ui::typography::sm())
                     .text_color(rgb(p.warning))
                     .child(review::issue_text(cx, issue)),
             );
@@ -417,13 +427,18 @@ impl ModBrowser {
                     .flex()
                     .items_center()
                     .gap_2()
-                    .child(div().flex_1().min_w_0().truncate().text_xs().child(
-                        crate::i18n::localized_format!(
-                            cx,
-                            "{name} will be turned off (.disabled)",
-                            "{name} quedará desactivado (.disabled)"
-                        ),
-                    ))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_size(crate::ui::typography::xs())
+                            .child(crate::i18n::localized_format!(
+                                cx,
+                                "{name} will be turned off (.disabled)",
+                                "{name} quedará desactivado (.disabled)"
+                            )),
+                    )
                     .child(
                         button(
                             ("merge-enable", candidate),
@@ -442,13 +457,18 @@ impl ModBrowser {
                     .flex()
                     .items_center()
                     .gap_2()
-                    .child(div().flex_1().min_w_0().truncate().text_xs().child(
-                        crate::i18n::localized_format!(
-                            cx,
-                            "The instance will use loader version {version}",
-                            "La instancia usará la versión {version} del loader"
-                        ),
-                    ))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_size(crate::ui::typography::xs())
+                            .child(crate::i18n::localized_format!(
+                                cx,
+                                "The instance will use loader version {version}",
+                                "La instancia usará la versión {version} del loader"
+                            )),
+                    )
                     .child(
                         button(
                             "merge-unloader",
@@ -467,15 +487,20 @@ impl ModBrowser {
                     .flex()
                     .items_center()
                     .gap_2()
-                    .child(div().flex_1().min_w_0().truncate().text_xs().child(
-                        crate::i18n::localized_format!(
-                            cx,
-                            "{name} {version} from Modrinth replaces the other versions",
-                            "{name} {version} de Modrinth reemplaza las otras versiones",
-                            name = replacement.name,
-                            version = replacement.version
-                        ),
-                    ))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_size(crate::ui::typography::xs())
+                            .child(crate::i18n::localized_format!(
+                                cx,
+                                "{name} {version} from Modrinth replaces the other versions",
+                                "{name} {version} de Modrinth reemplaza las otras versiones",
+                                name = replacement.name,
+                                version = replacement.version
+                            )),
+                    )
                     .child(
                         button(
                             ("merge-unreplace", index),
@@ -504,7 +529,7 @@ impl ModBrowser {
             .border_1()
             .border_color(rgb(p.border))
             .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .child(div().text_lg().child(if solved {
+            .child(div().text_size(crate::ui::typography::lg()).child(if solved {
                 crate::i18n::localized_format!(cx, "No conflicts left", "Ya no hay conflictos")
             } else {
                 crate::i18n::localized_format!(
@@ -513,7 +538,7 @@ impl ModBrowser {
                     "Estos mods no funcionan juntos"
                 )
             }))
-            .child(div().text_sm().text_color(rgb(p.muted)).child(if solved {
+            .child(div().text_size(crate::ui::typography::sm()).text_color(rgb(p.muted)).child(if solved {
                 crate::i18n::localized_format!(
                     cx,
                     "The result can load. Apply it, or go back to the review.",

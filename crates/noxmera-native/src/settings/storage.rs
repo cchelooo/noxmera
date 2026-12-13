@@ -187,14 +187,23 @@ impl Settings {
     /// Size of each instance by kind of data, with its folder and log cleanup.
     pub(super) fn instance_storage(&self, compact: bool, cx: &mut Context<Self>) -> Div {
         let p = crate::theme::palette(cx);
-        let muted = |text: SharedString| div().text_xs().text_color(rgb(p.muted)).child(text);
+        let muted = |text: SharedString| {
+            div()
+                .text_size(crate::ui::typography::xs())
+                .text_color(rgb(p.muted))
+                .child(text)
+        };
         let mut list = div()
             .debug_selector(|| "settings-instance-storage".into())
             .flex()
             .flex_col()
             .gap_2()
             .pt_2()
-            .child(div().text_sm().child(tr(cx, "Instances", "Instancias")));
+            .child(div().text_size(crate::ui::typography::sm()).child(tr(
+                cx,
+                "Instances",
+                "Instancias",
+            )));
         let Some(usage) = &self.instance_usage else {
             return list.child(crate::ui::progress::loading(
                 "settings-storage-loading",

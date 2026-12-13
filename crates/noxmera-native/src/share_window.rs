@@ -292,7 +292,7 @@ impl Render for ShareWindow {
             .p_4()
             .bg(rgb(p.background))
             .text_color(rgb(p.text))
-            .child(div().text_sm().text_color(rgb(p.muted)).child(tr(
+            .child(div().text_size(crate::ui::typography::sm()).text_color(rgb(p.muted)).child(tr(
                 cx,
                 "Anyone with the link can install a copy of this instance for 2 hours. Mods download from Modrinth and CurseForge; only configuration and files no catalog has are uploaded (up to 500 MB). Worlds, accounts and your options are never shared. You can share one instance at a time.",
                 "Quien tenga el enlace puede instalar una copia de esta instancia durante 2 horas. Los mods se bajan de Modrinth y CurseForge; solo se suben la configuración y los archivos que no están en ningún catálogo (hasta 500 MB). Nunca se comparten mundos, cuentas ni tus opciones. Puedes compartir una instancia a la vez.",
@@ -315,7 +315,7 @@ impl Render for ShareWindow {
                 body = body
                     .child(
                         div()
-                            .text_sm()
+                            .text_size(crate::ui::typography::sm())
                             .truncate()
                             .child(self.progress.as_ref().map_or_else(
                                 || tr(cx, "Working…", "Trabajando…"),
@@ -352,15 +352,20 @@ impl Render for ShareWindow {
                             .p_2()
                             .border_1()
                             .border_color(rgb(p.border))
-                            .text_sm()
+                            .text_size(crate::ui::typography::sm())
                             .truncate()
                             .child(status.link.clone()),
                     )
-                    .child(div().text_sm().text_color(rgb(p.muted)).child(format!(
-                        "{} {}",
-                        tr(cx, "Expires in", "Caduca en"),
-                        crate::instance_import::remaining(status.expires, cx)
-                    )))
+                    .child(
+                        div()
+                            .text_size(crate::ui::typography::sm())
+                            .text_color(rgb(p.muted))
+                            .child(format!(
+                                "{} {}",
+                                tr(cx, "Expires in", "Caduca en"),
+                                crate::instance_import::remaining(status.expires, cx)
+                            )),
+                    )
                     .child(
                         div()
                             .flex()
@@ -407,19 +412,23 @@ impl Render for ShareWindow {
                         "Un compartido anterior no terminó de subirse. Detenlo para compartir esta instancia.",
                     )
                 };
-                body = body.child(div().text_sm().child(text)).child(
-                    div().flex().justify_end().child(button(
+                body = body
+                    .child(div().text_size(crate::ui::typography::sm()).child(text))
+                    .child(div().flex().justify_end().child(button(
                         "share-stop-other",
                         tr(cx, "Stop sharing", "Dejar de compartir"),
                         false,
                         |this: &mut Self, _, cx| this.stop(cx),
                         cx,
-                    )),
-                );
+                    )));
             }
         }
         if let Some(message) = &self.message {
-            body = body.child(div().text_sm().child(crate::i18n::shown(cx, &message)));
+            body = body.child(
+                div()
+                    .text_size(crate::ui::typography::sm())
+                    .child(crate::i18n::shown(cx, &message)),
+            );
         }
         crate::platform::window_frame(
             tr(cx, "Share link", "Compartir enlace").into(),

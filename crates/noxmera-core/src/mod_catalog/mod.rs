@@ -19,7 +19,9 @@ pub use progress::{
 };
 mod modrinth;
 mod pack_mods;
+mod pack_version;
 pub use pack_mods::{MAX_PACK_MODS, ModSide, PackMod, PackMods};
+pub use pack_version::{PackVersion, replace_pack};
 #[cfg(test)]
 mod tests;
 use crate::{LauncherPaths, content::ContentKind, network};

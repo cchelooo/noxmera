@@ -81,12 +81,12 @@ impl GlobalPanel {
             .flex()
             .flex_col()
             .gap_2()
-            .child(div().text_sm().child(tr(
+            .child(div().text_size(crate::ui::typography::sm()).child(tr(
                 cx,
                 "Default server (optional)",
                 "Servidor por defecto (opcional)",
             )))
-            .child(div().text_xs().text_color(rgb(p.muted)).child(tr(
+            .child(div().text_size(crate::ui::typography::xs()).text_color(rgb(p.muted)).child(tr(
                 cx,
                 "Appears first in Multiplayer for people who install this instance. It is added to this instance's servers if it is not there.",
                 "Aparece primero en Multijugador para quien instale esta instancia. Se añade a los servidores de esta instancia si no está.",
@@ -114,7 +114,7 @@ impl GlobalPanel {
                     .gap_2()
                     .child(
                         div()
-                            .text_xs()
+                            .text_size(crate::ui::typography::xs())
                             .child(format!("{} {address}", tr(cx, "Default:", "Por defecto:"))),
                     )
                     .child(button(

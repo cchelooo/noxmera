@@ -44,8 +44,10 @@ impl Render for MergeWindow {
                 window.remove_window();
                 cx.stop_propagation();
             })
-            .on_action(|_: &crate::FocusNext, window, cx| window.focus_next(cx))
-            .on_action(|_: &crate::FocusPrevious, window, cx| window.focus_prev(cx))
+            .on_action(|_: &crate::FocusNext, window, cx| crate::ui::zone::focus_next(window, cx))
+            .on_action(|_: &crate::FocusPrevious, window, cx| {
+                crate::ui::zone::focus_previous(window, cx)
+            })
             .on_key_down(|event, window, cx| {
                 if event.keystroke.key == "escape" {
                     window.remove_window();
@@ -133,8 +135,10 @@ impl ModBrowser {
             .p_4()
             .bg(rgb(p.background))
             .text_color(rgb(p.text))
-            .font_family(crate::ui::typography::BODY)
-            .text_size(px(crate::ui::typography::COMPACT_SIZE));
+            .font_family(crate::ui::typography::body(cx))
+            .text_size(crate::ui::typography::text(
+                crate::ui::typography::COMPACT_SIZE,
+            ));
         if self.merge.is_none() {
             return body;
         }
@@ -151,7 +155,7 @@ impl ModBrowser {
                 div()
                     .id("merge-status")
                     .role(gpui::Role::Status)
-                    .text_xs()
+                    .text_size(crate::ui::typography::xs())
                     .text_color(rgb(p.warning))
                     .child(crate::i18n::shown(cx, &status)),
             );

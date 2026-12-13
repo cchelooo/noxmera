@@ -166,21 +166,25 @@ impl ImportPanel {
             .flex()
             .flex_col()
             .gap_3()
-            .child(div().text_lg().child(localized_format!(
-                cx,
-                "Microsoft Defender will slow down this import",
-                "Microsoft Defender hará lenta esta importación"
-            )));
+            .child(
+                div()
+                    .text_size(crate::ui::typography::lg())
+                    .child(localized_format!(
+                        cx,
+                        "Microsoft Defender will slow down this import",
+                        "Microsoft Defender hará lenta esta importación"
+                    )),
+            );
         let actions = div().flex().justify_end().gap_2();
         if dialog.stage == Stage::Intro {
             return Some(self.defender_overlay(
                 panel
-                    .child(div().text_sm().child(localized_format!(
+                    .child(div().text_size(crate::ui::typography::sm()).child(localized_format!(
                         cx,
                         "Defender scans every file Noxmera copies, and an instance can have thousands. In our tests it made importing up to 7 times slower.",
                         "Defender revisa cada archivo que copia Noxmera, y una instancia puede tener miles. En nuestras pruebas la importación tardó hasta 7 veces más."
                     )))
-                    .child(div().text_sm().child(localized_format!(
+                    .child(div().text_size(crate::ui::typography::sm()).child(localized_format!(
                         cx,
                         "You can exclude Noxmera.exe in Windows Security. Defender keeps scanning your mods when Minecraft opens them.",
                         "Puedes excluir Noxmera.exe en Seguridad de Windows. Defender sigue revisando tus mods cuando Minecraft los abre."
@@ -231,7 +235,7 @@ impl ImportPanel {
             div()
                 .flex()
                 .gap_2()
-                .text_sm()
+                .text_size(crate::ui::typography::sm())
                 .child(
                     div()
                         .flex_shrink_0()
@@ -242,7 +246,7 @@ impl ImportPanel {
         };
         let opened = dialog.stage == Stage::Opened;
         panel = panel
-            .child(div().text_sm().child(if opened {
+            .child(div().text_size(crate::ui::typography::sm()).child(if opened {
                 localized_format!(
                     cx,
                     "Windows Security is open on Exclusions, and the path to Noxmera.exe is copied.",
@@ -278,7 +282,7 @@ impl ImportPanel {
             .child(
                 div()
                     .id("defender-hint-path")
-                    .text_xs()
+                    .text_size(crate::ui::typography::xs())
                     .text_color(rgb(p.muted))
                     .truncate()
                     .child(Self::exclusion_target()),

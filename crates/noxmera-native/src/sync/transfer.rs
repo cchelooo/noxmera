@@ -11,6 +11,8 @@ struct Draft {
 }
 pub(super) struct Transfer {
     focus: FocusHandle,
+    /// The row under «Share a Sync configuration» (`zone`).
+    row_focus: FocusHandle,
     component: Entity<Select>,
     selected: Component,
     instance: Entity<Select>,
@@ -56,6 +58,7 @@ impl Transfer {
         ];
         Self {
             focus: cx.focus_handle(),
+            row_focus: cx.focus_handle(),
             component,
             selected: Component::Minecraft,
             instance,
@@ -374,13 +377,13 @@ impl SyncPanel {
             .flex_col()
             .gap_3()
             .flex_shrink_0()
-            .child(div().text_sm().child(tr(
+            .child(div().text_size(crate::ui::typography::sm()).child(tr(
                 cx,
                 "Share a Sync configuration",
                 "Compartir una configuración de Sync",
             )))
             .child(
-                div()
+                crate::ui::zone::zone(div(), &self.transfer.row_focus)
                     .flex()
                     .flex_wrap()
                     .items_center()
@@ -409,7 +412,11 @@ impl SyncPanel {
                     )),
             )
             .when(busy, |d| {
-                d.child(div().text_sm().child(tr(cx, "Working…", "Procesando…")))
+                d.child(div().text_size(crate::ui::typography::sm()).child(tr(
+                    cx,
+                    "Working…",
+                    "Procesando…",
+                )))
             })
     }
     pub(super) fn transfer_modal(
@@ -473,7 +480,7 @@ impl SyncPanel {
                             ))
                             .child(
                                 div()
-                                    .text_sm()
+                                    .text_size(crate::ui::typography::sm())
                                     .text_color(rgb(p.muted))
                                     .child(crate::i18n::shown(cx, &status)),
                             )
@@ -488,12 +495,12 @@ impl SyncPanel {
             .on_scroll(cx.listener(|_, _, _, cx| cx.stop_propagation()))
             .on_action(cx.listener(|this, _: &crate::CloseWindow, _, cx| { if !this.transfer.busy { this.transfer.choosing = false; this.transfer.drafts = None; } cx.stop_propagation(); cx.notify(); }))
             .child(div().id("sync-transfer-dialog").debug_selector(|| "sync-transfer-dialog".into()).w(px(620.)).max_w_full().max_h_full().p_4().border_1().border_color(rgb(p.border)).bg(rgb(p.panel)).flex().flex_col().gap_3()
-                .child(div().text_lg().child(tr(cx, "Import Sync", "Importar Sync")))
+                .child(div().text_size(crate::ui::typography::lg()).child(tr(cx, "Import Sync", "Importar Sync")))
                 .when(self.transfer.choosing, |d| d.child(self.transfer.instance.clone()))
-                .child(div().text_sm().child(tr(cx, "Save replaces the selected Sync profiles. Components without settings to import start unchecked. Existing instances are only changed when you apply Sync to them.", "Guardar reemplaza los perfiles de Sync seleccionados. Los componentes sin ajustes para importar empiezan desmarcados. Las instancias existentes solo cambian cuando les aplicas Sync.")))
+                .child(div().text_size(crate::ui::typography::sm()).child(tr(cx, "Save replaces the selected Sync profiles. Components without settings to import start unchecked. Existing instances are only changed when you apply Sync to them.", "Guardar reemplaza los perfiles de Sync seleccionados. Los componentes sin ajustes para importar empiezan desmarcados. Las instancias existentes solo cambian cuando les aplicas Sync.")))
                 .child(div().id("sync-preview-list").min_h_0().overflow_y_scroll().with_scrollbars().flex().flex_col().gap_3().children(rows))
-                .when(busy, |d| d.child(div().text_sm().child(tr(cx, "Working…", "Procesando…"))))
-                .children(self.error.clone().map(|e| div().text_sm().child(e)))
+                .when(busy, |d| d.child(div().text_size(crate::ui::typography::sm()).child(tr(cx, "Working…", "Procesando…"))))
+                .children(self.error.clone().map(|e| div().text_size(crate::ui::typography::sm()).child(e)))
                 .child(div().flex().flex_wrap().flex_shrink_0().justify_end().gap_2()
                     .child(button("cancel-sync-import", crate::i18n::text(cx, "Cancel"), busy, |this, _, cx| { this.transfer.choosing = false; this.transfer.drafts = None; cx.notify(); }, cx).debug_selector(|| "cancel-sync-import".into()))
                     .when(has_drafts, |d| d.child(button("save-imported-sync", tr(cx, "Save selected", "Guardar seleccionados"), busy || !can_save, |this, _, cx| this.save_imported_sync(cx), cx).debug_selector(|| "save-imported-sync".into()))))))

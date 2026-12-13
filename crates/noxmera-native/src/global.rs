@@ -197,6 +197,8 @@ pub struct GlobalPanel {
     selected: Option<usize>,
     /// The cards are one tab stop; arrows move the selection.
     cards_focus: FocusHandle,
+    /// Refresh and its neighbours: one Tab, arrows inside.
+    header_focus: FocusHandle,
     columns: usize,
     view_width: f32,
     thumbnails: HashMap<usize, Arc<gpui::RenderImage>>,
@@ -452,6 +454,7 @@ impl GlobalPanel {
             opening: false,
             selected: None,
             cards_focus: cx.focus_handle().tab_stop(true),
+            header_focus: cx.focus_handle(),
             columns: 1,
             view_width: 140.,
             thumbnails: HashMap::new(),
@@ -1217,19 +1220,29 @@ impl GlobalPanel {
                     .flex()
                     .items_center()
                     .gap_2()
-                    .child(div().flex_1().min_w_0().text_xs().truncate().child(label))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .text_size(crate::ui::typography::xs())
+                            .truncate()
+                            .child(label),
+                    )
                     .children(bytes.map(|(done, total)| {
                         let (scale, unit) = if total < 1048576 {
                             (1024., "KiB")
                         } else {
                             (1048576., "MiB")
                         };
-                        div().text_xs().text_color(rgb(p.muted)).child(format!(
-                            "{:.0}% | {:.1}/{:.1} {unit}",
-                            100. * done as f64 / total as f64,
-                            done as f64 / scale,
-                            total as f64 / scale
-                        ))
+                        div()
+                            .text_size(crate::ui::typography::xs())
+                            .text_color(rgb(p.muted))
+                            .child(format!(
+                                "{:.0}% | {:.1}/{:.1} {unit}",
+                                100. * done as f64 / total as f64,
+                                done as f64 / scale,
+                                total as f64 / scale
+                            ))
                     })),
             )
             .child(row)
@@ -1356,18 +1369,25 @@ impl GlobalPanel {
                         .flex()
                         .flex_col()
                         .gap_3()
-                        .child(div().text_sm().child(description))
+                        .child(
+                            div()
+                                .text_size(crate::ui::typography::sm())
+                                .child(description),
+                        )
                         .children(
                             self.data
                                 .snapshot
                                 .as_ref()
                                 .filter(|_| matches!(action, Action::Publish))
                                 .map(|source| {
-                                    div().text_sm().text_color(rgb(p.muted)).child(format!(
-                                        "{} {}",
-                                        source.manifest.mods.len(),
-                                        tr(cx, "mods", "mods")
-                                    ))
+                                    div()
+                                        .text_size(crate::ui::typography::sm())
+                                        .text_color(rgb(p.muted))
+                                        .child(format!(
+                                            "{} {}",
+                                            source.manifest.mods.len(),
+                                            tr(cx, "mods", "mods")
+                                        ))
                                 }),
                         )
                         .child(
@@ -1519,9 +1539,11 @@ impl GlobalPanel {
                     div()
                         .w_full()
                         .text_center()
-                        .font_family(crate::ui::typography::DISPLAY)
-                        .text_size(px(crate::ui::typography::DISPLAY_CARD))
-                        .line_height(px(14.))
+                        .map(crate::ui::typography::title(
+                            crate::ui::typography::DISPLAY_CARD,
+                            14.,
+                            cx,
+                        ))
                         .truncate()
                         .child(row.name.clone()),
                 )
@@ -1529,7 +1551,7 @@ impl GlobalPanel {
                     div()
                         .w_full()
                         .text_center()
-                        .text_xs()
+                        .text_size(crate::ui::typography::xs())
                         .text_color(rgb(p.muted))
                         .truncate()
                         .child(format!(
@@ -1543,7 +1565,7 @@ impl GlobalPanel {
                 div()
                     .w_full()
                     .text_center()
-                    .text_xs()
+                    .text_size(crate::ui::typography::xs())
                     .text_color(rgb(p.muted))
                     .truncate()
                     .child(caption),
@@ -1694,7 +1716,7 @@ impl GlobalPanel {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .text_sm()
+                            .text_size(crate::ui::typography::sm())
                             .truncate()
                             .child(user.name.clone()),
                     )
@@ -1714,7 +1736,7 @@ impl GlobalPanel {
             })
             .collect::<Vec<_>>();
         div().flex_shrink_0().flex().flex_col().gap_2()
-            .child(div().text_xs().child(tr(cx,"Only you can grant OP. Players appear after opening Global with Minecraft.","Solo tú puedes dar OP. Los jugadores aparecen después de abrir Global con Minecraft.")))
+            .child(div().text_size(crate::ui::typography::xs()).child(tr(cx,"Only you can grant OP. Players appear after opening Global with Minecraft.","Solo tú puedes dar OP. Los jugadores aparecen después de abrir Global con Minecraft.")))
             .child(div().id("global-publishers").max_h(px(160.)).overflow_y_scroll().with_scrollbars().children(items)).into_any_element()
     }
     /// One picker with every follower and editor (the owner is not listed), then the
@@ -1728,7 +1750,7 @@ impl GlobalPanel {
             .any(|member| member.role != Role::Owner)
         {
             return div()
-                .text_xs()
+                .text_size(crate::ui::typography::xs())
                 .text_color(rgb(p.muted))
                 .child(tr(
                     cx,
@@ -1899,12 +1921,12 @@ impl Render for GlobalPanel {
                 }
             }))
             .child(
-                div()
+                crate::ui::zone::zone(div(), &self.header_focus)
                     .flex()
                     .flex_wrap()
                     .items_center()
                     .gap_2()
-                    .child(div().flex_1().text_sm().child(if self.name.is_some() {
+                    .child(div().flex_1().text_size(crate::ui::typography::sm()).child(if self.name.is_some() {
                         tr(cx, "Global instance", "Instancia global")
                     } else {
                         tr(cx, "Global instances", "Instancias globales")
@@ -1924,7 +1946,7 @@ impl Render for GlobalPanel {
                             cx.notify();
                         }, cx))),
             )
-            .child(div().text_xs().text_color(rgb(p.muted)).child(tr(
+            .child(div().text_size(crate::ui::typography::xs()).text_color(rgb(p.muted)).child(tr(
                 cx,
                 "Share selected mods, modpack configuration, resource packs and servers. Downloads inherit your personal Sync settings.",
                 "Comparte mods, configuración del modpack, packs de recursos y servidores seleccionados. Las descargas heredan tus ajustes personales de Sync.",
@@ -1951,7 +1973,7 @@ impl Render for GlobalPanel {
             }
         }
         if self.data.capabilities.legacy {
-            root=root.child(div().text_xs().text_color(rgb(p.muted)).child(tr(cx,"Global mods are available. OP and shared icons require the pending service update.","Los mods de Global están disponibles. OP e iconos compartidos requieren la actualización pendiente del servicio.")));
+            root=root.child(div().text_size(crate::ui::typography::xs()).text_color(rgb(p.muted)).child(tr(cx,"Global mods are available. OP and shared icons require the pending service update.","Los mods de Global están disponibles. OP e iconos compartidos requieren la actualización pendiente del servicio.")));
         }
         if self.busy {
             root = root.child(self.loading_view(cx));
@@ -2021,20 +2043,25 @@ impl Render for GlobalPanel {
             );
             root = root.child(self.default_server_view(locked || in_game, cx));
             if bound {
-                root = root.child(div().text_xs().text_color(rgb(p.muted)).child(tr(cx,
+                root = root.child(div().text_size(crate::ui::typography::xs()).text_color(rgb(p.muted)).child(tr(cx,
                     "Commit changes publishes your selection. Pull changes downloads the shared revision.",
                     "Publicar cambios sube lo seleccionado. Traer cambios descarga la versión compartida.")));
             }
             if let Some(bound) = self.bound() {
-                root = root.child(div().text_xs().text_color(rgb(p.muted)).child(format!(
-                    "{} | v{} | {}",
-                    bound.owner.name, bound.revision, bound.instance_id
-                )));
+                root = root.child(
+                    div()
+                        .text_size(crate::ui::typography::xs())
+                        .text_color(rgb(p.muted))
+                        .child(format!(
+                            "{} | v{} | {}",
+                            bound.owner.name, bound.revision, bound.instance_id
+                        )),
+                );
             }
             root = root.child(self.changes_view(cx));
             if owner {
                 root = root
-                    .child(div().text_sm().child(tr(
+                    .child(div().text_size(crate::ui::typography::sm()).child(tr(
                         cx,
                         "Users and permissions",
                         "Usuarios y permisos",
@@ -2110,19 +2137,24 @@ impl Render for GlobalPanel {
                     .items_center()
                     .gap_2()
                     .child(
-                        div().flex_1().min_w_0().text_xs().truncate().child(
-                            self.selected
-                                .and_then(|i| self.data.rows.get(i))
-                                .map(|row| {
-                                    format!(
-                                        "{} | {} mods | v{}",
-                                        row.owner.name, row.mod_count, row.revision
-                                    )
-                                })
-                                .unwrap_or_else(|| {
-                                    tr(cx, "Select an instance", "Selecciona una instancia")
-                                }),
-                        ),
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .text_size(crate::ui::typography::xs())
+                            .truncate()
+                            .child(
+                                self.selected
+                                    .and_then(|i| self.data.rows.get(i))
+                                    .map(|row| {
+                                        format!(
+                                            "{} | {} mods | v{}",
+                                            row.owner.name, row.mod_count, row.revision
+                                        )
+                                    })
+                                    .unwrap_or_else(|| {
+                                        tr(cx, "Select an instance", "Selecciona una instancia")
+                                    }),
+                            ),
                     )
                     .child(button(
                         "global-download-selected",
@@ -2154,7 +2186,7 @@ impl Render for GlobalPanel {
         {
             root = root.child(
                 div()
-                    .text_sm()
+                    .text_size(crate::ui::typography::sm())
                     .text_color(rgb(p.muted))
                     .child(error(cx, message)),
             );
@@ -2164,7 +2196,7 @@ impl Render for GlobalPanel {
                 div()
                     .id("global-clock-warning")
                     .debug_selector(|| "global-clock-warning".into())
-                    .text_sm()
+                    .text_size(crate::ui::typography::sm())
                     .text_color(rgb(p.warning))
                     .child(warning),
             );

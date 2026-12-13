@@ -926,6 +926,9 @@ fn launcher_with_fixture(
     root: &std::path::Path,
     cx: &mut gpui::TestAppContext,
 ) -> gpui::WindowHandle<Launcher> {
+    // The editor these tests open reads its console log on the real Tokio runtime, whose
+    // thread may wake the test before it ends.
+    cx.executor().allow_parking();
     let store = InstanceStore::new(noxmera_core::LauncherPaths::new(root));
     store
         .create(&noxmera_core::Instance::new(
@@ -1347,4 +1350,75 @@ fn library_reload_picks_up_a_new_global_link_without_restarting(cx: &mut gpui::T
         )
     })
     .unwrap();
+}
+
+// «Close launcher window while playing»: the main window and its view go away (that
+// is the memory saved), Noxmera keeps waiting for the game, and its exit clears that.
+#[gpui::test]
+fn closing_the_launcher_while_playing_releases_it_until_the_game_exits(
+    cx: &mut gpui::TestAppContext,
+) {
+    let root = tempfile::tempdir().unwrap();
+    let view = launcher_with_fixture(root.path(), cx);
+    let settings = noxmera_core::instance_options::LaunchSettings {
+        game_window: Some(noxmera_core::instance_options::GameWindow {
+            close_launcher: true,
+            hide_launcher: true,
+            ..Default::default()
+        }),
+        console: Some(noxmera_core::instance_options::ConsoleWindow {
+            show_on_launch: false,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let weak = view
+        .update(cx, |this, _, cx| {
+            this.launch_presented("Fixture".into(), settings.clone(), cx);
+            cx.entity().downgrade()
+        })
+        .unwrap();
+    cx.run_until_parked();
+    cx.update(|cx| {
+        assert!(
+            cx.windows().is_empty(),
+            "the main window closed, not minimized"
+        );
+        assert_eq!(crate::launch_ui::closed_for_games(cx), 1);
+    });
+    assert!(weak.upgrade().is_none(), "the launcher view was released");
+    let mut async_cx = cx.to_async();
+    crate::launch_ui::exited("Fixture".into(), settings, Ok(0), &mut async_cx);
+    cx.run_until_parked();
+    cx.update(|cx| assert_eq!(crate::launch_ui::closed_for_games(cx), 0));
+}
+
+// With «Open the editor window when launching» on, closing the launcher for the game keeps the
+// editor (only the main window goes).
+#[gpui::test]
+fn closing_the_launcher_while_playing_keeps_the_console(cx: &mut gpui::TestAppContext) {
+    let root = tempfile::tempdir().unwrap();
+    let view = launcher_with_fixture(root.path(), cx);
+    let settings = noxmera_core::instance_options::LaunchSettings {
+        game_window: Some(noxmera_core::instance_options::GameWindow {
+            close_launcher: true,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    assert!(settings.console().show_on_launch);
+    view.update(cx, |this, _, cx| {
+        this.launch_presented("Fixture".into(), settings.clone(), cx)
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update(|cx| {
+        assert!(
+            !cx.windows()
+                .iter()
+                .any(|window| window.downcast::<Launcher>().is_some()),
+            "the main window closed"
+        );
+    });
+    assert_eq!(editor_windows(cx).len(), 1, "the console stayed open");
 }

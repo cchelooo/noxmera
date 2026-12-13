@@ -147,7 +147,7 @@ impl ModBrowser {
         } else if !block.text.is_empty() {
             Some(
                 div()
-                    .text_xs()
+                    .text_size(crate::ui::typography::xs())
                     .text_color(rgb(theme::palette(cx).muted))
                     .child(block.text.clone())
                     .into_any_element(),
@@ -325,6 +325,27 @@ mod tests {
         assert_eq!(display_size(&picture, 600., 120.), (210., 42.));
     }
 
+    /// Lets the fixture transfer end and waits for it. It creates its instance on
+    /// another thread: a test that returned first deleted the temporary folder
+    /// under it, which Windows reported as "Access is denied (os error 5)".
+    fn finish_transfer(
+        finish: tokio::sync::oneshot::Sender<()>,
+        browser: &Entity<ModBrowser>,
+        cx: &mut gpui::TestAppContext,
+    ) {
+        use std::time::{Duration, Instant};
+        finish.send(()).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            cx.run_until_parked();
+            if browser.read_with(cx, |browser, _| !browser.installing) {
+                break;
+            }
+            assert!(Instant::now() < deadline, "Fixture transfer did not finish");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
     struct ReadmeOnly(Entity<ModBrowser>);
     impl Render for ReadmeOnly {
         fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -338,7 +359,7 @@ mod tests {
     fn inactive_catalog_reclaims_pixels_keeps_layout_and_resumes_without_losing_downloads(
         cx: &mut gpui::TestAppContext,
     ) {
-        use std::time::{Duration, Instant};
+        use std::time::Duration;
         // The synthetic image bypasses parsing below; the loader rejects this
         // address before doing any network IO when we exercise resumption.
         const URL: &str = "https://127.0.0.1/image.png";
@@ -493,16 +514,7 @@ mod tests {
         visual.deactivate_window();
         cx.executor().advance_clock(Duration::from_secs(31));
         cx.run_until_parked();
-        finish.send(()).unwrap();
-        let deadline = Instant::now() + Duration::from_secs(3);
-        loop {
-            cx.run_until_parked();
-            if browser.read_with(cx, |browser, _| !browser.installing) {
-                break;
-            }
-            assert!(Instant::now() < deadline, "Fixture transfer did not finish");
-            std::thread::sleep(Duration::from_millis(1));
-        }
+        finish_transfer(finish, &browser, cx);
     }
 
     #[gpui::test]
@@ -558,8 +570,8 @@ mod tests {
         for bounds in narrow {
             assert_eq!(bounds.size, size(px(64.), px(64.)));
         }
-        finish.send(()).unwrap();
-        cx.run_until_parked();
+        let browser = window.read_with(cx, |view, _| view.0.clone()).unwrap();
+        finish_transfer(finish, &browser, cx);
     }
     #[gpui::test]
     fn readme_images_fit_narrow_panels_and_discard_old_or_hidden_results(
@@ -663,8 +675,7 @@ mod tests {
                 assert!(!window.has_image_atlas_entry(&old))
             })
             .unwrap();
-        finish.send(()).unwrap();
-        cx.run_until_parked();
+        finish_transfer(finish, &browser, cx);
     }
 
     #[test]

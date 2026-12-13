@@ -37,6 +37,13 @@ pub(super) struct Zones {
     pub(super) results: FocusHandle,
     pub(super) tabs: FocusHandle,
     pub(super) versions: FocusHandle,
+    /// Filters on top, download buttons below: arrows inside, one Tab each.
+    pub(super) filters: FocusHandle,
+    pub(super) actions: FocusHandle,
+    /// The provider buttons of an instance's Download window.
+    pub(super) providers: FocusHandle,
+    /// The project page, which Tab passes over (12/12: the mouse is for it).
+    pub(super) page: FocusHandle,
     /// The project page body, scrolled to the chosen version.
     pub(super) readme: gpui::ScrollHandle,
     /// Keyboard cursor in the results (row index); clicks move it too.
@@ -48,6 +55,10 @@ impl Zones {
             results: cx.focus_handle().tab_stop(true),
             tabs: cx.focus_handle().tab_stop(true),
             versions: cx.focus_handle().tab_stop(true),
+            filters: cx.focus_handle(),
+            actions: cx.focus_handle(),
+            providers: cx.focus_handle(),
+            page: cx.focus_handle(),
             readme: gpui::ScrollHandle::new(),
             cursor: None,
         }

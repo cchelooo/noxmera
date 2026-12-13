@@ -174,14 +174,18 @@ impl Render for DownloadReview {
             .p_4()
             .bg(rgb(p.panel))
             .text_color(rgb(p.text))
-            .text_size(px(crate::ui::typography::COMPACT_SIZE))
-            .font_family(crate::ui::typography::BODY)
+            .text_size(crate::ui::typography::text(
+                crate::ui::typography::COMPACT_SIZE,
+            ))
+            .font_family(crate::ui::typography::body(cx))
             .on_action(|_: &crate::CloseWindow, window, cx| {
                 window.remove_window();
                 cx.stop_propagation();
             })
-            .on_action(|_: &crate::FocusNext, window, cx| window.focus_next(cx))
-            .on_action(|_: &crate::FocusPrevious, window, cx| window.focus_prev(cx))
+            .on_action(|_: &crate::FocusNext, window, cx| crate::ui::zone::focus_next(window, cx))
+            .on_action(|_: &crate::FocusPrevious, window, cx| {
+                crate::ui::zone::focus_previous(window, cx)
+            })
             .on_key_down(|event, window, cx| {
                 if event.keystroke.key == "escape" {
                     window.remove_window();
@@ -191,33 +195,36 @@ impl Render for DownloadReview {
             .when(!cfg!(target_os = "windows"), |root| {
                 root.child(
                     div()
-                        .text_lg()
+                        .text_size(crate::ui::typography::lg())
                         .font_weight(gpui::FontWeight::BOLD)
                         .child(crate::i18n::text(cx, "Confirmar descarga")),
                 )
             })
-            .child(div().text_xs().text_color(rgb(p.muted)).child(
-                if let Some(plan) = &selection {
-                    crate::i18n::localized_format!(
-                        cx,
-                        "{} files to download | {:.1} MiB | {} already installed",
-                        "{} archivos por descargar | {:.1} MiB | {} ya instalados",
-                        plan.download_count(),
-                        plan.download_bytes() as f64 / 1048576.,
-                        plan.files
-                            .iter()
-                            .filter(|item| item.installed.is_some())
-                            .count()
-                    )
-                } else {
-                    crate::i18n::localized_format!(
-                        cx,
-                        "{} files selected",
-                        "{} archivos seleccionados",
-                        rows.len()
-                    )
-                },
-            ));
+            .child(
+                div()
+                    .text_size(crate::ui::typography::xs())
+                    .text_color(rgb(p.muted))
+                    .child(if let Some(plan) = &selection {
+                        crate::i18n::localized_format!(
+                            cx,
+                            "{} files to download | {:.1} MiB | {} already installed",
+                            "{} archivos por descargar | {:.1} MiB | {} ya instalados",
+                            plan.download_count(),
+                            plan.download_bytes() as f64 / 1048576.,
+                            plan.files
+                                .iter()
+                                .filter(|item| item.installed.is_some())
+                                .count()
+                        )
+                    } else {
+                        crate::i18n::localized_format!(
+                            cx,
+                            "{} files selected",
+                            "{} archivos seleccionados",
+                            rows.len()
+                        )
+                    }),
+            );
         let row_count = rows.len();
         let list = uniform_list(
             "review-tree",
@@ -364,7 +371,7 @@ impl Render for DownloadReview {
                                         .w(px(130.))
                                         .min_w_0()
                                         .text_ellipsis()
-                                        .text_xs()
+                                        .text_size(crate::ui::typography::xs())
                                         .text_color(rgb(p.muted))
                                         .child(row.version.clone()),
                                 )
@@ -372,7 +379,7 @@ impl Render for DownloadReview {
                             .child(
                                 div()
                                     .w(px(80.))
-                                    .text_xs()
+                                    .text_size(crate::ui::typography::xs())
                                     .text_color(rgb(if row.installed { p.action } else { p.muted }))
                                     .child(crate::i18n::text(
                                         cx,
@@ -413,7 +420,7 @@ impl Render for DownloadReview {
                         cx,
                         "Comprobando dependencias y mods instalados…",
                     ))
-                    .text_xs()
+                    .text_size(crate::ui::typography::xs())
                     .text_color(rgb(p.muted))
                     .flex()
                     .flex_col()
@@ -434,7 +441,7 @@ impl Render for DownloadReview {
                     .id("review-status")
                     .role(Role::Label)
                     .aria_label(crate::i18n::text(cx, status.as_str()))
-                    .text_xs()
+                    .text_size(crate::ui::typography::xs())
                     .text_color(rgb(p.warning))
                     .child(crate::i18n::text(cx, status)),
             );
@@ -444,7 +451,7 @@ impl Render for DownloadReview {
                 div()
                     .id("review-live-warning")
                     .debug_selector(|| "review-live-warning".into())
-                    .text_xs()
+                    .text_size(crate::ui::typography::xs())
                     .text_color(rgb(p.warning))
                     .child(crate::i18n::localized_format!(
                         cx,
@@ -456,7 +463,7 @@ impl Render for DownloadReview {
         if missing {
             root = root.child(
                 div()
-                    .text_xs()
+                    .text_size(crate::ui::typography::xs())
                     .text_color(rgb(p.warning))
                     .child(crate::i18n::text(
                         cx,

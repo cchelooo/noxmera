@@ -34,8 +34,10 @@ fn compact(button: Stateful<Div>) -> Stateful<Div> {
         .h(px(COMPACT_HEIGHT))
         .flex_shrink_0()
         .px_2()
-        .text_size(px(crate::ui::typography::COMPACT_SIZE))
-        .line_height(px(18.))
+        .text_size(crate::ui::typography::text(
+            crate::ui::typography::COMPACT_SIZE,
+        ))
+        .line_height(crate::ui::typography::text(18.))
 }
 
 pub fn button<T: 'static>(
@@ -56,8 +58,12 @@ fn sized(button: Stateful<Div>, label: SharedString) -> Stateful<Div> {
         .py_0()
         .flex()
         .items_center()
-        .line_height(px(crate::ui::input::FIELD_LINE_HEIGHT))
-        .text_size(px(crate::ui::input::FIELD_TEXT_SIZE))
+        .line_height(crate::ui::typography::text(
+            crate::ui::input::FIELD_LINE_HEIGHT,
+        ))
+        .text_size(crate::ui::typography::text(
+            crate::ui::input::FIELD_TEXT_SIZE,
+        ))
         .whitespace_nowrap()
         .child(label)
 }
@@ -192,6 +198,8 @@ fn styled_control<T: 'static>(
         button = button.on_a11y_action(AccessibleAction::Click, move |_, window, cx| {
             let _ = entity.update(cx, |this, cx| action(this, window, cx));
         });
+        // A scrolled panel brings it into view when the keyboard reaches it.
+        button = crate::ui::zone::revealable(button);
     }
     button
 }
@@ -217,9 +225,13 @@ pub fn checkbox<T: 'static>(
         .flex()
         .items_center()
         .gap_2()
-        .px_0()
+        .px_1()
         .py_1()
-        .border_0()
+        // Invisible until the keyboard reaches it: the ring goes around the box
+        // and its label (the box's own border already means "checked").
+        .border_1()
+        .border_color(gpui::transparent_black())
+        .focus_visible(move |style| style.border_color(rgb(palette.focus)))
         .bg(rgb(palette.panel))
         .child(
             div()
@@ -241,8 +253,8 @@ pub fn checkbox<T: 'static>(
                 } else {
                     palette.elevated
                 }))
-                .text_size(gpui::px(14.0))
-                .line_height(gpui::px(18.0))
+                .text_size(crate::ui::typography::text(14.))
+                .line_height(crate::ui::typography::text(18.))
                 .child(if checked { "✓" } else { "" }),
         )
         .child(label)

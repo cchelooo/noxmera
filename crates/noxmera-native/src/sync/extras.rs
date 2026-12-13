@@ -41,6 +41,8 @@ struct Picker {
 
 pub struct ExtrasSettings {
     focus: FocusHandle,
+    /// Keyboard zones (options, tabs, list, footer).
+    zones: crate::sync::layout::Zones,
     live: Entity<crate::sync::live::LiveToggle>,
     store: SettingsStore,
     game: noxmera_core::game::GameLauncher,
@@ -85,6 +87,7 @@ impl ExtrasSettings {
         .detach();
         let this = Self {
             focus: cx.focus_handle(),
+            zones: crate::sync::layout::Zones::new(cx),
             live: cx.new(|_| {
                 crate::sync::live::LiveToggle::new(
                     paths.clone(),
@@ -243,7 +246,7 @@ impl ExtrasSettings {
                 .flex()
                 .items_center()
                 .justify_center()
-                .text_sm()
+                .text_size(crate::ui::typography::sm())
                 .text_color(rgb(palette.muted))
                 .child(crate::i18n::text(cx, "Loading instances…"))
                 .into_any_element()
@@ -253,7 +256,7 @@ impl ExtrasSettings {
                 .flex()
                 .items_center()
                 .justify_center()
-                .text_sm()
+                .text_size(crate::ui::typography::sm())
                 .text_color(rgb(palette.muted))
                 .child(crate::i18n::text(cx, "No matching instances"))
                 .into_any_element()
@@ -305,9 +308,11 @@ impl ExtrasSettings {
                                         div()
                                             .w_full()
                                             .text_center()
-                                            .font_family(crate::ui::typography::DISPLAY)
-                                            .text_size(px(crate::ui::typography::DISPLAY_CARD))
-                                            .line_height(px(14.))
+                                            .map(crate::ui::typography::title(
+                                                crate::ui::typography::DISPLAY_CARD,
+                                                14.,
+                                                cx,
+                                            ))
                                             .truncate()
                                             .child(instance.name.clone()),
                                     )
@@ -315,7 +320,7 @@ impl ExtrasSettings {
                                         div()
                                             .w_full()
                                             .text_center()
-                                            .text_xs()
+                                            .text_size(crate::ui::typography::xs())
                                             .text_color(rgb(p.muted))
                                             .truncate()
                                             .child(detail),
@@ -359,7 +364,7 @@ impl ExtrasSettings {
                                     .child(crate::i18n::text(cx, "Load from instance")),
                             )
                             .child(
-                                div().text_xs().text_color(rgb(palette.muted)).child(
+                                div().text_size(crate::ui::typography::xs()).text_color(rgb(palette.muted)).child(
                                     crate::i18n::text(
                                         cx,
                                         "Brings the keys of that instance's mods, with their names and icons.",
@@ -678,13 +683,13 @@ impl ExtrasSettings {
                     )
                     .child(
                         div()
-                            .text_sm()
+                            .text_size(crate::ui::typography::sm())
                             .font_weight(gpui::FontWeight::BOLD)
                             .child(name),
                     )
                     .child(
                         div()
-                            .text_xs()
+                            .text_size(crate::ui::typography::xs())
                             .text_color(rgb(palette.muted))
                             .child(count.to_string()),
                     ),
@@ -848,10 +853,10 @@ impl Render for ExtrasSettings {
             ));
         root = root
             .when(!cfg!(target_os = "windows"), |root| {
-                root.child(div().text_xl().child(crate::i18n::text(cx, "Extras Settings")))
+                root.child(div().text_size(crate::ui::typography::xl()).child(crate::i18n::text(cx, "Extras Settings")))
             })
             .child(crate::sync::layout::header(cx))
-            .child(crate::sync::live::options(crate::sync::live::hinted(
+            .child(self.zones.options(crate::sync::live::options(crate::sync::live::hinted(
                 checkbox(
                     "extras-future",
                     crate::i18n::text(cx, "Apply to new instances"),
@@ -877,7 +882,7 @@ impl Render for ExtrasSettings {
                     cx,
                 ),
                 crate::sync::live::existing_hint(cx),
-            ), self.live.clone()))
+            ), self.live.clone())))
             .child(
                 div()
                     .id("extras-notice")
@@ -885,7 +890,7 @@ impl Render for ExtrasSettings {
                     .items_center()
                     .gap_2()
                     .flex_shrink_0()
-                    .text_xs()
+                    .text_size(crate::ui::typography::xs())
                     .text_color(rgb(palette.muted))
                     .child(crate::i18n::text(
                         cx,
@@ -906,7 +911,7 @@ impl Render for ExtrasSettings {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .text_sm()
+                    .text_size(crate::ui::typography::sm())
                     .text_color(rgb(palette.muted))
                     .child(crate::i18n::text(
                         cx,
@@ -914,12 +919,17 @@ impl Render for ExtrasSettings {
                     ))
                     .into_any_element()
             } else {
-                gpui::uniform_list(
-                    "extras-rows",
-                    rows.len(),
-                    cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
-                        range.map(|i| this.row(i, rows[i].clone(), cx)).collect()
-                    }),
+                // No tabs here: the list is a zone of its own (Esc keeps closing).
+                crate::ui::zone::list(
+                    gpui::uniform_list(
+                        "extras-rows",
+                        rows.len(),
+                        cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
+                            range.map(|i| this.row(i, rows[i].clone(), cx)).collect()
+                        }),
+                    ),
+                    &self.zones.list,
+                    &self.scroll,
                 )
                 .flex_1()
                 .min_h_0()
@@ -930,9 +940,10 @@ impl Render for ExtrasSettings {
                 .with_tracked_scrollbars(&self.scroll)
                 .into_any_element()
             })
-            .children(self.message.clone().map(|m| div().text_sm().child(m)))
+            .children(self.message.clone().map(|m| div().text_size(crate::ui::typography::sm()).child(m)))
             .child(
                 crate::sync::layout::footer()
+                    .child(crate::sync::layout::footer_zone(&self.zones.footer)
                     .child(button(
                         "extras-load",
                         crate::i18n::text(cx, "Load options.txt"),
@@ -958,7 +969,7 @@ impl Render for ExtrasSettings {
                             cx.notify();
                         },
                         cx,
-                    ))
+                    )))
                     .child(div().flex_1())
                     .child(crate::sync::layout::save(
                         "extras-save",
@@ -1016,11 +1027,11 @@ impl Render for ExtrasSettings {
                                 .bg(rgb(palette.panel))
                                 .border_1()
                                 .border_color(rgb(palette.muted))
-                                .child(div().text_lg().child(label))
+                                .child(div().text_size(crate::ui::typography::lg()).child(label))
                                 .child(
                                     div()
                                         .text_center()
-                                        .text_sm()
+                                        .text_size(crate::ui::typography::sm())
                                         .text_color(rgb(palette.muted))
                                         .child(crate::i18n::text(
                                             cx,

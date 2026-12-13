@@ -381,7 +381,7 @@ impl Render for PackUpdateWindow {
         let title = tr(cx, "Modpack update", "Actualizar modpack");
         let mut content = div().flex().flex_col().gap_2();
         if !matches!(self.stage, Stage::Done) {
-            content = content.child(div().text_lg().child(format!("{} → {}", self.offer.current, self.offer.latest)))
+            content = content.child(div().text_size(crate::ui::typography::lg()).child(format!("{} → {}", self.offer.current, self.offer.latest)))
                 .child(form::note(tr(cx,
                     "The author may add or remove mods. Review the official release notes and the changes before updating.",
                     "El autor puede añadir o retirar mods. Revisa las notas oficiales y los cambios antes de actualizar.",
@@ -529,7 +529,7 @@ impl Render for PackUpdateWindow {
                                         .px_2()
                                         .flex()
                                         .items_center()
-                                        .text_xs()
+                                        .text_size(crate::ui::typography::xs())
                                         .text_color(rgb(color))
                                         .tooltip(crate::ui::tooltip::description(description))
                                         .tooltip_show_delay(crate::ui::tooltip::DELAY)
@@ -565,13 +565,15 @@ impl Render for PackUpdateWindow {
             .tab_stop(false)
             .bg(rgb(p.background))
             .text_color(rgb(p.text))
-            .font_family(crate::ui::typography::BODY)
+            .font_family(crate::ui::typography::body(cx))
             .on_action(|_: &crate::CloseWindow, window, cx| {
                 window.remove_window();
                 cx.stop_propagation();
             })
-            .on_action(|_: &crate::FocusNext, window, cx| window.focus_next(cx))
-            .on_action(|_: &crate::FocusPrevious, window, cx| window.focus_prev(cx))
+            .on_action(|_: &crate::FocusNext, window, cx| crate::ui::zone::focus_next(window, cx))
+            .on_action(|_: &crate::FocusPrevious, window, cx| {
+                crate::ui::zone::focus_previous(window, cx)
+            })
             .child(header)
             .children(review)
             .child(actions);

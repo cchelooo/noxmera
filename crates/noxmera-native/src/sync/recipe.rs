@@ -155,6 +155,8 @@ struct Edit {
 }
 pub struct RecipeSettings {
     focus: FocusHandle,
+    /// Keyboard zones (options, tabs, list, footer).
+    zones: crate::sync::layout::Zones,
     live: gpui::Entity<crate::sync::live::LiveToggle>,
     dialog_focus: FocusHandle,
     store: SettingsStore,
@@ -190,6 +192,7 @@ impl RecipeSettings {
         let store = SettingsStore::new(paths, component);
         let mut this = Self {
             focus: cx.focus_handle(),
+            zones: crate::sync::layout::Zones::new(cx),
             live,
             dialog_focus: cx.focus_handle(),
             store,
@@ -919,14 +922,18 @@ impl RecipeSettings {
                         .gap_3()
                         .child(label(d, cx).to_string())
                         .when(d.kind == Kind::Keys && d.modifiers, |body| {
-                            body.child(div().text_xs().child(tr(
+                            body.child(div().text_size(crate::ui::typography::xs()).child(tr(
                                 cx,
                                 "Select modifiers, then click a key to record it.",
                                 "Elige los modificadores y pulsa la tecla que quieras cambiar.",
                             )))
                         })
                         .child(rows)
-                        .children(self.message.clone().map(|m| div().text_sm().child(m)))
+                        .children(
+                            self.message
+                                .clone()
+                                .map(|m| div().text_size(crate::ui::typography::sm()).child(m)),
+                        )
                         .child(
                             crate::sync::layout::footer()
                                 .child(div().flex_1())
@@ -966,8 +973,7 @@ impl Render for RecipeSettings {
             self.focus.focus(window, cx);
         }
         let p = theme::palette(cx);
-        let mut tabs = crate::sync::layout::tab_strip(cx);
-        for (key, index) in [
+        let shown: Vec<(&'static str, usize)> = [
             "general",
             "appearance",
             "search",
@@ -981,11 +987,27 @@ impl Render for RecipeSettings {
         .into_iter()
         .enumerate()
         .map(|(i, k)| (k, i))
-        {
-            if !self.fields.iter().any(|d| d.category == key) {
-                continue;
-            }
-            tabs = tabs.child(crate::sync::layout::tab(
+        .filter(|(key, _)| self.fields.iter().any(|d| d.category == *key))
+        .collect();
+        let keys: Vec<&'static str> = shown.iter().map(|(key, _)| *key).collect();
+        let ring = self.zones.ring(window);
+        let mut tabs = self.zones.tabs(
+            crate::sync::layout::tab_strip(cx),
+            keys.iter()
+                .position(|key| self.category == *key)
+                .unwrap_or(0),
+            keys.len(),
+            move |this: &mut Self, index, _, cx| {
+                if !this.busy && this.editing.is_none() {
+                    this.category = keys[index].into();
+                    this.scroll = UniformListScrollHandle::new();
+                }
+                cx.notify();
+            },
+            cx,
+        );
+        for (key, index) in shown {
+            let tab = crate::sync::layout::tab(
                 ("recipe-tab", index),
                 category(cx, key),
                 self.category == key,
@@ -995,6 +1017,12 @@ impl Render for RecipeSettings {
                     this.scroll = UniformListScrollHandle::new();
                     cx.notify();
                 },
+                cx,
+            );
+            tabs = tabs.child(crate::ui::panels::tab_ring(
+                tab,
+                self.category == key,
+                ring,
                 cx,
             ));
         }
@@ -1021,7 +1049,7 @@ impl Render for RecipeSettings {
                 if this.recording.is_some() {
                     this.captured(Some("key.keyboard.tab".into()), cx);
                 } else {
-                    window.focus_next(cx);
+                    crate::ui::zone::focus_next(window, cx);
                 }
                 cx.stop_propagation();
             }))
@@ -1029,7 +1057,7 @@ impl Render for RecipeSettings {
                 if this.recording.is_some() {
                     this.captured(Some("key.keyboard.tab".into()), cx);
                 } else {
-                    window.focus_prev(cx);
+                    crate::ui::zone::focus_previous(window, cx);
                 }
                 cx.stop_propagation();
             }))
@@ -1065,7 +1093,7 @@ impl Render for RecipeSettings {
                 }
             }))
             .child(crate::sync::layout::header(cx))
-            .child(crate::sync::live::options(
+            .child(self.zones.options(crate::sync::live::options(
                 crate::sync::live::hinted(
                     checkbox(
                         "recipe-inherit",
@@ -1099,55 +1127,63 @@ impl Render for RecipeSettings {
                     crate::sync::live::existing_hint(cx),
                 ),
                 self.live.clone(),
-            ))
+            )))
             .child(crate::sync::layout::tabbed(
                 tabs,
-                gpui::uniform_list(
-                    "recipe-settings-rows",
-                    rows.len(),
-                    cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
-                        range.map(|i| this.row(rows[i], cx)).collect()
-                    }),
-                )
-                .flex_1()
-                .min_h_0()
-                .px_2()
-                .border_1()
-                .border_t_0()
-                .border_color(rgb(p.border))
-                .bg(rgb(p.panel))
-                .with_tracked_scrollbars(&self.scroll),
+                self.zones
+                    .list(
+                        gpui::uniform_list(
+                            "recipe-settings-rows",
+                            rows.len(),
+                            cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
+                                range.map(|i| this.row(rows[i], cx)).collect()
+                            }),
+                        ),
+                        &self.scroll,
+                        self.recording.is_some(),
+                    )
+                    .flex_1()
+                    .min_h_0()
+                    .px_2()
+                    .border_1()
+                    .border_t_0()
+                    .border_color(rgb(p.border))
+                    .bg(rgb(p.panel))
+                    .with_tracked_scrollbars(&self.scroll),
             ))
             .children(
                 self.message
                     .clone()
                     .filter(|_| self.editing.is_none())
-                    .map(|m| div().text_sm().child(m)),
+                    .map(|m| div().text_size(crate::ui::typography::sm()).child(m)),
             )
             .child(
                 crate::sync::layout::footer()
-                    .child(button(
-                        "recipe-import",
-                        crate::i18n::localized_format!(
-                            cx,
-                            "Load {} config",
-                            "Cargar configuración de {}",
-                            self.component.name()
-                        ),
-                        self.busy,
-                        |this, _, cx| this.import(cx),
-                        cx,
-                    ))
-                    .child(button(
-                        "recipe-defaults",
-                        crate::i18n::text(cx, "Defaults"),
-                        self.busy || self.editing.is_some(),
-                        |this, _, cx| {
-                            this.message = None;
-                            this.set_profile(Profile::defaults(this.component), cx);
-                        },
-                        cx,
-                    ))
+                    .child(
+                        crate::sync::layout::footer_zone(&self.zones.footer)
+                            .child(button(
+                                "recipe-import",
+                                crate::i18n::localized_format!(
+                                    cx,
+                                    "Load {} config",
+                                    "Cargar configuración de {}",
+                                    self.component.name()
+                                ),
+                                self.busy,
+                                |this, _, cx| this.import(cx),
+                                cx,
+                            ))
+                            .child(button(
+                                "recipe-defaults",
+                                crate::i18n::text(cx, "Defaults"),
+                                self.busy || self.editing.is_some(),
+                                |this, _, cx| {
+                                    this.message = None;
+                                    this.set_profile(Profile::defaults(this.component), cx);
+                                },
+                                cx,
+                            )),
+                    )
                     .child(div().flex_1())
                     .child(crate::sync::layout::save(
                         "recipe-save",

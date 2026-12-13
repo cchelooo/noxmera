@@ -316,7 +316,7 @@ impl Skins {
                     |this, _, cx| this.reset(cx),
                     cx,
                 )
-                .text_sm()
+                .text_size(crate::ui::typography::sm())
                 .min_w_0(),
             )
             .child(
@@ -329,7 +329,7 @@ impl Skins {
                 )
                 .flex_1()
                 .min_w_0()
-                .text_sm()
+                .text_size(crate::ui::typography::sm())
                 .truncate()
                 .text_color(rgb(if apply_disabled { p.disabled } else { p.action }))
                 .bg(rgb(if apply_disabled {
@@ -367,7 +367,7 @@ impl Skins {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .text_sm()
+                        .text_size(crate::ui::typography::sm())
                         .text_center()
                         .debug_selector(move || format!("skin-model-{label}"))
                         .bg(rgb(if self.model == model {
@@ -399,7 +399,7 @@ impl Skins {
                 .flex()
                 .items_center()
                 .justify_center()
-                .text_sm()
+                .text_size(crate::ui::typography::sm())
                 .text_center()
                 .bg(rgb(if self.pose.elytra {
                     p.selection
@@ -433,12 +433,15 @@ impl Skins {
         let sliders = (0..3)
             .map(|axis| self.render_slider(axis, cx))
             .collect::<Vec<_>>();
-        let pane = div()
-            .id("skin-preview-column")
-            .min_w_0()
-            .flex_shrink_0()
-            .flex()
-            .gap_3();
+        let pane = crate::ui::zone::zone(
+            div()
+                .id("skin-preview-column")
+                .min_w_0()
+                .flex_shrink_0()
+                .flex()
+                .gap_3(),
+            &self.zones[0],
+        );
         if layout.stacked {
             pane.w_full()
                 .items_center()
@@ -525,7 +528,7 @@ impl Skins {
             div()
                 .w_full()
                 .truncate()
-                .text_xs()
+                .text_size(crate::ui::typography::xs())
                 .text_center()
                 .child(row.entry.alias.clone()),
         )
@@ -542,16 +545,21 @@ impl Skins {
                         .map(|image| img(image).w(px(40.)).h(px(64.))),
                 ),
         )
-        .child(div().text_xs().text_color(rgb(p.muted)).child(if active {
-            text(cx, "Active")
-        } else {
-            "".into()
-        }))
+        .child(
+            div()
+                .text_size(crate::ui::typography::xs())
+                .text_color(rgb(p.muted))
+                .child(if active {
+                    text(cx, "Active")
+                } else {
+                    "".into()
+                }),
+        )
     }
     fn render_capes(&self, columns: usize, cx: &mut Context<Self>) -> Div {
         let p = theme::palette(cx);
         let rows = (self.capes.len() + 1).div_ceil(columns);
-        div()
+        crate::ui::zone::grid(div(), &self.zones[1], columns)
             .flex()
             .flex_col()
             .w_full()
@@ -570,6 +578,8 @@ impl Skins {
                     cx,
                 )
                 .border_0()
+                // Folding is for the mouse: Tab and arrows go to the capes.
+                .tab_stop(false)
                 .bg(rgb(p.background))
                 .px_0()
                 .flex()
@@ -655,7 +665,7 @@ impl Skins {
     ) -> Div {
         let p = theme::palette(cx);
         let count = self.rows.len().div_ceil(columns);
-        div()
+        crate::ui::zone::grid(div(), &self.zones[2], tool_columns)
             .w_full()
             .min_w_0()
             .flex()
@@ -663,7 +673,7 @@ impl Skins {
             .gap_2()
             .flex_shrink_0()
             .when(!cfg!(target_os = "windows"), |el| {
-                el.child(div().text_lg().flex_shrink_0().child(text(cx, "Skins")))
+                el.child(div().text_size(crate::ui::typography::lg()).flex_shrink_0().child(text(cx, "Skins")))
             })
             .child({
                 // Six buttons: two full rows of three, three of two or one per row.
@@ -738,7 +748,7 @@ impl Skins {
                 let mut row = div().flex().w_full().min_w_0().gap_2();
                 let count = buttons.len();
                 for (index, button) in buttons.into_iter().enumerate() {
-                    row = row.child(button.flex_1().min_w_0().text_sm().truncate().text_center().justify_center());
+                    row = row.child(button.flex_1().min_w_0().text_size(crate::ui::typography::sm()).truncate().text_center().justify_center());
                     if (index + 1) % tool_columns == 0 || index + 1 == count {
                         let shown = index % tool_columns + 1;
                         toolbar = toolbar.child(row.children(row_fillers(shown, tool_columns)));
@@ -824,7 +834,7 @@ impl Skins {
                                         .child(
                                             div()
                                                 .w_full()
-                                                .text_xs()
+                                                .text_size(crate::ui::typography::xs())
                                                 .text_center()
                                                 .truncate()
                                                 .child(skin.entry.name.clone()),
@@ -834,7 +844,7 @@ impl Skins {
                                             |el| {
                                                 el.child(
                                                     div()
-                                                        .text_size(px(crate::ui::typography::BADGE_SIZE))
+                                                        .text_size(crate::ui::typography::text(crate::ui::typography::BADGE_SIZE))
                                                         .line_height(px(12.))
                                                         .text_color(rgb(p.action))
                                                         .child(text(cx, "Active")),
@@ -907,11 +917,15 @@ impl Skins {
                                 cx.stop_propagation();
                             }
                         }))
-                        .child(div().text_lg().child(text(cx, "Copy from player")))
+                        .child(
+                            div()
+                                .text_size(crate::ui::typography::lg())
+                                .child(text(cx, "Copy from player")),
+                        )
                         .child(dialog.input.clone())
                         .children(self.message.as_ref().map(|m| {
                             div()
-                                .text_sm()
+                                .text_size(crate::ui::typography::sm())
                                 .text_color(rgb(p.warning))
                                 .child(text(cx, m))
                         }))
@@ -1065,7 +1079,12 @@ impl Render for Skins {
                     .min_w_0()
                     .pr(px(RIGHT_BLEED))
                     .when(!cfg!(target_os = "windows"), |header| {
-                        header.child(div().text_lg().flex_shrink_0().child(text(cx, "Skins")))
+                        header.child(
+                            div()
+                                .text_size(crate::ui::typography::lg())
+                                .flex_shrink_0()
+                                .child(text(cx, "Skins")),
+                        )
                     })
                     .child(
                         div()
@@ -1073,7 +1092,7 @@ impl Render for Skins {
                             .min_w_0()
                             .truncate()
                             .text_right()
-                            .text_sm()
+                            .text_size(crate::ui::typography::sm())
                             .text_color(rgb(p.muted))
                             .child(if self.busy || self.refreshing {
                                 text(cx, "Loading…")
@@ -1124,7 +1143,7 @@ impl Render for Skins {
                             .id("skin-status")
                             .role(Role::Label)
                             .aria_label(text(cx, m))
-                            .text_sm()
+                            .text_size(crate::ui::typography::sm())
                             .w_full()
                             .pr(px(RIGHT_BLEED))
                             .min_w_0()
@@ -1152,8 +1171,10 @@ mod tests {
             layout.preview_width = self.width;
             div()
                 .size_full()
-                .text_size(px(crate::ui::typography::BODY_SIZE))
-                .font_family(crate::ui::typography::BODY)
+                .text_size(crate::ui::typography::text(
+                    crate::ui::typography::BODY_SIZE,
+                ))
+                .font_family(crate::ui::typography::body(cx))
                 .child(
                     self.skins
                         .update(cx, |skins, cx| skins.render_preview(layout, self.width, cx)),

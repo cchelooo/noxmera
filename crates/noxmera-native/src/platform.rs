@@ -131,8 +131,10 @@ pub fn window_frame<T: 'static>(
             .flex_col()
             .bg(gpui::rgb(p.background))
             .text_color(gpui::rgb(p.text))
-            .font_family(crate::ui::typography::BODY)
-            .text_size(gpui::px(14.))
+            .font_family(crate::ui::typography::body(cx))
+            .text_size(crate::ui::typography::text(
+                crate::ui::typography::BODY_SIZE,
+            ))
             .child(crate::ui::titlebar::secondary(title, sidebar, window, cx))
             .child(
                 gpui::div()

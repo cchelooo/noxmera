@@ -157,6 +157,7 @@ impl Settings {
             .flex_col()
             .gap_4()
             .child(appearance)
+            .child(self.interface_font_options(compact, cx))
             .child(self.cat_options(cx))
             .child(self.library_options(compact, cx))
             .children(self.custom_editor.as_ref().map(|editor| {
@@ -173,6 +174,69 @@ impl Settings {
                         .child(self.numeric(true, cx)),
                 ),
             )
+    }
+
+    /// Settings → Appearance → Interface font: one for the text, one for titles.
+    fn interface_font_options(&self, compact: bool, cx: &mut Context<Self>) -> Div {
+        let mut fonts = section(cx, tr(cx, "Interface font", "Fuente de la interfaz"));
+        for (index, select) in self.interface_fonts.iter().enumerate() {
+            let label = match index {
+                0 => tr(cx, "Text", "Texto"),
+                _ => tr(cx, "Titles", "Títulos"),
+            };
+            fonts = fonts.child(
+                div()
+                    .flex()
+                    .gap_2()
+                    .when(compact, |row| row.flex_col())
+                    .when(!compact, |row| row.items_center())
+                    .child(div().w(px(100.)).flex_shrink_0().child(label))
+                    .child(div().flex_1().min_w_0().child(select.clone()))
+                    .child(self.interface_size(index, cx)),
+            );
+        }
+        fonts.child(note(
+            cx,
+            "Titles include the name Noxmera and the names on the cards.",
+            "Los títulos incluyen el nombre Noxmera y los nombres de las tarjetas.",
+        ))
+    }
+    /// − 100% + beside each font.
+    fn interface_size(&self, index: usize, cx: &mut Context<Self>) -> Div {
+        let mut draft = self.draft.fonts.clone();
+        let size = *interface_size(&mut draft, index);
+        let limits = noxmera_core::launcher_settings::InterfaceFonts::SIZES;
+        let step = |id: &'static str, label: &'static str, next: u16, cx: &mut Context<Self>| {
+            crate::ui::panels::step_button(
+                (id, index),
+                label,
+                self.busy || !limits.contains(&next),
+                move |this: &mut Self, _, cx| {
+                    *interface_size(&mut this.draft.fonts, index) = next;
+                    this.changed(cx);
+                },
+                cx,
+            )
+            .debug_selector(move || format!("{id}-{index}"))
+        };
+        let less = step("interface-size-less", "−", size - 10, cx);
+        let more = step("interface-size-more", "+", size + 10, cx);
+        div()
+            .flex()
+            .flex_shrink_0()
+            .items_center()
+            .gap_2()
+            .child(less)
+            .child(
+                div()
+                    .id(("interface-size", index))
+                    .role(gpui::Role::Label)
+                    .aria_label(format!("{} {size}%", tr(cx, "Size", "Tamaño")))
+                    .w(px(crate::ui::typography::grow(44.)))
+                    .text_center()
+                    .child(format!("{size}%")),
+            )
+            .child(more)
     }
 
     /// Settings → Appearance → Instance library: how the main window shows cards,
@@ -318,7 +382,7 @@ impl Settings {
                 div()
                     .flex()
                     .justify_between()
-                    .text_xs()
+                    .text_size(crate::ui::typography::xs())
                     .text_color(rgb(p.muted))
                     .child(tr(cx, "Transparent", "Transparente"))
                     .child(tr(cx, "Opaque", "Opaco")),
@@ -507,4 +571,71 @@ pub(super) fn ensure_custom_item(items: &mut Vec<OptionItem>, name: &str) {
     if !items.iter().any(|item| item.value == key) {
         items.push(OptionItem::new(key, name.into()));
     }
+}
+
+/// The draft's font of a selector: 0 text, 1 titles.
+pub(super) fn interface_font(
+    fonts: &mut noxmera_core::launcher_settings::InterfaceFonts,
+    index: usize,
+) -> &mut Option<String> {
+    match index {
+        0 => &mut fonts.text,
+        _ => &mut fonts.titles,
+    }
+}
+/// The draft's size (percent) of a selector: 0 text, 1 titles.
+pub(super) fn interface_size(
+    fonts: &mut noxmera_core::launcher_settings::InterfaceFonts,
+    index: usize,
+) -> &mut u16 {
+    match index {
+        0 => &mut fonts.text_size,
+        _ => &mut fonts.titles_size,
+    }
+}
+/// Fonts of drawings instead of letters: with one of them nobody could read the
+/// way back to Settings.
+fn is_symbol_font(name: &str) -> bool {
+    const SYMBOLS: [&str; 9] = [
+        "Wingdings",
+        "Webdings",
+        "Marlett",
+        "Symbol",
+        "Segoe Fluent Icons",
+        "Segoe MDL2 Assets",
+        "HoloLens MDL2 Assets",
+        "Bookshelf Symbol",
+        "MT Extra",
+    ];
+    SYMBOLS.iter().any(|symbol| name.starts_with(symbol))
+}
+/// The bundled font first (empty value), then the installed ones.
+pub(super) fn interface_font_items(
+    index: usize,
+    chosen: &Option<String>,
+    installed: &[String],
+    cx: &gpui::App,
+) -> Vec<OptionItem> {
+    let bundled = match index {
+        0 => crate::ui::typography::BODY,
+        _ => crate::ui::typography::DISPLAY,
+    };
+    let default = format!("{bundled} ({})", tr(cx, "default", "predeterminada"));
+    let mut items = vec![OptionItem::new(String::new(), default)];
+    if let Some(name) = chosen.as_ref().filter(|name| !installed.contains(name)) {
+        let label = format!("{name} ({})", tr(cx, "not installed", "no instalada"));
+        items.push(OptionItem::new(name.clone(), label));
+    }
+    let mut names: Vec<_> = installed
+        .iter()
+        .filter(|name| name.len() <= 128 && *name != bundled && !is_symbol_font(name))
+        .collect();
+    names.sort_unstable();
+    names.dedup();
+    items.extend(
+        names
+            .into_iter()
+            .map(|name| OptionItem::new(name.clone(), name.clone())),
+    );
+    items
 }

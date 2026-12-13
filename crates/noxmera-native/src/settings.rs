@@ -27,7 +27,7 @@ mod tests;
 pub struct Preferences(pub LauncherSettings);
 impl Global for Preferences {}
 
-/// Settings → Advanced → Catalog: animated GIF icons keep their frames.
+/// Settings → Advanced → Catalog: animated icons (GIF and WebP) keep their frames.
 pub fn animated_icons(cx: &gpui::App) -> bool {
     cx.try_global::<Preferences>()
         .is_some_and(|preferences| preferences.0.animated_icons)
@@ -78,7 +78,7 @@ fn section(cx: &gpui::App, title: SharedString) -> Div {
 }
 fn note(cx: &gpui::App, english: &str, spanish: &str) -> Div {
     div()
-        .text_xs()
+        .text_size(crate::ui::typography::xs())
         .text_color(rgb(theme::palette(cx).muted))
         .child(tr(cx, english, spanish))
 }
@@ -129,6 +129,10 @@ pub struct Settings {
     page: Page,
     /// The page list is one tab stop: ↑↓ move `page_cursor`, Enter opens.
     page_focus: FocusHandle,
+    /// Keyboard zones: the page's options, OK / Cancel / Apply and the Java tabs.
+    content_focus: FocusHandle,
+    footer_focus: FocusHandle,
+    java_tabs_focus: FocusHandle,
     page_cursor: Option<usize>,
     scroll: ScrollHandle,
     draft: LauncherSettings,
@@ -154,10 +158,14 @@ pub struct Settings {
     logo_select: Entity<Select>,
     language_select: Entity<Select>,
     font_select: Entity<Select>,
+    /// Interface fonts: text and titles.
+    interface_fonts: [Entity<Select>; 2],
     cat_select: Entity<Select>,
     cat_scale_select: Entity<Select>,
     /// Instance library: card size, view, card text and order.
     library_selects: [Entity<Select>; 4],
+    /// Advanced → Drawing: who draws and the frame cap.
+    drawing_selects: [Entity<Select>; 2],
     cat_opacity_focus: FocusHandle,
     cat_opacity_bounds: std::rc::Rc<std::cell::Cell<gpui::Bounds<gpui::Pixels>>>,
     history: Entity<TextInput>,
@@ -249,6 +257,17 @@ impl Settings {
                 cx,
             );
         });
+        let drawing_selects = std::array::from_fn(|index| {
+            let select = cx.new(|cx| Select::without_search(DRAWING_OPTIONS[index], cx));
+            select.update(cx, |select, cx| {
+                select.set_items(
+                    drawing_items(index, cx),
+                    Some(drawing_key(index, &draft)),
+                    cx,
+                );
+            });
+            select
+        });
         let library_selects = std::array::from_fn(|index| {
             let select = cx.new(|cx| Select::without_search(LIBRARY_OPTIONS[index], cx));
             select.update(cx, |select, cx| {
@@ -261,6 +280,16 @@ impl Settings {
             select
         });
         let mut fonts = cx.text_system().all_font_names();
+        let interface_fonts = std::array::from_fn(|index| {
+            let title = ["Fuente del texto", "Fuente de los títulos"][index];
+            let select = cx.new(|cx| Select::with_search(title, "Buscar fuente…", cx));
+            let chosen = interface_font(&mut draft.fonts.clone(), index).clone();
+            let items = interface_font_items(index, &chosen, &fonts, cx);
+            select.update(cx, |select, cx| {
+                select.set_items(items, Some(chosen.unwrap_or_default()), cx)
+            });
+            select
+        });
         fonts.push(draft.console.font_family.clone());
         fonts.sort_unstable();
         fonts.dedup();
@@ -391,6 +420,19 @@ impl Settings {
         for input in [&history, &font_size].into_iter().chain(game_inputs.iter()) {
             subscriptions.push(cx.observe(input, |this, _, cx| this.changed(cx)));
         }
+        for (index, select) in interface_fonts.iter().enumerate() {
+            subscriptions.push(cx.subscribe(select, move |this, _, event: &Selection, cx| {
+                *interface_font(&mut this.draft.fonts, index) =
+                    Some(event.0.clone()).filter(|name| !name.is_empty());
+                this.changed(cx);
+            }));
+        }
+        for (index, select) in drawing_selects.iter().enumerate() {
+            subscriptions.push(cx.subscribe(select, move |this, _, event: &Selection, cx| {
+                set_drawing(&mut this.draft, index, &event.0);
+                this.changed(cx);
+            }));
+        }
         for (index, select) in library_selects.iter().enumerate() {
             subscriptions.push(cx.subscribe(select, move |this, _, event: &Selection, cx| {
                 set_library(&mut this.draft.library, index, &event.0);
@@ -404,6 +446,9 @@ impl Settings {
             focus: cx.focus_handle(),
             page: Page::General,
             page_focus: cx.focus_handle().tab_stop(true),
+            content_focus: cx.focus_handle(),
+            footer_focus: cx.focus_handle(),
+            java_tabs_focus: cx.focus_handle().tab_stop(true),
             page_cursor: None,
             scroll: ScrollHandle::new(),
             saved: draft.clone(),
@@ -426,9 +471,11 @@ impl Settings {
             logo_select,
             language_select,
             font_select,
+            interface_fonts,
             cat_select,
             cat_scale_select,
             library_selects,
+            drawing_selects,
             cat_opacity_focus: cx.focus_handle(),
             cat_opacity_bounds: Default::default(),
             history,
@@ -527,6 +574,8 @@ impl Settings {
         ]
         .into_iter()
         .chain(&self.library_selects)
+        .chain(&self.drawing_selects)
+        .chain(&self.interface_fonts)
         {
             select.update(cx, |select, cx| select.close(cx));
         }
@@ -695,6 +744,7 @@ impl Settings {
         theme.logo = self.logo;
         let old = cx.global::<Preferences>().0.clone();
         let restart = draft.folders != self.active_folders;
+        let redraw = drawing_pending(&draft);
         let mode = self.mode;
         let language = self.language;
         let logo = self.logo;
@@ -738,6 +788,7 @@ impl Settings {
                         this.warnings_touched.clear();
                         this.saved_appearance = (mode, language, icon_pack.clone(), logo);
                         this.saved_custom = custom.clone();
+                        crate::ui::typography::apply(&draft.fonts, cx);
                         cx.set_global(Preferences(draft));
                         let mut theme = cx.global::<Theme>().clone();
                         theme.mode = mode;
@@ -760,10 +811,25 @@ impl Settings {
                                 cx,
                             );
                         });
+                        for (index, select) in this.drawing_selects.iter().enumerate() {
+                            let key = drawing_key(index, &this.draft);
+                            select.update(cx, |select, cx| {
+                                select.set_items(drawing_items(index, cx), Some(key), cx);
+                            });
+                        }
                         for (index, select) in this.library_selects.iter().enumerate() {
                             let key = library_key(index, &this.draft.library);
                             select.update(cx, |select, cx| {
                                 select.set_items(library_items(index, cx), Some(key.into()), cx);
+                            });
+                        }
+                        // "(default)" and "(not installed)" follow the language.
+                        let fonts = cx.text_system().all_font_names();
+                        for index in 0..2 {
+                            let chosen = interface_font(&mut this.draft.fonts, index).clone();
+                            let items = interface_font_items(index, &chosen, &fonts, cx);
+                            this.interface_fonts[index].update(cx, |select, cx| {
+                                select.set_items(items, Some(chosen.unwrap_or_default()), cx)
                             });
                         }
                         window.set_window_title(&tr(cx, "Settings", "Ajustes"));
@@ -773,6 +839,12 @@ impl Settings {
                                 cx,
                                 "Saved. Restart the launcher to use the new folders.",
                                 "Guardado. Reinicia el launcher para usar las nuevas carpetas.",
+                            )
+                        } else if redraw {
+                            tr(
+                                cx,
+                                "Saved. Restart the launcher to change how windows are drawn.",
+                                "Guardado. Reinicia el launcher para cambiar el dibujo de las ventanas.",
                             )
                         } else {
                             tr(cx, "Settings saved.", "Ajustes guardados.")
@@ -911,7 +983,7 @@ impl Settings {
                         .bg(rgb(p.elevated))
                         .border_1()
                         .border_color(rgb(p.border))
-                        .text_sm()
+                        .text_size(crate::ui::typography::sm())
                         .truncate()
                         .aria_label(label.clone())
                         .child(label),
@@ -936,7 +1008,11 @@ impl Settings {
                     .flex_col()
                     .gap_2()
                     .min_w_0()
-                    .child(div().text_sm().child(source.label()))
+                    .child(
+                        div()
+                            .text_size(crate::ui::typography::sm())
+                            .child(source.label()),
+                    )
                     .child(row)
                     .when(configured.is_none() && default.is_some(), |item| {
                         item.child(note(
@@ -957,7 +1033,7 @@ impl Settings {
                                 },
                                 cx,
                             )
-                            .text_xs(),
+                            .text_size(crate::ui::typography::xs()),
                         )
                     }),
             );
@@ -1183,12 +1259,13 @@ impl Settings {
                 .child(note(cx, "Applies to the console viewer, with a 32 MiB memory cap. The full game log remains on disk.",
                     "Se aplica al visor de consola, con un límite de memoria de 32 MiB. El registro completo del juego se conserva en disco.")))
             .child(section(cx, tr(cx, "Catalog", "Catálogo"))
-                .child(checkbox("settings-animated-icons", tr(cx, "Animate GIF icons", "Animar los iconos GIF"),
+                .child(checkbox("settings-animated-icons", tr(cx, "Animate icons", "Animar los iconos"),
                     self.draft.animated_icons, self.busy,
                     |this, _, cx| { this.draft.animated_icons = !this.draft.animated_icons; this.changed(cx); }, cx)
                     .debug_selector(|| "settings-animated-icons".into()))
-                .child(note(cx, "Some CurseForge icons are animated GIFs. Animating them downloads each one whole and keeps all its frames, so the catalog uses more RAM and data. Off, they show their first frame. Applies to icons loaded from now on.",
-                    "Algunos iconos de CurseForge son GIF animados. Animarlos descarga cada uno entero y guarda todos sus fotogramas, así que el catálogo usa más RAM y datos. Desactivado, se muestra su primer fotograma. Se aplica a los iconos que se carguen desde ahora.")))
+                .child(note(cx, "Some CurseForge icons are animated GIF or WebP images. Animating them downloads each one whole and keeps all its frames, so the catalog uses more RAM and data. Off, they show their first frame. Applies to icons loaded from now on.",
+                    "Algunos iconos de CurseForge son imágenes GIF o WebP animadas. Animarlos descarga cada uno entero y guarda todos sus fotogramas, así que el catálogo usa más RAM y datos. Desactivado, se muestra su primer fotograma. Se aplica a los iconos que se carguen desde ahora.")))
+            .child(self.renderer_options(compact, cx))
             .child(self.storage(compact, cx))
             .child(section(cx,tr(cx,"Launcher logs","Logs del launcher"))
                 .child(note(cx,"Export a local report to share when something fails. Accounts, tokens and game logs are excluded.","Exporta un informe local para compartir si algo falla. No incluye cuentas, tokens ni logs del juego."))
@@ -1196,6 +1273,51 @@ impl Settings {
             .child(section(cx,"Global".into())
                 .child(button("settings-global-advanced",tr(cx,"Advanced connection settings","Conexión avanzada"),self.busy || self.global_connection.as_ref().is_some_and(|panel|panel.read(cx).busy()),|this:&mut Self,_,cx|this.toggle_global_connection(cx),cx))
                 .children(self.global_connection.clone()))
+    }
+}
+
+impl Settings {
+    /// Settings → Advanced → Drawing: who draws and how many frames, in the
+    /// same label + dropdown rows as the instance library.
+    fn renderer_options(&self, compact: bool, cx: &mut Context<Self>) -> Div {
+        let mut drawing = section(cx, tr(cx, "Drawing", "Dibujo de las ventanas"));
+        for (index, select) in self.drawing_selects.iter().enumerate() {
+            let label = match index {
+                0 => tr(cx, "Draw with", "Dibujar con"),
+                _ => tr(cx, "Frames", "Fotogramas"),
+            };
+            drawing = drawing.child(
+                div()
+                    .flex()
+                    .gap_2()
+                    .when(compact, |row| row.flex_col())
+                    .when(!compact, |row| row.items_center())
+                    .child(div().w(px(100.)).flex_shrink_0().child(label))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .debug_selector(move || format!("drawing-select-{index}"))
+                            .child(select.clone()),
+                    ),
+            );
+        }
+        if drawing_pending(&self.draft) {
+            drawing = drawing.child(
+                div()
+                    .debug_selector(|| "drawing-restart".into())
+                    .text_size(crate::ui::typography::sm())
+                    .text_color(rgb(theme::palette(cx).warning))
+                    .child(tr(
+                        cx,
+                        "Restart the launcher to use this choice.",
+                        "Reinicia el launcher para usar esta elección.",
+                    )),
+            );
+        }
+        drawing.child(note(cx,
+            "Automatic uses the graphics card, or the processor when the card is integrated (those take their memory from RAM). Processor uses about 40 MiB less memory and more CPU while something moves; fewer frames per second reduce that. Applies when the launcher starts again.",
+            "Automático usa la tarjeta gráfica, o el procesador si es integrada (esas toman su memoria de la RAM). Procesador usa unos 40 MiB menos de memoria y más CPU cuando algo se mueve; menos fotogramas lo reducen. Se aplica al volver a abrir el launcher."))
     }
 }
 
@@ -1240,6 +1362,8 @@ impl Render for Settings {
         ]
         .into_iter()
         .chain(&self.library_selects)
+        .chain(&self.drawing_selects)
+        .chain(&self.interface_fonts)
         {
             select.update(cx, |select, cx| select.set_disabled(self.busy, cx));
         }
@@ -1252,7 +1376,7 @@ impl Render for Settings {
             .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
                 this.page_key(event, window, cx)
             }))
-            .w(px(164.))
+            .w(px(crate::ui::typography::grow(164.)))
             .flex_shrink_0()
             .h_full()
             .p_3()
@@ -1267,7 +1391,7 @@ impl Render for Settings {
                     div()
                         .px_3()
                         .py_3()
-                        .text_lg()
+                        .text_size(crate::ui::typography::lg())
                         .font_weight(gpui::FontWeight::BOLD)
                         .child(tr(cx, "Settings", "Ajustes")),
                 )
@@ -1332,7 +1456,7 @@ impl Render for Settings {
         if let Some(message) = &self.message {
             footer = footer.child(
                 div()
-                    .text_sm()
+                    .text_size(crate::ui::typography::sm())
                     .text_color(rgb(if self.error { p.danger } else { p.action }))
                     .child(crate::i18n::shown(cx, &message)),
             );
@@ -1357,7 +1481,7 @@ impl Render for Settings {
                 ));
             }
             footer = footer.child(
-                div()
+                crate::ui::zone::zone(div(), &self.footer_focus)
                     .flex()
                     .justify_end()
                     .gap_2()
@@ -1391,8 +1515,10 @@ impl Render for Settings {
             .track_focus(&self.focus)
             .tab_group()
             .tab_stop(false)
-            .font_family(crate::ui::typography::BODY)
-            .text_size(px(crate::ui::typography::BODY_SIZE))
+            .font_family(crate::ui::typography::body(cx))
+            .text_size(crate::ui::typography::text(
+                crate::ui::typography::BODY_SIZE,
+            ))
             .text_color(rgb(p.text))
             .bg(rgb(p.background))
             .on_action(cx.listener(|this, _: &crate::CloseWindow, window, cx| {
@@ -1413,8 +1539,10 @@ impl Render for Settings {
                     cx.stop_propagation();
                 }
             }))
-            .on_action(|_: &crate::FocusNext, window, cx| window.focus_next(cx))
-            .on_action(|_: &crate::FocusPrevious, window, cx| window.focus_prev(cx))
+            .on_action(|_: &crate::FocusNext, window, cx| crate::ui::zone::focus_next(window, cx))
+            .on_action(|_: &crate::FocusPrevious, window, cx| {
+                crate::ui::zone::focus_previous(window, cx)
+            })
             .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
                 if event.keystroke.key == "escape"
                     && !this.busy
@@ -1442,25 +1570,49 @@ impl Render for Settings {
                                 .flex_shrink_0()
                                 .p_5()
                                 .pb_3()
-                                .text_xl()
+                                .text_size(crate::ui::typography::xl())
                                 .child(self.page.label(cx)),
                         )
                     })
                     .child({
-                        let scroll = div()
-                            .id("settings-content-scroll")
-                            .flex_1()
-                            .min_h_0()
-                            .overflow_y_scroll()
-                            .with_tracked_scrollbars(&self.scroll)
-                            .when(
-                                self.page == Page::Java
-                                    && self.java_page == JavaPage::Installations,
-                                |body| body.overflow_y_hidden(),
-                            )
-                            .child(body);
+                        // Every option of the page is one zone: Tab skips to the
+                        // buttons, the arrows go from control to control.
+                        let scroll = crate::ui::zone::scrolling(
+                            div().id("settings-content-scroll"),
+                            &self.content_focus,
+                            &self.scroll,
+                        )
+                        .flex_1()
+                        .min_h_0()
+                        .overflow_y_scroll()
+                        .with_tracked_scrollbars(&self.scroll)
+                        .when(
+                            self.page == Page::Java && self.java_page == JavaPage::Installations,
+                            |body| body.overflow_y_hidden(),
+                        )
+                        .child(body);
                         if self.page == Page::Java {
-                            let tabs = crate::ui::panels::tab_strip(cx).children(
+                            let scroll = crate::ui::zone::back_to(scroll, &self.java_tabs_focus);
+                            let pages = [JavaPage::General, JavaPage::Installations];
+                            let ring = crate::ui::keyboard_focused(&self.java_tabs_focus, window);
+                            let tabs = crate::ui::panels::tab_keys(
+                                crate::ui::panels::tab_strip(cx),
+                                &self.java_tabs_focus,
+                                pages
+                                    .iter()
+                                    .position(|page| *page == self.java_page)
+                                    .unwrap_or(0),
+                                pages.len(),
+                                move |this: &mut Self, index, _, cx| {
+                                    if !this.busy {
+                                        this.java_page = pages[index];
+                                        this.scroll = ScrollHandle::new();
+                                    }
+                                    cx.notify();
+                                },
+                                cx,
+                            )
+                            .children(
                                 [
                                     (JavaPage::General, tr(cx, "General", "General")),
                                     (
@@ -1471,7 +1623,7 @@ impl Render for Settings {
                                 .into_iter()
                                 .enumerate()
                                 .map(|(index, (page, label))| {
-                                    crate::ui::panels::tab(
+                                    let tab = crate::ui::panels::tab(
                                         ("settings-java-page", index),
                                         label,
                                         self.java_page == page,
@@ -1483,7 +1635,13 @@ impl Render for Settings {
                                         },
                                         cx,
                                     )
-                                    .when(index > 0, |tab| tab.ml(px(-1.)))
+                                    .when(index > 0, |tab| tab.ml(px(-1.)));
+                                    crate::ui::panels::tab_ring(
+                                        tab,
+                                        self.java_page == page,
+                                        ring,
+                                        cx,
+                                    )
                                 }),
                             );
                             div()
@@ -1525,11 +1683,76 @@ impl Render for Settings {
             .map(|body| {
                 crate::platform::window_frame(
                     self.page.label(cx),
-                    Some((tr(cx, "Settings", "Ajustes"), 164.)),
+                    Some((
+                        tr(cx, "Settings", "Ajustes"),
+                        crate::ui::typography::grow(164.),
+                    )),
                     body,
                     window,
                     cx,
                 )
             })
     }
+}
+
+/// Accessible names of the drawing dropdowns, in `drawing_selects` order.
+const DRAWING_OPTIONS: [&str; 2] = ["Draw with", "Frames per second"];
+fn drawing_items(index: usize, cx: &gpui::App) -> Vec<OptionItem> {
+    use noxmera_core::launcher_settings::{FRAME_CAPS, Renderer};
+    if index == 0 {
+        return [
+            (Renderer::Auto, tr(cx, "Automatic", "Automático")),
+            (Renderer::Gpu, tr(cx, "Graphics card", "Tarjeta gráfica")),
+            (
+                Renderer::Cpu,
+                tr(cx, "Processor (less memory)", "Procesador (menos memoria)"),
+            ),
+        ]
+        .into_iter()
+        .map(|(renderer, label)| OptionItem::new(renderer.key().into(), label.into()))
+        .collect();
+    }
+    FRAME_CAPS
+        .into_iter()
+        .map(|fps| {
+            let label = if fps == 0 {
+                tr(cx, "Screen refresh rate", "Frecuencia de la pantalla").into()
+            } else {
+                format!("{fps} fps")
+            };
+            OptionItem::new(fps.to_string(), label)
+        })
+        .collect()
+}
+fn drawing_key(index: usize, settings: &LauncherSettings) -> String {
+    match index {
+        0 => settings.renderer.key().into(),
+        _ => settings.max_fps.to_string(),
+    }
+}
+fn set_drawing(settings: &mut LauncherSettings, index: usize, value: &str) {
+    use noxmera_core::launcher_settings::{FRAME_CAPS, Renderer};
+    match index {
+        0 => {
+            settings.renderer = match value {
+                "gpu" => Renderer::Gpu,
+                "cpu" => Renderer::Cpu,
+                _ => Renderer::Auto,
+            }
+        }
+        _ => {
+            if let Some(fps) = value.parse().ok().filter(|fps| FRAME_CAPS.contains(fps)) {
+                settings.max_fps = fps;
+            }
+        }
+    }
+}
+
+/// The drawing chosen differs from the one this launcher started with (`main.rs`
+/// passes it to the renderer in the environment, read once).
+fn drawing_pending(settings: &LauncherSettings) -> bool {
+    let running =
+        |key: &str, default: &str| std::env::var(key).unwrap_or_else(|_| default.to_owned());
+    running("NOXMERA_RENDERER", "auto") != settings.renderer.key()
+        || running("NOXMERA_MAX_FPS", "0") != settings.max_fps.to_string()
 }

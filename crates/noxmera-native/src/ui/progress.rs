@@ -118,7 +118,7 @@ pub fn loading(id: impl Into<SharedString>, text: impl Into<SharedString>, cx: &
         .max_w(px(320.))
         .child(
             div()
-                .text_sm()
+                .text_size(crate::ui::typography::sm())
                 .text_color(rgb(palette.muted))
                 .truncate()
                 .child(text.into()),

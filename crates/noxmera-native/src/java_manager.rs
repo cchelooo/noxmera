@@ -908,7 +908,7 @@ impl JavaManager {
                                 .border_b_1()
                                 .child(
                                     div()
-                                        .text_xs()
+                                        .text_size(crate::ui::typography::xs())
                                         .text_color(rgb(p.muted))
                                         .truncate()
                                         .child(detail),
@@ -932,7 +932,7 @@ impl JavaManager {
                     .aria_label(status.clone())
                     // Wraps: removal notes name instances and must be read whole.
                     .min_w_0()
-                    .text_sm()
+                    .text_size(crate::ui::typography::sm())
                     .text_color(rgb(if self.error { p.danger } else { p.muted }))
                     .child(crate::i18n::shown(cx, &status)),
             );
@@ -973,7 +973,7 @@ impl JavaManager {
                         .id("java-progress-label")
                         .role(Role::Label)
                         .aria_label(text.clone())
-                        .text_sm()
+                        .text_size(crate::ui::typography::sm())
                         .truncate()
                         .child(text),
                 )
@@ -1088,11 +1088,11 @@ impl Render for JavaManager {
         if self.page == Page::Download {
             root = root
                 .when(!cfg!(target_os = "windows"), |root| {
-                    root.child(
-                        div()
-                            .text_xl()
-                            .child(tr(cx, "Download Java", "Descargar Java")),
-                    )
+                    root.child(div().text_size(crate::ui::typography::xl()).child(tr(
+                        cx,
+                        "Download Java",
+                        "Descargar Java",
+                    )))
                 })
                 .child(
                     div()
@@ -1155,7 +1155,7 @@ impl Render for JavaManager {
                     .p_5()
                     .bg(rgb(p.background))
                     .text_color(rgb(p.text))
-                    .font_family(crate::ui::typography::BODY)
+                    .font_family(crate::ui::typography::body(cx))
                     .child(root),
                 window,
                 cx,

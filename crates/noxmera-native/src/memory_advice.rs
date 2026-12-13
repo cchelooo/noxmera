@@ -238,16 +238,18 @@ impl Render for MemoryAdvice {
             .p_5()
             .bg(rgb(p.background))
             .text_color(rgb(p.text))
-            .font_family(crate::ui::typography::BODY)
-            .text_size(px(crate::ui::typography::BODY_SIZE))
-            .child(div().text_lg().child(tr(
+            .font_family(crate::ui::typography::body(cx))
+            .text_size(crate::ui::typography::text(
+                crate::ui::typography::BODY_SIZE,
+            ))
+            .child(div().text_size(crate::ui::typography::lg()).child(tr(
                 cx,
                 "More memory recommended",
                 "Se recomienda más memoria",
             )))
-            .child(div().text_sm().child(reason));
+            .child(div().text_size(crate::ui::typography::sm()).child(reason));
         if let Some(total) = advice.capped_to {
-            body = body.child(div().text_sm().text_color(rgb(p.muted)).child(
+            body = body.child(div().text_size(crate::ui::typography::sm()).text_color(rgb(p.muted)).child(
                 crate::i18n::localized_format!(
                     cx,
                     "Your computer has {total} GB, so Noxmera recommends at most {recommended} GB to leave room for Windows.",
@@ -256,7 +258,7 @@ impl Render for MemoryAdvice {
                 ),
             ));
         }
-        body = body.child(div().text_sm().text_color(rgb(p.muted)).child(tr(
+        body = body.child(div().text_size(crate::ui::typography::sm()).text_color(rgb(p.muted)).child(tr(
             cx,
             "Your choice is saved for this instance only; you can change it in Edit → Settings → Java.",
             "Lo que elijas se guarda solo en esta instancia; puedes cambiarlo en Editar → Ajustes → Java.",
@@ -264,7 +266,7 @@ impl Render for MemoryAdvice {
         if let Some(message) = &self.message {
             body = body.child(
                 div()
-                    .text_sm()
+                    .text_size(crate::ui::typography::sm())
                     .text_color(rgb(p.danger))
                     .child(message.clone()),
             );

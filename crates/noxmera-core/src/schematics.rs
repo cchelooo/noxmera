@@ -20,6 +20,15 @@ const MAX_ADD: usize = 256;
 const MAX_FILE: u64 = 512 * 1024 * 1024;
 const CONFIG_LIMIT: u64 = 4 * 1024 * 1024;
 
+/// What [`SchematicStore::add`] did with the selected files.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Added {
+    /// Final names.
+    pub added: Vec<String>,
+    /// Files left out, with the reason.
+    pub refused: Vec<(String, String)>,
+}
+
 /// Formats Litematica can load; anything else is listed but never imported.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -100,6 +109,10 @@ impl SchematicStore {
         }
         directory(&path)?;
         Ok(path)
+    }
+    /// Folder path, which may not exist.
+    pub fn location(&self, relative: &str) -> Option<PathBuf> {
+        self.folder(relative).ok()
     }
     /// Folder path for the system file manager (creates the root if missing).
     pub fn path(&self, relative: &str) -> Result<PathBuf, String> {
@@ -213,37 +226,26 @@ impl SchematicStore {
 
     /// Copies schematic files (never moves the originals). Name clashes get a
     /// numbered name; each copy is staged and published without overwriting.
-    pub fn add(&self, folder: &str, sources: &[PathBuf]) -> Result<Vec<String>, String> {
-        if sources.is_empty() {
-            return Ok(vec![]);
-        }
+    pub fn add(&self, folder: &str, sources: &[PathBuf]) -> Result<Added, String> {
         if sources.len() > MAX_ADD {
             return Err("Add at most 256 files at a time".into());
         }
-        for source in sources {
-            let metadata = fs::symlink_metadata(source).map_err(err)?;
-            let name = source
-                .file_name()
-                .and_then(|name| name.to_str())
-                .ok_or("Invalid file name")?;
-            if metadata.file_type().is_symlink() || !metadata.is_file() {
-                return Err(format!("{name} is not a regular file"));
-            }
-            if !Kind::of_file(name).is_schematic() {
-                return Err(format!(
-                    "{name} is not a schematic (.litematic, .schem, .schematic or .nbt)"
-                ));
-            }
-            if metadata.len() > MAX_FILE {
-                return Err(format!("{name} is larger than 512 MiB"));
-            }
+        let mut result = Added::default();
+        if sources.is_empty() {
+            return Ok(result);
         }
         let _lock = self.instances.lock_mutations().map_err(err)?;
         let target = self.existing(folder)?;
-        sources
-            .iter()
-            .map(|source| copy_file(source, &target))
-            .collect()
+        for source in sources {
+            match check_source(source).and_then(|()| copy_file(source, &target)) {
+                Ok(name) => result.added.push(name),
+                Err(error) => {
+                    let name = source.file_name().unwrap_or_default().to_string_lossy();
+                    result.refused.push((name.into_owned(), error));
+                }
+            }
+        }
+        Ok(result)
     }
 
     /// Absolute path of an entry, for the system clipboard.
@@ -492,6 +494,25 @@ fn entry(parent: &Path, name: &str) -> Result<PathBuf, String> {
     }
     Ok(path)
 }
+fn check_source(source: &Path) -> Result<(), String> {
+    let metadata = fs::symlink_metadata(source).map_err(err)?;
+    let name = source
+        .file_name()
+        .and_then(|name| name.to_str())
+        .ok_or("Invalid file name")?;
+    if metadata.file_type().is_symlink() || !metadata.is_file() {
+        return Err(format!("{name} is not a regular file"));
+    }
+    if !Kind::of_file(name).is_schematic() {
+        return Err(format!(
+            "{name} is not a schematic (.litematic, .schem, .schematic or .nbt)"
+        ));
+    }
+    if metadata.len() > MAX_FILE {
+        return Err(format!("{name} is larger than 512 MiB"));
+    }
+    Ok(())
+}
 /// Staged single-file copy into `target` under a free name; never overwrites.
 fn copy_file(source: &Path, target: &Path) -> Result<String, String> {
     let original = source
@@ -647,16 +668,22 @@ mod tests {
         store.create_folder("Bases", "Old").unwrap();
 
         assert_eq!(
-            store.add("", std::slice::from_ref(&source)).unwrap(),
+            store.add("", std::slice::from_ref(&source)).unwrap().added,
             ["castle.litematic"]
         );
         assert_eq!(
-            store.add("", std::slice::from_ref(&source)).unwrap(),
+            store.add("", std::slice::from_ref(&source)).unwrap().added,
             ["castle (2).litematic"],
             "Clashes get a numbered copy"
         );
         assert!(source.exists(), "Adding copies, never moves the original");
-        assert!(store.add("", &[outside.join("readme.txt")]).is_err());
+        // What cannot be added does not keep the rest out.
+        let mixed = store
+            .add("", &[outside.join("readme.txt"), source.clone()])
+            .unwrap();
+        assert_eq!(mixed.added, ["castle (3).litematic"]);
+        assert_eq!(mixed.refused[0].0, "readme.txt");
+        store.remove("", &mixed.added).unwrap();
 
         assert_eq!(
             store.rename("", "castle (2).litematic", "keep").unwrap(),

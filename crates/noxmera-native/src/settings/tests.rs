@@ -131,6 +131,47 @@ fn settings_pages_are_one_tab_stop_with_arrows(cx: &mut gpui::TestAppContext) {
         .unwrap();
 }
 #[gpui::test]
+fn interface_sizes_step_in_tens_within_their_limits(cx: &mut gpui::TestAppContext) {
+    let root = tempfile::tempdir().unwrap();
+    setup(cx, root.path());
+    let window = cx.open_window(gpui::size(px(900.), px(1400.)), |_, cx| {
+        Settings::new(
+            root.path().to_owned(),
+            Folders::default(),
+            crate::runtime::NetworkRuntime::new().unwrap(),
+            Default::default(),
+            cx,
+        )
+    });
+    window
+        .update(cx, |this, _, cx| {
+            this.page = Page::Appearance;
+            cx.notify();
+        })
+        .unwrap();
+    cx.run_until_parked();
+    let mut visual = gpui::VisualTestContext::from_window(window.into(), cx);
+    for (button, clicks, text, titles) in [
+        ("interface-size-more-0", 1, 110, 100),
+        ("interface-size-more-1", 9, 110, 140),
+        ("interface-size-less-0", 9, 80, 140),
+    ] {
+        for _ in 0..clicks {
+            let bounds = visual.debug_bounds(button).unwrap();
+            visual.simulate_click(bounds.center(), Default::default());
+        }
+        window
+            .read_with(&visual, |this, _| {
+                let fonts = &this.draft.fonts;
+                assert_eq!((fonts.text_size, fonts.titles_size), (text, titles));
+            })
+            .unwrap();
+    }
+    window
+        .read_with(&visual, |this, _| this.draft.validate().unwrap())
+        .unwrap();
+}
+#[gpui::test]
 fn numeric_step_buttons_match_input_height_and_align_in_both_rows(cx: &mut gpui::TestAppContext) {
     let root = tempfile::tempdir().unwrap();
     setup(cx, root.path());
@@ -823,6 +864,8 @@ fn drafts_validate_then_apply_across_pages_and_cancel_preserves_saved_settings(
                 .update(cx, |input, cx| input.set_value("18", cx));
             this.draft.folders.instances = "custom/instances".into();
             this.draft.check_updates = false;
+            this.drawing_selects[0].update(cx, |_, cx| cx.emit(Selection("gpu".into())));
+            this.drawing_selects[1].update(cx, |_, cx| cx.emit(Selection("60".into())));
             this.game_inputs[0].update(cx, |input, cx| input.set_value("1280", cx));
             this.game_inputs[1].update(cx, |input, cx| input.set_value("720", cx));
             this.game_inputs[2].update(cx, |input, cx| input.set_value("768", cx));
@@ -837,6 +880,11 @@ fn drafts_validate_then_apply_across_pages_and_cancel_preserves_saved_settings(
                 .update(cx, |_, cx| cx.emit(Selection("phosphor_bold".into())));
             this.logo_select
                 .update(cx, |_, cx| cx.emit(Selection("monochrome".into())));
+            // A font, and back to the bundled one (empty value).
+            for font in ["Verdana", ""] {
+                this.interface_fonts[0].update(cx, |_, cx| cx.emit(Selection(font.into())));
+            }
+            this.interface_fonts[1].update(cx, |_, cx| cx.emit(Selection("Gone Font".into())));
             assert_eq!(cx.global::<Theme>().logo, LogoMode::Color);
             assert_eq!(cx.global::<Theme>().icon_pack, IconPack::Lucide);
             // A draft selection must not change other windows before Apply.
@@ -859,6 +907,11 @@ fn drafts_validate_then_apply_across_pages_and_cancel_preserves_saved_settings(
         .read_with(cx, |this, cx| assert!(!this.has_changes(cx)))
         .unwrap();
     assert!(!saved.check_updates);
+    assert_eq!(
+        saved.renderer,
+        noxmera_core::launcher_settings::Renderer::Gpu
+    );
+    assert_eq!(saved.max_fps, 60);
     assert_eq!(saved.minecraft.window.width, 1280);
     assert_eq!(saved.minecraft.window.height, 720);
     assert!(!saved.minecraft.console.show_on_launch);
@@ -869,6 +922,20 @@ fn drafts_validate_then_apply_across_pages_and_cancel_preserves_saved_settings(
     assert_eq!(saved.java.arguments, "-XX:+UseG1GC");
     assert_eq!(saved.console.history_limit, 37);
     assert_eq!(saved.console.font_size, 18);
+    assert_eq!(saved.fonts.text, None);
+    assert_eq!(saved.fonts.titles.as_deref(), Some("Gone Font"));
+    cx.read(|cx| {
+        // Not installed: kept as the choice, drawn with the bundled font.
+        assert_eq!(crate::ui::typography::body(cx), crate::ui::typography::BODY);
+        let items = interface_font_items(
+            1,
+            &saved.fonts.titles,
+            &["Wingdings 2".into(), "Verdana".into()],
+            cx,
+        );
+        let values: Vec<_> = items.iter().map(|item| &*item.value).collect();
+        assert_eq!(values, ["", "Gone Font", "Verdana"]);
+    });
     assert_eq!(saved.folders.instances, PathBuf::from("custom/instances"));
     cx.read(|cx| {
         assert!(cx.global::<Theme>().mode == ThemeMode::Light);
@@ -1143,4 +1210,129 @@ fn advanced_is_the_last_page_and_general_keeps_the_everyday_settings(
                 .unwrap();
         }
     }
+}
+#[gpui::test]
+fn tab_goes_pages_options_and_buttons_and_java_tabs_switch_with_arrows(
+    cx: &mut gpui::TestAppContext,
+) {
+    let root = tempfile::tempdir().unwrap();
+    setup(cx, root.path());
+    cx.update(|cx| {
+        cx.bind_keys([
+            gpui::KeyBinding::new("tab", crate::FocusNext, None),
+            gpui::KeyBinding::new("shift-tab", crate::FocusPrevious, None),
+        ])
+    });
+    let handle = cx.open_window(gpui::size(px(900.), px(640.)), |_, cx| {
+        Settings::new(
+            root.path().to_owned(),
+            Folders::default(),
+            crate::runtime::NetworkRuntime::new().unwrap(),
+            Default::default(),
+            cx,
+        )
+    });
+    let press = |cx: &mut gpui::TestAppContext, keys: &str| {
+        cx.run_until_parked();
+        cx.update_window(handle.into(), |_, window, cx| window.draw(cx).clear(cx))
+            .unwrap();
+        cx.simulate_keystrokes(handle.into(), keys);
+        cx.run_until_parked();
+        cx.update_window(handle.into(), |_, window, cx| window.draw(cx).clear(cx))
+            .unwrap();
+        handle
+            .update(cx, |this, window, cx| {
+                if this.page_focus.is_focused(window) {
+                    "pages"
+                } else if this.java_tabs_focus.is_focused(window) {
+                    "tabs"
+                } else if this.content_focus.contains_focused(window, cx) {
+                    "options"
+                } else if this.footer_focus.contains_focused(window, cx) {
+                    "buttons"
+                } else {
+                    "elsewhere"
+                }
+            })
+            .unwrap()
+    };
+    cx.update_window(handle.into(), |_, window, cx| window.draw(cx).clear(cx))
+        .unwrap();
+    handle
+        .update(cx, |this, window, cx| window.focus(&this.page_focus, cx))
+        .unwrap();
+    // General: the options are one stop and the arrows walk them.
+    assert_eq!(press(cx, "tab"), "options");
+    assert_eq!(press(cx, "down"), "options");
+    assert_eq!(press(cx, "tab"), "buttons");
+    assert_eq!(press(cx, "right"), "buttons");
+    assert_eq!(press(cx, "tab"), "pages");
+    assert_eq!(press(cx, "shift-tab"), "buttons");
+    assert_eq!(press(cx, "shift-tab"), "options");
+    // Java: its two tabs are one stop; → shows Installations at once.
+    handle
+        .update(cx, |this, window, cx| {
+            this.page = Page::Java;
+            window.focus(&this.page_focus, cx);
+            cx.notify();
+        })
+        .unwrap();
+    assert_eq!(press(cx, "tab"), "tabs");
+    assert_eq!(press(cx, "right"), "tabs");
+    handle
+        .read_with(cx, |this, _| {
+            assert!(this.java_page == JavaPage::Installations)
+        })
+        .unwrap();
+    assert_eq!(press(cx, "left"), "tabs");
+    assert_eq!(press(cx, "down"), "options", "↓ goes into the tab");
+    assert_eq!(
+        press(cx, "escape"),
+        "tabs",
+        "Esc comes back instead of closing"
+    );
+}
+#[gpui::test]
+fn the_options_scroll_to_the_control_the_keyboard_reaches(cx: &mut gpui::TestAppContext) {
+    let root = tempfile::tempdir().unwrap();
+    setup(cx, root.path());
+    cx.update(|cx| cx.bind_keys([gpui::KeyBinding::new("tab", crate::FocusNext, None)]));
+    let handle = cx.open_window(gpui::size(px(900.), px(420.)), |_, cx| {
+        Settings::new(
+            root.path().to_owned(),
+            Folders::default(),
+            crate::runtime::NetworkRuntime::new().unwrap(),
+            Default::default(),
+            cx,
+        )
+    });
+    let draw = |cx: &mut gpui::TestAppContext| {
+        cx.run_until_parked();
+        cx.update_window(handle.into(), |_, window, cx| window.draw(cx).clear(cx))
+            .unwrap();
+    };
+    draw(cx);
+    handle
+        .update(cx, |this, window, cx| window.focus(&this.page_focus, cx))
+        .unwrap();
+    draw(cx);
+    cx.simulate_keystrokes(handle.into(), "tab");
+    draw(cx);
+    let offset = |cx: &mut gpui::TestAppContext| {
+        handle
+            .read_with(cx, |this, _| this.scroll.offset().y)
+            .unwrap()
+    };
+    assert_eq!(offset(cx), px(0.));
+    for _ in 0..20 {
+        cx.simulate_keystrokes(handle.into(), "down");
+        draw(cx);
+    }
+    let low = offset(cx);
+    assert!(low < px(0.), "the list followed the keyboard down: {low:?}");
+    for _ in 0..20 {
+        cx.simulate_keystrokes(handle.into(), "up");
+        draw(cx);
+    }
+    assert_eq!(offset(cx), px(0.), "and back up to the first option");
 }

@@ -148,7 +148,7 @@ fn badge(text: String, p: &theme::Palette) -> gpui::Div {
         .border_1()
         .border_color(rgb(p.border))
         .bg(rgb(p.background))
-        .text_sm()
+        .text_size(crate::ui::typography::sm())
         .child(text)
 }
 
@@ -181,16 +181,22 @@ impl Render for ShortcutsWindow {
                 .py_2()
                 .border_b_1()
                 .border_color(rgb(p.border))
-                .child(div().flex_1().min_w_0().text_sm().child(if english {
-                    definition.english
-                } else {
-                    definition.spanish
-                }));
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .text_size(crate::ui::typography::sm())
+                        .child(if english {
+                            definition.english
+                        } else {
+                            definition.spanish
+                        }),
+                );
             row = if recording {
                 row.child(
                     div()
                         .flex_shrink_0()
-                        .text_sm()
+                        .text_size(crate::ui::typography::sm())
                         .text_color(rgb(p.action))
                         .child(tr(
                             cx,
@@ -239,7 +245,7 @@ impl Render for ShortcutsWindow {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .text_sm()
+                            .text_size(crate::ui::typography::sm())
                             .text_color(rgb(p.muted))
                             .child(if english { *english_label } else { *spanish }),
                     )
@@ -260,16 +266,16 @@ impl Render for ShortcutsWindow {
             .p_4()
             .bg(rgb(p.background))
             .text_color(rgb(p.text))
-            .child(div().text_sm().text_color(rgb(p.muted)).child(tr(
+            .child(div().text_size(crate::ui::typography::sm()).text_color(rgb(p.muted)).child(tr(
                 cx,
                 "Change a shortcut and it works right away. A combination needs Ctrl or Alt (or an F key) so typing is never taken over.",
                 "Cambia un atajo y funciona al instante. Una combinación necesita Ctrl o Alt (o una tecla F) para no quitarle teclas a la escritura.",
             )))
             .child(list)
             .children(self.message.clone().map(|message| {
-                div().text_sm().text_color(rgb(p.danger)).child(crate::i18n::shown(cx, &message))
+                div().text_size(crate::ui::typography::sm()).text_color(rgb(p.danger)).child(crate::i18n::shown(cx, &message))
             }))
-            .child(div().text_sm().child(tr(cx, "Fixed", "Fijos")))
+            .child(div().text_size(crate::ui::typography::sm()).child(tr(cx, "Fixed", "Fijos")))
             .child(fixed);
         crate::platform::window_frame(
             tr(cx, "Keyboard shortcuts", "Atajos de teclado").into(),

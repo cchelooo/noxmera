@@ -30,6 +30,8 @@ pub(crate) const WM_GPUI_KEYBOARD_LAYOUT_CHANGED: u32 = WM_GPUI_FORCE_UPDATE_WIN
 pub(crate) const WM_GPUI_GPU_DEVICE_LOST: u32 = WM_GPUI_KEYBOARD_LAYOUT_CHANGED + 1;
 pub(crate) const WM_GPUI_DISPLAYS_CHANGED: u32 = WM_GPUI_GPU_DEVICE_LOST + 1;
 pub(crate) const WM_GPUI_PRESENTABILITY_CHANGED: u32 = WM_GPUI_DISPLAYS_CHANGED + 1;
+// Noxmera: dragging files out of a window (upstream #316, not in 0.3.0).
+pub(crate) const WM_GPUI_START_EXTERNAL_DRAG: u32 = WM_GPUI_PRESENTABILITY_CHANGED + 1;
 
 const SIZE_MOVE_LOOP_TIMER_ID: usize = 1;
 
@@ -160,9 +162,9 @@ impl WindowsWindowInner {
             DM_POINTERHITTEST => self.handle_dm_pointer_hit_test(wparam),
             WM_GETOBJECT => self.handle_wm_getobject(wparam, lparam),
             WM_GPUI_PRESENTABILITY_CHANGED => self.handle_presentability_changed(wparam),
-            WM_GPUI_CURSOR_STYLE_CHANGED | WM_GPUI_FORCE_UPDATE_WINDOW => {
-                self.handle_gpui_events(handle, msg, wparam, lparam)
-            }
+            WM_GPUI_CURSOR_STYLE_CHANGED
+            | WM_GPUI_FORCE_UPDATE_WINDOW
+            | WM_GPUI_START_EXTERNAL_DRAG => self.handle_gpui_events(handle, msg, wparam, lparam),
             #[cfg(feature = "d3d11")]
             WM_GPUI_GPU_DEVICE_LOST => self.handle_gpui_events(handle, msg, wparam, lparam),
             _ => None,
@@ -1329,7 +1331,7 @@ impl WindowsWindowInner {
     }
 
     fn handle_gpui_events(
-        &self,
+        self: &Rc<Self>,
         handle: HWND,
         message: u32,
         wparam: WPARAM,
@@ -1341,10 +1343,38 @@ impl WindowsWindowInner {
         match message {
             WM_GPUI_CURSOR_STYLE_CHANGED => self.handle_cursor_changed(lparam),
             WM_GPUI_FORCE_UPDATE_WINDOW => self.draw_window(handle, true),
+            WM_GPUI_START_EXTERNAL_DRAG => self.handle_start_external_drag(handle),
             #[cfg(feature = "d3d11")]
             WM_GPUI_GPU_DEVICE_LOST => self.handle_device_lost(lparam),
             _ => unreachable!(),
         }
+    }
+
+    // Noxmera: upstream #316.
+    fn handle_start_external_drag(self: &Rc<Self>, handle: HWND) -> Option<isize> {
+        let global = self.state.pending_external_drag.take()?;
+        start_file_drag(handle, global).log_err();
+        // GPUI handed its drag to the platform when it accepted this drag, and only `Ended`
+        // gives it back. When this message is handled in a nested message loop while the
+        // input callback is running, deliver `Ended` once that update completes instead.
+        let ended = PlatformInput::FileDrop(FileDropEvent::Ended);
+        if let Some(mut func) = self.state.callbacks.input.take() {
+            func(ended);
+            self.state.callbacks.input.set(Some(func));
+        } else {
+            let this = self.clone();
+            self.executor
+                .spawn(async move {
+                    if let Some(mut func) = this.state.callbacks.input.take() {
+                        func(ended);
+                        this.state.callbacks.input.set(Some(func));
+                    } else {
+                        log::error!("dropped FileDropEvent::Ended: input callback is in use");
+                    }
+                })
+                .detach();
+        }
+        Some(0)
     }
 
     #[cfg(feature = "d3d11")]

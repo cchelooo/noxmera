@@ -46,6 +46,10 @@ impl WorldStore {
             "saves",
         )
     }
+    /// The `saves` folder, which may not exist.
+    pub fn location(&self) -> Option<PathBuf> {
+        self.saves().ok()
+    }
     /// The `saves` folder, created if missing, to open it in the file manager.
     pub fn folder(&self) -> Result<PathBuf, String> {
         let saves = self.saves()?;

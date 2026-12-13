@@ -24,6 +24,41 @@ use std::{
     collections::{BTreeSet, HashMap},
     sync::Arc,
 };
+/// "World added: A, B" and, on their own lines, the ones left out with the reason.
+pub(crate) fn added_message(
+    label: &str,
+    added: &[String],
+    refused: &[(String, String)],
+    cx: &gpui::App,
+) -> String {
+    const MAX_REFUSED: usize = 4;
+    let mut lines = Vec::new();
+    if !added.is_empty() {
+        lines.push(format!("{label}: {}", added.join(", ")));
+    }
+    for (name, reason) in refused.iter().take(MAX_REFUSED) {
+        lines.push(crate::i18n::localized_format!(
+            cx,
+            "Not added: {} ({})",
+            "No se añadió: {} ({})",
+            name,
+            crate::i18n::message(cx, reason)
+        ));
+    }
+    if let Some(more) = refused
+        .len()
+        .checked_sub(MAX_REFUSED)
+        .filter(|more| *more > 0)
+    {
+        lines.push(crate::i18n::localized_format!(
+            cx,
+            "And {} more",
+            "Y {} más",
+            more
+        ));
+    }
+    lines.join("\n")
+}
 struct Row {
     entry: WorldEntry,
     icon: Option<Arc<RenderImage>>,
@@ -60,6 +95,8 @@ pub struct WorldManager {
     scroll: UniformListScrollHandle,
     /// The rows are one tab stop; arrows move `cursor` (`list_keys`).
     rows_focus: FocusHandle,
+    /// The column of buttons: one zone, after the search in the Tab order.
+    buttons_focus: FocusHandle,
     cursor: Option<usize>,
     visible_range: std::ops::Range<usize>,
     view_width: f32,
@@ -130,6 +167,7 @@ impl WorldManager {
             restore_focus: false,
             scroll: UniformListScrollHandle::new(),
             rows_focus: cx.focus_handle().tab_stop(true),
+            buttons_focus: cx.focus_handle(),
             cursor: None,
             visible_range: 0..0,
             view_width: 0.,
@@ -191,6 +229,19 @@ impl WorldManager {
         self.reload_generation = self.reload_generation.wrapping_add(1);
         self.reload = None;
         self.loading = false;
+    }
+    /// Where the list reads from (`folder_watch`).
+    pub(crate) fn watched_folder(&self) -> crate::folder_watch::Locate {
+        let store = self.store.clone();
+        Box::new(move || store.location())
+    }
+    /// The folder changed outside the launcher; `false` to be told again later.
+    pub(crate) fn folder_changed(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.busy || self.loading || self.menu.is_some() || self.rename.is_some() {
+            return false;
+        }
+        self.refresh(self.offset, cx);
+        true
     }
     /// Re-reads the saves in the background while the rows stay on screen.
     /// When nothing changed (the usual case when coming back to the tab) the
@@ -460,14 +511,8 @@ impl WorldManager {
                 this.busy = false;
                 match result {
                     Ok(Ok(Some(paths))) => {
-                        if let Some(path) = paths.first().cloned() {
-                            let label = crate::i18n::text(cx, "Mundo añadido");
-                            this.mutate(
-                                move |store| {
-                                    store.add(&path).map(|name| format!("{label}: {name}"))
-                                },
-                                cx,
-                            );
+                        if !paths.is_empty() {
+                            this.add_worlds(paths, cx);
                         }
                     }
                     Ok(Ok(None)) => {}
@@ -517,14 +562,41 @@ impl WorldManager {
         if paths.is_empty() || !self.list_available().paste {
             return;
         }
-        let label = crate::i18n::text(cx, "Mundo añadido");
-        self.mutate(
-            move |store| {
+        self.add_worlds(paths, cx);
+    }
+    /// Adds the worlds that can be added and says why the others were not.
+    fn add_worlds(&mut self, paths: Vec<std::path::PathBuf>, cx: &mut Context<Self>) {
+        let store = self.store.clone();
+        let game = self.game.clone();
+        let name = self.name.clone();
+        self.job(
+            move || {
+                let _reservation = game.reserve_modification(&name)?;
                 let mut added = Vec::new();
+                let mut refused = Vec::new();
                 for path in &paths {
-                    added.push(store.add(path)?);
+                    match store.add(path) {
+                        Ok(world) => added.push(world),
+                        Err(error) => {
+                            let name = path.file_name().unwrap_or_default().to_string_lossy();
+                            refused.push((name.into_owned(), error));
+                        }
+                    }
                 }
-                Ok(format!("{label}: {}", added.join(", ")))
+                // One world alone: just its error, as always.
+                if added.is_empty() && refused.len() == 1 {
+                    return Err(refused.remove(0).1);
+                }
+                Ok((added, refused))
+            },
+            |this, (added, refused), cx| {
+                this.refresh(this.offset, cx);
+                this.message = Some(added_message(
+                    &crate::i18n::text(cx, "Mundo añadido"),
+                    &added,
+                    &refused,
+                    cx,
+                ));
             },
             cx,
         );
@@ -785,6 +857,7 @@ impl WorldManager {
                 let view = cx.new(|cx| {
                     let manager = cx
                         .new(|cx| ModManager::for_world(instances, name, world, game, runtime, cx));
+                    manager.update(cx, |manager, cx| manager.watch_folder(cx));
                     PackWindow {
                         title: title.into(),
                         focus: cx.focus_handle(),
@@ -846,7 +919,10 @@ impl Render for WorldManager {
         let pane = cx.entity().downgrade();
         let locked = self.busy || self.game.is_active(&self.name) || self.rename.is_some();
         let single = self.selected.len() == 1;
-        let mut actions = div()
+        let mut actions = crate::ui::zone::zone(div(), &self.buttons_focus)
+            // After the search in the Tab order (group 2; Launch is 3).
+            .tab_group()
+            .tab_index(2)
             .id("world-actions-scroll")
             .min_h_0()
             .overflow_y_scroll()
@@ -994,7 +1070,7 @@ impl Render for WorldManager {
             .gap_2()
             .px_2()
             .bg(rgb(p.panel))
-            .text_xs()
+            .text_size(crate::ui::typography::xs())
             .text_color(rgb(p.muted))
             .child(cell(crate::i18n::text(cx, "ICONO"), 40.))
             .child(
@@ -1116,11 +1192,16 @@ impl Render for WorldManager {
                                         .child(row.entry.name.clone()),
                                 )
                                 .when(version, |view| {
-                                    view.child(cell(row.entry.version.clone(), 110.).text_xs())
+                                    view.child(
+                                        cell(row.entry.version.clone(), 110.)
+                                            .text_size(crate::ui::typography::xs()),
+                                    )
                                 })
                                 .when(played_column, |view| {
                                     view.child(
-                                        cell(played, 130.).text_xs().text_color(rgb(p.muted)),
+                                        cell(played, 130.)
+                                            .text_size(crate::ui::typography::xs())
+                                            .text_color(rgb(p.muted)),
                                     )
                                 })
                                 .aria_description(
@@ -1145,7 +1226,7 @@ impl Render for WorldManager {
             .w_full()
             .min_w_0()
             .flex_shrink_0()
-            .text_xs()
+            .text_size(crate::ui::typography::xs())
             .text_color(rgb(p.muted))
             .child(div().w_full().child(crate::i18n::localized_format!(
                 cx,
@@ -1184,7 +1265,7 @@ impl Render for WorldManager {
         {
             actions = actions.child(
                 div()
-                    .text_xs()
+                    .text_size(crate::ui::typography::xs())
                     .text_color(rgb(if row.entry.warning.is_some() {
                         p.warning
                     } else {
@@ -1204,7 +1285,7 @@ impl Render for WorldManager {
                     .id("world-status")
                     .role(Role::Label)
                     .aria_label(crate::i18n::text(cx, message.as_str()))
-                    .text_sm()
+                    .text_size(crate::ui::typography::sm())
                     .text_color(rgb(p.muted))
                     .child(crate::i18n::text(cx, message.as_str())),
             );
@@ -1256,7 +1337,11 @@ impl Render for WorldManager {
                 .size_full(),
             )
             .when(!cfg!(target_os = "windows"), |view| {
-                view.child(div().text_xl().child(crate::i18n::text(cx, "Mundos")))
+                view.child(
+                    div()
+                        .text_size(crate::ui::typography::xl())
+                        .child(crate::i18n::text(cx, "Mundos")),
+                )
             })
             .child(
                 div()
@@ -1328,7 +1413,7 @@ impl Render for WorldManager {
                                 ))
                                 .child(
                                     div()
-                                        .text_lg()
+                                        .text_size(crate::ui::typography::lg())
                                         .child(crate::i18n::text(cx, "Renombrar mundo")),
                                 )
                                 .child(rename.input.clone())
@@ -1388,16 +1473,20 @@ impl Render for PackWindow {
             .tab_stop(false)
             .size_full()
             .p_4()
-            .font_family(crate::ui::typography::BODY)
-            .text_size(px(crate::ui::typography::COMPACT_SIZE))
+            .font_family(crate::ui::typography::body(cx))
+            .text_size(crate::ui::typography::text(
+                crate::ui::typography::COMPACT_SIZE,
+            ))
             .text_color(rgb(p.text))
             .bg(rgb(p.background))
             .on_action(|_: &crate::CloseWindow, window, cx| {
                 window.remove_window();
                 cx.stop_propagation();
             })
-            .on_action(|_: &crate::FocusNext, window, cx| window.focus_next(cx))
-            .on_action(|_: &crate::FocusPrevious, window, cx| window.focus_prev(cx))
+            .on_action(|_: &crate::FocusNext, window, cx| crate::ui::zone::focus_next(window, cx))
+            .on_action(|_: &crate::FocusPrevious, window, cx| {
+                crate::ui::zone::focus_previous(window, cx)
+            })
             .child(self.manager.clone())
             .map(|body| crate::platform::window_frame(self.title.clone(), None, body, window, cx))
     }
@@ -1446,8 +1535,22 @@ mod tests {
         // Like Explorer: the pasted copy takes the next free name.
         assert!(saves.join("World(2)/level.dat").is_file());
         assert!(saves.join("World/level.dat").is_file());
+        // A world that cannot be added does not stop the ones after it.
+        let notes = root.path().join("notes.txt");
+        std::fs::write(&notes, b"text").unwrap();
+        view.update(cx, |this, _, cx| {
+            this.add_paths(vec![notes, saves.join("World")], cx)
+        })
+        .unwrap();
+        cx.run_until_parked();
+        assert!(saves.join("World(3)/level.dat").is_file());
+        view.read_with(cx, |this, _| {
+            let message = this.message.as_ref().unwrap();
+            assert!(message.contains("World(3)") && message.contains("notes.txt"));
+        })
+        .unwrap();
         view.update(cx, |this, window, cx| {
-            assert_eq!(this.total, 2);
+            assert_eq!(this.total, 3);
             this.open_menu(0, gpui::point(px(100.), px(100.)), window, cx);
         })
         .unwrap();

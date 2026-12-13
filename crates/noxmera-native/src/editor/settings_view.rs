@@ -115,8 +115,33 @@ impl InstanceEditor {
             cx,
         )
     }
-    pub(super) fn render_settings_tabs(&self, cx: &mut Context<Self>) -> Stateful<Div> {
-        form::tab_strip(cx).children(
+    pub(super) fn render_settings_tabs(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        const PAGES: [SettingsPage; 3] = [
+            SettingsPage::General,
+            SettingsPage::Java,
+            SettingsPage::Optimization,
+        ];
+        let ring = crate::ui::keyboard_focused(&self.settings_tabs_focus, window);
+        let strip = crate::ui::panels::tab_keys(
+            form::tab_strip(cx),
+            &self.settings_tabs_focus,
+            PAGES
+                .iter()
+                .position(|page| *page == self.settings_page)
+                .unwrap_or(0),
+            PAGES.len(),
+            |this: &mut Self, index, _, cx| {
+                if !this.busy {
+                    this.show_settings_page(PAGES[index], cx);
+                }
+            },
+            cx,
+        );
+        strip.children(
             [
                 (SettingsPage::General, "General".into()),
                 (SettingsPage::Java, "Java".into()),
@@ -128,27 +153,31 @@ impl InstanceEditor {
             .into_iter()
             .enumerate()
             .map(|(index, (page, label))| {
-                form::tab(
+                let tab = form::tab(
                     ("instance-settings-page", index),
                     label,
                     self.settings_page == page,
                     self.busy,
                     move |this, window, cx| {
-                        this.settings_page = page;
-                        this.settings_scroll = gpui::ScrollHandle::new();
+                        this.show_settings_page(page, cx);
                         this.focus.focus(window, cx);
-                        if page == SettingsPage::Optimization {
-                            this.open_optimization(cx);
-                        } else {
-                            this.optimization.hide(cx);
-                        }
-                        cx.notify();
                     },
                     cx,
                 )
-                .when(index > 0, |tab| tab.ml(px(-1.)))
+                .when(index > 0, |tab| tab.ml(px(-1.)));
+                crate::ui::panels::tab_ring(tab, self.settings_page == page, ring, cx)
             }),
         )
+    }
+    fn show_settings_page(&mut self, page: SettingsPage, cx: &mut Context<Self>) {
+        self.settings_page = page;
+        self.settings_scroll = gpui::ScrollHandle::new();
+        if page == SettingsPage::Optimization {
+            self.open_optimization(cx);
+        } else {
+            self.optimization.hide(cx);
+        }
+        cx.notify();
     }
     pub(super) fn render_editor(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         let Some(editor) = &self.editor else {
@@ -157,7 +186,7 @@ impl InstanceEditor {
         let instance = &editor.document.instance;
         div().id("editor-settings-content").debug_selector(|| "editor-settings-content".into()).flex().flex_col().gap_4().w_full().min_w_0()
             .child(div().w_full().flex().flex_wrap().items_center().justify_between().gap_3()
-                .child(div().id("editor-instance-name").debug_selector(|| "editor-instance-name".into()).min_w_0().text_xl().font_weight(gpui::FontWeight::BOLD).child(instance.name.clone()))
+                .child(div().id("editor-instance-name").debug_selector(|| "editor-instance-name".into()).min_w_0().text_size(crate::ui::typography::xl()).font_weight(gpui::FontWeight::BOLD).child(instance.name.clone()))
                 .when(self.settings_page == SettingsPage::General, |header| header.child(button(
                     "editor-personal-sync", tr(cx, "Apply personal Sync", "Aplicar mi Sync"),
                     self.busy || self.sync_prompt || self.launching || self.game.is_active(&self.name),
@@ -267,6 +296,23 @@ impl InstanceEditor {
                 |settings| {
                     let window = settings.game_window.as_mut().unwrap();
                     window.hide_launcher = !window.hide_launcher;
+                    window.close_launcher &= !window.hide_launcher;
+                },
+                cx,
+            ))
+            .child(self.option_check(
+                "close-launcher",
+                tr(
+                    cx,
+                    "Close launcher window while playing",
+                    "Cerrar la ventana del launcher mientras se juega",
+                ),
+                window.close_launcher,
+                custom,
+                |settings| {
+                    let window = settings.game_window.as_mut().unwrap();
+                    window.close_launcher = !window.close_launcher;
+                    window.hide_launcher &= !window.close_launcher;
                 },
                 cx,
             ))
@@ -293,8 +339,8 @@ impl InstanceEditor {
                     "console-on-launch",
                     tr(
                         cx,
-                        "Show console when launching",
-                        "Mostrar consola al lanzar",
+                        "Open the editor window when launching",
+                        "Abrir la ventana del editor al lanzar",
                     ),
                     console.show_on_launch,
                     custom,

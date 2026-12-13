@@ -27,6 +27,8 @@ pub fn tab<T: 'static>(
 ) -> Stateful<Div> {
     let p = theme::palette(cx);
     crate::ui::button::button(id, label, disabled, action, cx)
+        // Its strip is the tab stop ([`tab_keys`]).
+        .tab_stop(false)
         .role(Role::Tab)
         .aria_selected(selected)
         .h(px(if selected { 38. } else { 32. }))
@@ -38,6 +40,48 @@ pub fn tab<T: 'static>(
         .flex_shrink_0()
         .bg(rgb(if selected { p.panel } else { p.background }))
         .when(selected, |tab| tab.border_b_0())
+}
+/// A strip of [`tab`]s as one tab stop: ←→ choose the tab next door, shown at
+/// once; ↓ or Enter go into its content (Esc there comes back, see
+/// [`crate::ui::zone::back_to`]). The tabs themselves are for the mouse.
+pub fn tab_keys<T: 'static, E: InteractiveElement>(
+    strip: E,
+    focus: &gpui::FocusHandle,
+    selected: usize,
+    count: usize,
+    select: impl Fn(&mut T, usize, &mut Window, &mut Context<T>) + 'static,
+    cx: &mut Context<T>,
+) -> E {
+    let strip_focus = focus.clone();
+    strip.track_focus(focus).on_key_down(cx.listener(
+        move |this, event: &gpui::KeyDownEvent, window, cx| {
+            if event.keystroke.modifiers.modified() {
+                return;
+            }
+            let target = match event.keystroke.key.as_str() {
+                "left" | "h" => selected.checked_sub(1),
+                "right" | "l" => Some(selected + 1).filter(|next| *next < count),
+                "down" | "j" | "enter" => {
+                    crate::ui::zone::focus_next(window, cx);
+                    cx.stop_propagation();
+                    return;
+                }
+                _ => return,
+            };
+            if let Some(index) = target {
+                select(this, index, window, cx);
+                // Some tabs focus their window when clicked; keys stay here.
+                strip_focus.focus(window, cx);
+                cx.notify();
+            }
+            cx.stop_propagation();
+        },
+    ))
+}
+/// The selected tab's ring while its strip has the keyboard ([`tab_keys`]).
+pub fn tab_ring(tab: Stateful<Div>, selected: bool, ring: bool, cx: &App) -> Stateful<Div> {
+    let focus = theme::palette(cx).focus;
+    tab.when(selected && ring, |tab| tab.border_color(rgb(focus)))
 }
 pub fn tab_panel(cx: &App) -> Stateful<Div> {
     div()
@@ -104,7 +148,7 @@ pub fn card(title: impl Into<SharedString>, control: impl IntoElement, cx: &App)
                         .id(title.clone())
                         .role(Role::Heading)
                         .aria_label(title.clone())
-                        .text_lg()
+                        .text_size(crate::ui::typography::lg())
                         .font_weight(gpui::FontWeight::BOLD)
                         .child(title),
                 )
@@ -113,7 +157,7 @@ pub fn card(title: impl Into<SharedString>, control: impl IntoElement, cx: &App)
 }
 pub fn note(text: impl Into<SharedString>, cx: &App) -> Div {
     div()
-        .text_sm()
+        .text_size(crate::ui::typography::sm())
         .text_color(rgb(theme::palette(cx).muted))
         .child(text.into())
 }

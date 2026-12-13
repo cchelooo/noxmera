@@ -1,5 +1,5 @@
 //! One set of widths for the editor, measured from its translated control labels.
-use gpui::{App, SharedString, TextRun, Window, font, px, rgb};
+use gpui::{App, SharedString, TextRun, Window, font, rgb};
 
 #[derive(Clone, Copy, PartialEq)]
 pub struct EditorColumns {
@@ -22,10 +22,11 @@ impl EditorColumns {
         // "Lanzar", or "Actualizar y lanzar" while a Global revision waits.
         launch: &'static str,
     ) -> Self {
+        let family = crate::ui::typography::body(cx);
         let text_width = |label: SharedString, size| {
             let run = TextRun {
                 len: label.len(),
-                font: font(crate::ui::typography::BODY),
+                font: font(family.clone()),
                 color: rgb(0).into(),
                 background_color: None,
                 underline: None,
@@ -34,7 +35,7 @@ impl EditorColumns {
             f32::from(
                 window
                     .text_system()
-                    .shape_line(label, px(size), &[run], None)
+                    .shape_line(label, crate::ui::typography::text(size), &[run], None)
                     .width(),
             )
         };

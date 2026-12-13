@@ -94,9 +94,13 @@ impl Connection {
 impl Render for Connection {
     fn render(&mut self, _: &mut gpui::Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = theme::palette(cx);
-        let mut root = div().flex().flex_col().gap_2().text_sm();
+        let mut root = div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .text_size(crate::ui::typography::sm());
         if self.ready {
-            root=root.child(div().text_xs().text_color(rgb(p.muted)).child(tr(cx,"Global connects automatically. Change this address only for troubleshooting. Saved immediately; accounts and installed packs are kept.","Global se conecta automáticamente. Cambia esta dirección solo para resolver problemas. Se guarda al pulsar Guardar conexión y conserva cuentas e instancias.")))
+            root=root.child(div().text_size(crate::ui::typography::xs()).text_color(rgb(p.muted)).child(tr(cx,"Global connects automatically. Change this address only for troubleshooting. Saved immediately; accounts and installed packs are kept.","Global se conecta automáticamente. Cambia esta dirección solo para resolver problemas. Se guarda al pulsar Guardar conexión y conserva cuentas e instancias.")))
                 .child(self.input.clone())
                 .child(div().flex().flex_wrap().gap_2()
                     .child(button("settings-global-save",tr(cx,"Save connection","Guardar conexión"),self.busy,|this:&mut Self,_,cx|this.save(false,cx),cx))
@@ -110,7 +114,7 @@ impl Render for Connection {
         }
         root.children(self.message.clone().map(|message| {
             div()
-                .text_xs()
+                .text_size(crate::ui::typography::xs())
                 .text_color(rgb(p.muted))
                 .child(crate::i18n::shown(cx, &message))
         }))

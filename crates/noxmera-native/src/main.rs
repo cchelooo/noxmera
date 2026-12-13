@@ -17,6 +17,7 @@ mod diagnostics;
 mod editor;
 mod editor_columns;
 mod file_clipboard;
+mod folder_watch;
 mod global;
 mod hardware;
 mod i18n;
@@ -152,6 +153,16 @@ fn main() {
             Default::default()
         }
     };
+    // Read by the patched renderer when the first window opens. Set by hand, it wins
+    // (to compare without touching the settings).
+    if std::env::var_os("NOXMERA_RENDERER").is_none() {
+        // SAFETY: still one thread that reads the environment; GPUI has not started.
+        unsafe { std::env::set_var("NOXMERA_RENDERER", settings.renderer.key()) };
+    }
+    if std::env::var_os("NOXMERA_MAX_FPS").is_none() {
+        // SAFETY: as above.
+        unsafe { std::env::set_var("NOXMERA_MAX_FPS", settings.max_fps.to_string()) };
+    }
     let assets = assets::Assets::default();
     let mut custom_packs = appearance_packs::CustomPacks::load(paths.root(), assets.clone());
     custom_packs.install();
@@ -184,6 +195,7 @@ fn main() {
             })
             .detach();
             let check_updates = settings.check_updates;
+            let fonts = settings.fonts.clone();
             cx.set_global(settings::Preferences(settings));
             updater::init(
                 store.paths().root().to_owned(),
@@ -203,6 +215,7 @@ fn main() {
                     .detach();
             }
             ui::typography::init(cx);
+            ui::typography::apply(&fonts, cx);
             ui::input::init(cx);
             ui::list_search::init(cx);
             cx.bind_keys([
@@ -290,10 +303,14 @@ fn open_main_window(cx: &mut App, opened: impl FnOnce(Result<(), String>, &mut A
     );
 }
 
-/// Another start asked to see the launcher: focus the main window, or open it
-/// again when it was closed (the process stayed alive for a running game).
-#[cfg(target_os = "windows")]
+/// Another start asked to see the launcher, or a game that closed it exited: focus
+/// the main window, or open it again when it was closed (the process stayed alive
+/// for a running game).
 fn show_main_window(cx: &mut App, shown: impl FnOnce(&mut App) + 'static) {
+    if !cx.has_global::<MainWindow>() {
+        // Tests build the launcher without the main window's setup.
+        return;
+    }
     if app::focus_main_window(cx) {
         shown(cx);
         return;

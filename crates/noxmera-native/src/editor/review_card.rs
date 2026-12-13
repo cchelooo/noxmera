@@ -202,7 +202,7 @@ impl InstanceEditor {
             .border_1()
             .border_color(rgb(p.warning))
             .bg(rgb(p.panel))
-            .child(div().text_sm().child(title));
+            .child(div().text_size(crate::ui::typography::sm()).child(title));
         for (index, finding) in self.review.iter().take(MAX_ROWS).enumerate() {
             let (text, actions): (String, Vec<Action>) = match finding {
                 Finding::Missing {
@@ -317,7 +317,7 @@ impl InstanceEditor {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .text_sm()
+                    .text_size(crate::ui::typography::sm())
                     .text_color(rgb(p.text))
                     .child(text),
             );
@@ -334,11 +334,16 @@ impl InstanceEditor {
         }
         if self.review.len() > MAX_ROWS {
             let more = self.review.len() - MAX_ROWS;
-            card = card.child(div().text_xs().text_color(rgb(p.muted)).child(if english {
-                format!("And {more} more.")
-            } else {
-                format!("Y {more} más.")
-            }));
+            card = card.child(
+                div()
+                    .text_size(crate::ui::typography::xs())
+                    .text_color(rgb(p.muted))
+                    .child(if english {
+                        format!("And {more} more.")
+                    } else {
+                        format!("Y {more} más.")
+                    }),
+            );
         }
         Some(card)
     }

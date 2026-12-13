@@ -97,6 +97,8 @@ impl log::Log for Logger {
     fn enabled(&self, meta: &log::Metadata<'_>) -> bool {
         meta.level() <= log::Level::Info
             && (meta.target().starts_with("noxmera_")
+                // Which adapter draws (`Selected GPU`); reports strip it unless allowed.
+                || meta.target() == "gpui_renderer_d3d11::directx_devices"
                 || (meta.level() == log::Level::Error
                     && (meta.target().starts_with("gpui") || meta.target().is_empty())))
     }

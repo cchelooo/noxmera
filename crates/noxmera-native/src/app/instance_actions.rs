@@ -227,9 +227,11 @@ impl Launcher {
         self.reload_library(cx);
         self.accounts.update(cx, |accounts, cx| accounts.reload(cx));
         if settings.console().show_on_launch {
-            self.open_editor(name, Some(false), cx);
+            self.open_editor(name.clone(), Some(false), cx);
         }
-        if settings.window().hide_launcher {
+        if settings.window().close_launcher {
+            crate::launch_ui::close_main_window_for(name, cx);
+        } else if settings.window().hide_launcher {
             for handle in cx.windows() {
                 if handle.downcast::<Launcher>().is_some() {
                     let _ = handle.update(cx, |_, window, _| window.minimize_window());
@@ -267,6 +269,11 @@ impl Launcher {
     ) {
         let failed = result != Ok(0);
         let presentation = settings.exit_presentation(failed, self.game.has_active_games());
+        // An editor showing this game's console stays in front of the launcher that
+        // comes back (a reopened, maximized main window otherwise hid it).
+        let console_name = (presentation.show_console
+            || (!presentation.close_console && self.has_editor(&name, cx)))
+        .then(|| name.clone());
         if presentation.show_console {
             self.open_editor(name.clone(), Some(false), cx);
             self.console_message(
@@ -315,6 +322,9 @@ impl Launcher {
                 if handle.downcast::<Launcher>().is_some() {
                     let _ = handle.update(cx, |_, window, _| window.activate_window());
                 }
+            }
+            if let Some(name) = console_name {
+                self.with_editor(&name, cx, |_, window, _| window.activate_window());
             }
         }
         if presentation.quit_launcher {
@@ -439,7 +449,8 @@ impl Launcher {
             .find(|instance| instance.name == name)
             .and_then(|instance| instance.group.as_deref())
             .unwrap_or(noxmera_core::instances::DEFAULT_GROUP);
-        input.update(cx, |input, cx| input.set_value(group, cx));
+        let group = super::instance_groups::group_label(group, cx);
+        input.update(cx, |input, cx| input.set_value(&group, cx));
         input.read(cx).focus_handle(cx).focus(window, cx);
         self.dialog = Some(InstanceDialog::Group {
             name,
@@ -489,7 +500,11 @@ impl Launcher {
         }
         if let InstanceDialog::Group { name, input, .. } = dialog {
             let name = name.clone();
-            let group = input.read(cx).value().to_owned();
+            let mut group = input.read(cx).value().trim().to_owned();
+            let default = noxmera_core::instances::DEFAULT_GROUP;
+            if group == super::instance_groups::group_label(default, cx) {
+                group = default.to_owned();
+            }
             let store = self.store.clone();
             self.job(
                 move || {
@@ -768,7 +783,11 @@ impl Launcher {
             .flex()
             .flex_col()
             .gap_4()
-            .child(div().text_xl().child(crate::i18n::text(cx, title)));
+            .child(
+                div()
+                    .text_size(crate::ui::typography::xl())
+                    .child(crate::i18n::text(cx, title)),
+            );
         match dialog {
             InstanceDialog::Disconnect(target) => {
                 panel = panel
@@ -859,6 +878,7 @@ impl Launcher {
                                                 .name
                                                 .clone()
                                         };
+                                        let name = super::instance_groups::group_label(&name, cx);
                                         let input = input.clone();
                                         div().h(px(34.)).w_full().child(
                                             button(
@@ -900,11 +920,13 @@ impl Launcher {
             InstanceDialog::Delete { name } => {
                 panel = if self.busy {
                     panel
-                        .child(div().text_sm().child(if crate::i18n::is_english(cx) {
-                            format!("Deleting “{name}”…")
-                        } else {
-                            format!("Eliminando «{name}»…")
-                        }))
+                        .child(div().text_size(crate::ui::typography::sm()).child(
+                            if crate::i18n::is_english(cx) {
+                                format!("Deleting “{name}”…")
+                            } else {
+                                format!("Eliminando «{name}»…")
+                            },
+                        ))
                         .child(crate::ui::progress::bar(
                             "instance-delete-progress",
                             None,
@@ -923,7 +945,7 @@ impl Launcher {
         if let Some(message) = &self.message {
             panel = panel.child(
                 div()
-                    .text_sm()
+                    .text_size(crate::ui::typography::sm())
                     .text_color(rgb(palette.danger))
                     .child(crate::i18n::text(cx, message.as_str())),
             );

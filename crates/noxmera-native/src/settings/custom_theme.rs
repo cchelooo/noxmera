@@ -585,7 +585,7 @@ impl Settings {
             .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_mouse_down(gpui::MouseButton::Right, |_, _, cx| cx.stop_propagation())
             .on_scroll(|_, _, cx| cx.stop_propagation())
-            .child(div().text_lg().child(title));
+            .child(div().text_size(crate::ui::typography::lg()).child(title));
         match dialog {
             ThemeDialog::Name(dialog) => {
                 if let Some(existing) = &dialog.existing {

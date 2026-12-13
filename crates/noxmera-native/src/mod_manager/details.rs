@@ -80,10 +80,14 @@ impl ModManager {
             self.update_detail(cx);
         }
     }
-    pub(super) fn render_detail(&self, cx: &gpui::App, height: f32) -> Option<gpui::Div> {
+    pub(super) fn render_detail(&self, cx: &mut Context<Self>, height: f32) -> Option<gpui::Div> {
         let row = self.detail_row()?;
         let entry = &row.entry;
         let p = theme::palette(cx);
+        let pack_lookup = entry
+            .pack_issue
+            .as_ref()
+            .map(|issue| self.render_pack_lookup(&entry.file_name, &issue.minecraft, cx));
         let icon = div()
             .w(px(64.))
             .h_full()
@@ -107,15 +111,17 @@ impl ModManager {
             .when(
                 self.detail_icon.is_none() || self.detail_file.as_ref() != Some(&entry.file_name),
                 |icon| {
-                    icon.text_xl().text_color(rgb(p.action)).child(
-                        entry
-                            .name
-                            .chars()
-                            .next()
-                            .unwrap_or('?')
-                            .to_uppercase()
-                            .to_string(),
-                    )
+                    icon.text_size(crate::ui::typography::xl())
+                        .text_color(rgb(p.action))
+                        .child(
+                            entry
+                                .name
+                                .chars()
+                                .next()
+                                .unwrap_or('?')
+                                .to_uppercase()
+                                .to_string(),
+                        )
                 },
             );
         let text = div()
@@ -132,7 +138,7 @@ impl ModManager {
             .gap_1()
             .child(
                 div()
-                    .text_sm()
+                    .text_size(crate::ui::typography::sm())
                     .font_weight(gpui::FontWeight::BOLD)
                     .text_color(rgb(p.action))
                     .child(entry.name.clone()),
@@ -146,16 +152,34 @@ impl ModManager {
                         .cloned()
                         .collect::<Vec<_>>()
                         .join(" | ");
-                    text.child(div().text_xs().text_color(rgb(p.muted)).child(metadata))
+                    text.child(
+                        div()
+                            .text_size(crate::ui::typography::xs())
+                            .text_color(rgb(p.muted))
+                            .child(metadata),
+                    )
                 },
             )
+            .when_some(entry.pack_issue.as_ref(), |text, issue| {
+                text.child(
+                    div()
+                        .text_size(crate::ui::typography::xs())
+                        .text_color(rgb(p.warning))
+                        .child(pack_issue::explanation(issue, self.store.kind(), cx)),
+                )
+            })
+            .children(pack_lookup)
             .when(!entry.description.trim().is_empty(), |text| {
-                text.child(div().text_xs().child(entry.description.clone()))
+                text.child(
+                    div()
+                        .text_size(crate::ui::typography::xs())
+                        .child(entry.description.clone()),
+                )
             })
             .when(entry.description.trim().is_empty(), |text| {
                 text.child(
                     div()
-                        .text_xs()
+                        .text_size(crate::ui::typography::xs())
                         .text_color(rgb(p.muted))
                         .child(crate::i18n::text(
                             cx,
@@ -165,14 +189,14 @@ impl ModManager {
             })
             .child(
                 div()
-                    .text_xs()
+                    .text_size(crate::ui::typography::xs())
                     .text_color(rgb(p.muted))
                     .child(entry.file_name.clone()),
             )
             .when_some(entry.warning.as_ref(), |text, warning| {
                 text.child(
                     div()
-                        .text_xs()
+                        .text_size(crate::ui::typography::xs())
                         .text_color(rgb(p.warning))
                         .child(crate::i18n::shown(cx, &warning)),
                 )

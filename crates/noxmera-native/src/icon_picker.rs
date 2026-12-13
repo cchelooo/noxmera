@@ -307,8 +307,8 @@ impl Render for IconPicker {
             .size_full()
             .bg(rgb(p.background))
             .text_color(rgb(p.text))
-            .font_family(crate::ui::typography::BODY)
-            .text_size(px(crate::ui::typography::BODY_SIZE))
+            .font_family(crate::ui::typography::body(cx))
+            .text_size(crate::ui::typography::text(crate::ui::typography::BODY_SIZE))
             .flex()
             .flex_col()
             .min_h_0()
@@ -322,8 +322,8 @@ impl Render for IconPicker {
             }))
             .track_focus(&self.focus)
             .on_action(|_: &crate::CloseWindow, window, _| window.remove_window())
-            .on_action(|_: &crate::FocusNext, window, cx| window.focus_next(cx))
-            .on_action(|_: &crate::FocusPrevious, window, cx| window.focus_prev(cx))
+            .on_action(|_: &crate::FocusNext, window, cx| crate::ui::zone::focus_next(window, cx))
+            .on_action(|_: &crate::FocusPrevious, window, cx| crate::ui::zone::focus_previous(window, cx))
             .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
                 match event.keystroke.key.as_str() {
                     "escape" if !this.busy => window.remove_window(),
@@ -337,7 +337,7 @@ impl Render for IconPicker {
                     .px_4()
                     .py_3()
                     .flex_shrink_0()
-                    .text_sm()
+                    .text_size(crate::ui::typography::sm())
                     .text_color(rgb(p.muted))
                     .child(tr(
                         cx,
@@ -419,7 +419,7 @@ impl Render for IconPicker {
                                             div()
                                                 .w_full()
                                                 .text_center()
-                                                .text_xs()
+                                                .text_size(crate::ui::typography::xs())
                                                 .truncate()
                                                 .child(label),
                                         );
@@ -447,7 +447,7 @@ impl Render for IconPicker {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .text_sm()
+                            .text_size(crate::ui::typography::sm())
                             .truncate()
                             .text_color(rgb(p.muted))
                             .child(self.message.clone().unwrap_or_default()),

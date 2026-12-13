@@ -34,6 +34,8 @@ pub struct Screenshots {
     anchor: Option<usize>,
     /// The grid is one tab stop; arrows move `cursor` by cell or by row.
     cells_focus: gpui::FocusHandle,
+    /// Refresh / Delete / Open folder: one Tab, arrows inside.
+    top_focus: gpui::FocusHandle,
     cursor: Option<usize>,
     images: HashMap<usize, Arc<RenderImage>>,
     failed: HashSet<usize>,
@@ -99,6 +101,7 @@ impl Screenshots {
             selection: Default::default(),
             anchor: None,
             cells_focus: cx.focus_handle().tab_stop(true),
+            top_focus: cx.focus_handle(),
             cursor: None,
             images: HashMap::new(),
             failed: HashSet::new(),
@@ -144,6 +147,20 @@ impl Screenshots {
             self.clear_images(cx);
         }
         cx.notify();
+    }
+    /// Where the gallery reads from (`folder_watch`).
+    pub(crate) fn watched_folder(&self) -> crate::folder_watch::Locate {
+        let store = self.store.clone();
+        Box::new(move || store.folder().ok())
+    }
+    /// The folder changed outside the launcher; `false` to be told again later
+    /// (a reload closes the open viewer).
+    pub(crate) fn folder_changed(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.busy || self.menu.is_some() || self.rename.is_some() || self.selected.is_some() {
+            return false;
+        }
+        self.refresh(cx);
+        true
     }
     /// Re-reads the folder while the gallery stays on screen (no `busy`, no
     /// cleared thumbnails); an unchanged folder leaves everything as it was,
@@ -546,6 +563,22 @@ impl Screenshots {
         }
         cx.notify();
     }
+    /// What a drag out of the grid carries: the selection when `name` is part of it.
+    fn dragged_paths(&self, name: &str) -> Vec<std::path::PathBuf> {
+        let names: Vec<&String> = if self.selection.contains(name) {
+            self.selection.iter().collect()
+        } else {
+            self.rows
+                .iter()
+                .map(|row| &row.name)
+                .filter(|row| *row == name)
+                .collect()
+        };
+        names
+            .into_iter()
+            .filter_map(|name| self.store.image_path(name).ok())
+            .collect()
+    }
     /// The file manager opens the folder with the screenshot selected.
     fn reveal(&mut self, cx: &mut Context<Self>) {
         let Some(name) = self.single() else {
@@ -788,8 +821,13 @@ impl Screenshots {
                                     cx.stop_propagation();
                                 },
                             ))
-                            .child(div().text_lg().child(title))
-                            .child(div().text_xs().text_color(rgb(p.muted)).child(from.clone()))
+                            .child(div().text_size(crate::ui::typography::lg()).child(title))
+                            .child(
+                                div()
+                                    .text_size(crate::ui::typography::xs())
+                                    .text_color(rgb(p.muted))
+                                    .child(from.clone()),
+                            )
                             .child(input.clone())
                             .child(
                                 div()
@@ -874,7 +912,11 @@ impl Render for Screenshots {
             .flex_col()
             .gap_3()
             .when(!cfg!(target_os = "windows"), |root| {
-                root.child(div().text_xl().child(crate::i18n::text(cx, "Capturas")))
+                root.child(
+                    div()
+                        .text_size(crate::ui::typography::xl())
+                        .child(crate::i18n::text(cx, "Capturas")),
+                )
             })
             .child(
                 gpui::canvas(
@@ -893,7 +935,7 @@ impl Render for Screenshots {
                 .size_full(),
             )
             .child(
-                div()
+                crate::ui::zone::zone(div(), &self.top_focus)
                     .debug_selector(|| "screenshots-toolbar".into())
                     .flex()
                     .flex_wrap()
@@ -903,7 +945,7 @@ impl Render for Screenshots {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .text_sm()
+                            .text_size(crate::ui::typography::sm())
                             .text_color(rgb(p.muted))
                             .child(crate::i18n::localized_format!(
                                 cx,
@@ -972,16 +1014,17 @@ impl Render for Screenshots {
                                         )
                                     } else {
                                         preview.child(
-                                            div().text_xs().text_color(rgb(p.muted)).child(
-                                                crate::i18n::text(
+                                            div()
+                                                .text_size(crate::ui::typography::xs())
+                                                .text_color(rgb(p.muted))
+                                                .child(crate::i18n::text(
                                                     cx,
                                                     if this.failed.contains(&i) {
                                                         "Preview unavailable"
                                                     } else {
                                                         "Cargando…"
                                                     },
-                                                ),
-                                            ),
+                                                )),
                                         )
                                     };
                                     strip = strip.child(
@@ -994,6 +1037,23 @@ impl Render for Screenshots {
                                         )
                                         .debug_selector(move || format!("screenshot-card-{i}"))
                                         .tab_stop(false)
+                                        .map(|card| {
+                                            let count = if this.selection.contains(&entry.name) {
+                                                this.selection.len()
+                                            } else {
+                                                1
+                                            };
+                                            let (pane, name) =
+                                                (cx.entity().downgrade(), entry.name.clone());
+                                            crate::ui::file_drag::draggable(
+                                                card,
+                                                crate::ui::file_drag::label(&entry.name, count, cx),
+                                                move |cx| {
+                                                    pane.read_with(cx, |pane, _| pane.dragged_paths(&name))
+                                                        .unwrap_or_default()
+                                                },
+                                            )
+                                        })
                                         .on_mouse_down(
                                             gpui::MouseButton::Right,
                                             cx.listener(
@@ -1037,7 +1097,7 @@ impl Render for Screenshots {
                                                 .w_full()
                                                 .px_2()
                                                 .py_1()
-                                                .text_xs()
+                                                .text_size(crate::ui::typography::xs())
                                                 .text_ellipsis()
                                                 .overflow_hidden()
                                                 .child(entry.name.clone()),
@@ -1070,28 +1130,31 @@ impl Render for Screenshots {
                 )
             });
         if self.rows.is_empty() {
-            root = root.child(div().text_sm().text_color(rgb(p.muted)).child(
-                crate::ui::progress::busy_or(
-                    self.busy,
-                    "screenshots-loading",
-                    crate::i18n::text(
+            root = root.child(
+                div()
+                    .text_size(crate::ui::typography::sm())
+                    .text_color(rgb(p.muted))
+                    .child(crate::ui::progress::busy_or(
+                        self.busy,
+                        "screenshots-loading",
+                        crate::i18n::text(
+                            cx,
+                            if self.busy {
+                                "Cargando…"
+                            } else if !self.search.query.trim().is_empty() {
+                                "Sin resultados"
+                            } else {
+                                "No screenshots yet. Take one in Minecraft with F2."
+                            },
+                        ),
                         cx,
-                        if self.busy {
-                            "Cargando…"
-                        } else if !self.search.query.trim().is_empty() {
-                            "Sin resultados"
-                        } else {
-                            "No screenshots yet. Take one in Minecraft with F2."
-                        },
-                    ),
-                    cx,
-                ),
-            ));
+                    )),
+            );
         }
         if let Some(message) = &self.message {
             root = root.child(
                 div()
-                    .text_sm()
+                    .text_size(crate::ui::typography::sm())
                     .text_color(rgb(p.warning))
                     .child(crate::i18n::text(cx, message)),
             );
@@ -1100,7 +1163,7 @@ impl Render for Screenshots {
             root = root.child(
                 div()
                     .debug_selector(|| "screenshots-notice".into())
-                    .text_sm()
+                    .text_size(crate::ui::typography::sm())
                     .text_color(rgb(p.muted))
                     .child(crate::i18n::shown(cx, &notice)),
             );

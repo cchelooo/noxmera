@@ -124,7 +124,7 @@ impl WorldManager {
             .border_1()
             .border_color(rgb(p.border));
         if dialog.list.is_empty() {
-            list = list.child(div().p_3().text_sm().text_color(rgb(p.muted)).child(tr(
+            list = list.child(div().p_3().text_size(crate::ui::typography::sm()).text_color(rgb(p.muted)).child(tr(
                 cx,
                 "No backups yet. Noxmera makes one before updating a Global pack or applying Sync.",
                 "Todavía no hay copias. Noxmera hace una antes de actualizar un pack de Global o aplicar Sync.",
@@ -148,14 +148,23 @@ impl WorldManager {
                             .min_w_0()
                             .flex()
                             .flex_col()
-                            .child(div().text_sm().truncate().child(when(backup.created)))
-                            .child(div().text_xs().text_color(rgb(p.muted)).truncate().child(
-                                format!(
-                                    "{} | {}",
-                                    reason_label(backup.reason, cx),
-                                    size(backup.size)
-                                ),
-                            )),
+                            .child(
+                                div()
+                                    .text_size(crate::ui::typography::sm())
+                                    .truncate()
+                                    .child(when(backup.created)),
+                            )
+                            .child(
+                                div()
+                                    .text_size(crate::ui::typography::xs())
+                                    .text_color(rgb(p.muted))
+                                    .truncate()
+                                    .child(format!(
+                                        "{} | {}",
+                                        reason_label(backup.reason, cx),
+                                        size(backup.size)
+                                    )),
+                            ),
                     )
                     .child(button(
                         ("world-backup-restore", index),
@@ -204,14 +213,14 @@ impl WorldManager {
                                     }
                                 },
                             ))
-                            .child(div().text_lg().truncate().child(
+                            .child(div().text_size(crate::ui::typography::lg()).truncate().child(
                                 if crate::i18n::is_english(cx) {
                                     format!("Backups of “{}”", dialog.world)
                                 } else {
                                     format!("Copias de «{}»", dialog.world)
                                 },
                             ))
-                            .child(div().text_sm().text_color(rgb(p.muted)).child(tr(
+                            .child(div().text_size(crate::ui::typography::sm()).text_color(rgb(p.muted)).child(tr(
                                 cx,
                                 "Restoring replaces the world; the current one is backed up first and moved to the trash, so nothing is lost.",
                                 "Restaurar reemplaza el mundo; el actual se copia antes y va a la papelera, así que no se pierde nada.",

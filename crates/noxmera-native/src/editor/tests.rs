@@ -168,6 +168,44 @@ async fn personal_sync_is_in_general_for_every_loader_and_preserves_the_settings
     }
 }
 #[gpui::test]
+fn the_list_on_screen_follows_its_folder(cx: &mut gpui::TestAppContext) {
+    let root = tempfile::tempdir().unwrap();
+    let view = fixture(cx, root.path(), Some("fabric"));
+    cx.run_until_parked();
+    let store = InstanceStore::new(noxmera_core::LauncherPaths::new(root.path()));
+    let folder = store.directory("Fixture").unwrap().join("resourcepacks");
+    std::fs::create_dir_all(&folder).unwrap();
+    let tick = |cx: &mut gpui::TestAppContext| {
+        for _ in 0..3 {
+            cx.executor()
+                .advance_clock(std::time::Duration::from_millis(500));
+            cx.run_until_parked();
+        }
+    };
+    let total = |cx: &mut gpui::TestAppContext| {
+        view.read_with(cx, |this, cx| {
+            this.resources.as_ref().unwrap().read(cx).list_total()
+        })
+        .unwrap()
+    };
+    // Nobody looks at it yet.
+    std::fs::write(folder.join("a.zip"), b"a").unwrap();
+    tick(cx);
+    view.update(cx, |this, window, cx| {
+        this.open_section(Section::Resources, window, cx)
+    })
+    .unwrap();
+    cx.run_until_parked();
+    assert_eq!(total(cx), 1);
+    tick(cx);
+    std::fs::write(folder.join("b.zip"), b"b").unwrap();
+    tick(cx);
+    assert_eq!(total(cx), 2, "added from outside");
+    std::fs::remove_file(folder.join("a.zip")).unwrap();
+    tick(cx);
+    assert_eq!(total(cx), 1, "deleted from outside");
+}
+#[gpui::test]
 fn game_buttons_stay_fixed_across_tabs_selection_messages_languages_and_sizes(
     cx: &mut gpui::TestAppContext,
 ) {
@@ -1018,4 +1056,65 @@ fn general_and_java_drafts_validate_and_persist_together(cx: &mut gpui::TestAppC
             assert!(this.settings_scroll.bounds().bottom() < px(420.));
         })
         .unwrap();
+}
+#[gpui::test]
+fn tab_goes_sections_list_search_buttons_and_game_controls(cx: &mut gpui::TestAppContext) {
+    let root = tempfile::tempdir().unwrap();
+    let window = fixture(cx, root.path(), Some("fabric"));
+    cx.update(|cx| {
+        cx.bind_keys([
+            gpui::KeyBinding::new("tab", crate::FocusNext, None),
+            gpui::KeyBinding::new("shift-tab", crate::FocusPrevious, None),
+        ])
+    });
+    cx.run_until_parked();
+    let store = InstanceStore::new(noxmera_core::LauncherPaths::new(root.path()));
+    let mods = store.directory("Fixture").unwrap().join("mods");
+    std::fs::create_dir_all(&mods).unwrap();
+    for name in ["a.jar", "b.jar"] {
+        std::fs::write(mods.join(name), b"fixture").unwrap();
+    }
+    window
+        .update(cx, |this, window, cx| {
+            this.open_section(Section::Mods, window, cx);
+            this.mods.update(cx, |mods, cx| mods.folder_changed(cx));
+            window.focus(&this.nav_focus, cx);
+        })
+        .unwrap();
+    let press = |cx: &mut gpui::TestAppContext, keys: &str| {
+        cx.run_until_parked();
+        cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
+            .unwrap();
+        cx.simulate_keystrokes(window.into(), keys);
+        cx.run_until_parked();
+        cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
+            .unwrap();
+        window
+            .update(cx, |this, window, cx| {
+                if this.nav_focus.is_focused(window) {
+                    "sections"
+                } else if this.game_focus.contains_focused(window, cx) {
+                    "game"
+                } else {
+                    this.mods.read(cx).keyboard_spot(window, cx)
+                }
+            })
+            .unwrap()
+    };
+    // As the user drew it (12/12): sections, list, search, buttons, game.
+    assert_eq!(press(cx, "tab"), "rows");
+    assert_eq!(
+        press(cx, "up"),
+        "header",
+        "the titles sit above the first row"
+    );
+    assert_eq!(press(cx, "down"), "rows");
+    assert_eq!(press(cx, "tab"), "search");
+    assert_eq!(press(cx, "tab"), "buttons");
+    assert_eq!(press(cx, "down"), "buttons", "arrows stay in the column");
+    assert_eq!(press(cx, "tab"), "game");
+    assert_eq!(press(cx, "right"), "game");
+    assert_eq!(press(cx, "tab"), "sections", "and round again");
+    assert_eq!(press(cx, "shift-tab"), "game");
+    assert_eq!(press(cx, "shift-tab"), "buttons");
 }

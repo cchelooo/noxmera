@@ -298,6 +298,9 @@ impl Section {
 
 pub struct SodiumModsSettings {
     focus: FocusHandle,
+    /// Keyboard zones (options, tabs, list, footer).
+    zones: crate::sync::layout::Zones,
+    zones_selector: FocusHandle,
     paths: LauncherPaths,
     game: noxmera_core::game::GameLauncher,
     sections: Vec<Section>,
@@ -330,6 +333,8 @@ impl SodiumModsSettings {
             .collect();
         let mut this = Self {
             focus: cx.focus_handle(),
+            zones: crate::sync::layout::Zones::new(cx),
+            zones_selector: cx.focus_handle(),
             paths: paths.clone(),
             game,
             sections,
@@ -618,7 +623,8 @@ impl SodiumModsSettings {
     /// The two mods side by side; the selected one fills with the selection color.
     fn mod_selector(&self, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
         let palette = theme::palette(cx);
-        let mut selector = div()
+        // Sodium and Sodium Extra: one Tab, ←→ between them.
+        let mut selector = crate::ui::zone::zone(div(), &self.zones_selector)
             .id("sodium-mod-selector")
             .flex()
             .gap_2()
@@ -691,9 +697,22 @@ impl Render for SodiumModsSettings {
         let kind = self.selected;
         let [_, tab_id, _, _, list_id] = kind.ids();
         let section = self.section(kind);
-        let mut tabs = crate::sync::layout::tab_strip(cx);
+        let ring = self.zones.ring(window);
+        let mut tabs = self.zones.tabs(
+            crate::sync::layout::tab_strip(cx),
+            section.tab,
+            kind.tabs().len(),
+            move |this: &mut Self, index, _, cx| {
+                if !this.busy {
+                    this.section_mut(kind).tab = index;
+                    this.scroll = UniformListScrollHandle::new();
+                }
+                cx.notify();
+            },
+            cx,
+        );
         for (index, label) in kind.tabs().iter().enumerate() {
-            tabs = tabs.child(crate::sync::layout::tab(
+            let tab = crate::sync::layout::tab(
                 (tab_id, index),
                 crate::i18n::text(cx, label),
                 section.tab == index,
@@ -703,6 +722,12 @@ impl Render for SodiumModsSettings {
                     this.scroll = UniformListScrollHandle::new();
                     cx.notify();
                 },
+                cx,
+            );
+            tabs = tabs.child(crate::ui::panels::tab_ring(
+                tab,
+                section.tab == index,
+                ring,
                 cx,
             ));
         }
@@ -749,21 +774,27 @@ impl Render for SodiumModsSettings {
             ),
             crate::sync::live::existing_hint(cx),
         );
-        let list = gpui::uniform_list(
-            list_id,
-            rows.len(),
-            cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
-                range.map(|r| this.row(rows[r], cx)).collect()
-            }),
-        )
-        .flex_1()
-        .min_h_0()
-        .px_2()
-        .border_1()
-        .border_t_0()
-        .border_color(rgb(palette.border))
-        .bg(rgb(palette.panel))
-        .with_tracked_scrollbars(&self.scroll);
+        let list = self
+            .zones
+            .list(
+                gpui::uniform_list(
+                    list_id,
+                    rows.len(),
+                    cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
+                        range.map(|r| this.row(rows[r], cx)).collect()
+                    }),
+                ),
+                &self.scroll,
+                false,
+            )
+            .flex_1()
+            .min_h_0()
+            .px_2()
+            .border_1()
+            .border_t_0()
+            .border_color(rgb(palette.border))
+            .bg(rgb(palette.panel))
+            .with_tracked_scrollbars(&self.scroll);
         let mut root = crate::sync::layout::body("sodium-mods-settings", &self.focus, cx)
             .on_action(|_: &crate::CloseWindow, window, cx| {
                 window.remove_window();
@@ -771,15 +802,15 @@ impl Render for SodiumModsSettings {
             })
             .on_key_down(crate::shortcuts::close_on_escape)
             .when(!cfg!(target_os = "windows"), |root| {
-                root.child(div().text_xl().child(title.clone()))
+                root.child(div().text_size(crate::ui::typography::xl()).child(title.clone()))
             })
             .child(crate::sync::layout::header(cx))
             .child(self.mod_selector(cx))
-            .child(crate::sync::live::options(new, existing, live))
+            .child(self.zones.options(crate::sync::live::options(new, existing, live)))
             .when(apply_existing, |root| {
                 root.child(
                     div()
-                        .text_xs()
+                        .text_size(crate::ui::typography::xs())
                         .text_color(rgb(palette.muted))
                         .child(crate::i18n::text(
                             cx,
@@ -788,9 +819,10 @@ impl Render for SodiumModsSettings {
                 )
             })
             .child(crate::sync::layout::tabbed(tabs, list))
-            .children(self.message.clone().map(|m| div().text_sm().child(m)))
+            .children(self.message.clone().map(|m| div().text_size(crate::ui::typography::sm()).child(m)))
             .child(
                 crate::sync::layout::footer()
+                    .child(crate::sync::layout::footer_zone(&self.zones.footer)
                     .child(button(
                         "sodium-load",
                         crate::i18n::text(cx, kind.load_label()),
@@ -807,7 +839,7 @@ impl Render for SodiumModsSettings {
                             this.message = None;
                         },
                         cx,
-                    ))
+                    )))
                     .child(div().flex_1())
                     .child(crate::sync::layout::save(
                         "sodium-save",

@@ -121,8 +121,10 @@ impl Launcher {
             window.remove_window();
             cx.stop_propagation();
         })
-        .on_action(|_: &crate::FocusNext, window, cx| window.focus_next(cx))
-        .on_action(|_: &crate::FocusPrevious, window, cx| window.focus_prev(cx))
+        .on_action(|_: &crate::FocusNext, window, cx| crate::ui::zone::focus_next(window, cx))
+        .on_action(|_: &crate::FocusPrevious, window, cx| {
+            crate::ui::zone::focus_previous(window, cx)
+        })
         .on_action(
             cx.listener(|this, _: &crate::OpenSpotlight, window, cx| {
                 this.open_spotlight(window, cx)

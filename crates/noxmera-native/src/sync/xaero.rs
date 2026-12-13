@@ -18,6 +18,8 @@ use std::collections::BTreeMap;
 
 pub struct XaeroSettings {
     focus: FocusHandle,
+    /// Keyboard zones (options, tabs, list, footer).
+    zones: crate::sync::layout::Zones,
     live: gpui::Entity<crate::sync::live::LiveToggle>,
     recording: Option<String>,
     capture_task: Option<Task<()>>,
@@ -46,6 +48,7 @@ impl XaeroSettings {
     ) -> Self {
         let mut this = Self {
             focus: cx.focus_handle(),
+            zones: crate::sync::layout::Zones::new(cx),
             live: cx.new(|_| {
                 crate::sync::live::LiveToggle::new(
                     paths.clone(),
@@ -426,18 +429,32 @@ impl Render for XaeroSettings {
         if window.focused(cx).is_none() {
             self.focus.focus(window, cx);
         }
-        let mut tabs = crate::sync::layout::tab_strip(cx);
-        for (index, (category, label)) in [
+        let categories = [
             (Category::Minimap, "Minimap"),
             (Category::Radar, "Radar"),
             (Category::Waypoints, "Waypoints"),
             (Category::WorldMap, "World Map"),
             (Category::Keybinds, "Keybinds"),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            tabs = tabs.child(crate::sync::layout::tab(
+        ];
+        let ring = self.zones.ring(window);
+        let mut tabs = self.zones.tabs(
+            crate::sync::layout::tab_strip(cx),
+            categories
+                .iter()
+                .position(|(c, _)| *c == self.category)
+                .unwrap_or(0),
+            categories.len(),
+            move |this: &mut Self, index, _, cx| {
+                if !this.busy {
+                    this.category = categories[index].0;
+                    this.scroll = UniformListScrollHandle::new();
+                }
+                cx.notify();
+            },
+            cx,
+        );
+        for (index, (category, label)) in categories.into_iter().enumerate() {
+            let tab = crate::sync::layout::tab(
                 ("xaero-tab", index),
                 crate::i18n::text(cx, label),
                 self.category == category,
@@ -447,6 +464,12 @@ impl Render for XaeroSettings {
                     this.scroll = UniformListScrollHandle::new();
                     cx.notify();
                 },
+                cx,
+            );
+            tabs = tabs.child(crate::ui::panels::tab_ring(
+                tab,
+                self.category == category,
+                ring,
                 cx,
             ));
         }
@@ -471,7 +494,7 @@ impl Render for XaeroSettings {
                     this.bind("key.keyboard.tab".into(), cx);
                     cx.stop_propagation();
                 } else {
-                    window.focus_next(cx);
+                    crate::ui::zone::focus_next(window, cx);
                 }
                 cx.stop_propagation();
             }))
@@ -480,7 +503,7 @@ impl Render for XaeroSettings {
                     this.bind("key.keyboard.tab".into(), cx);
                     cx.stop_propagation();
                 } else {
-                    window.focus_prev(cx);
+                    crate::ui::zone::focus_previous(window, cx);
                 }
                 cx.stop_propagation();
             }))
@@ -543,20 +566,20 @@ impl Render for XaeroSettings {
                 },
             ));
         root = root
-            .when(!cfg!(target_os = "windows"), |root| root.child(div().text_xl().child(crate::i18n::text(cx, "Xaero's Settings"))))
+            .when(!cfg!(target_os = "windows"), |root| root.child(div().text_size(crate::ui::typography::xl()).child(crate::i18n::text(cx, "Xaero's Settings"))))
             .child(crate::sync::layout::header(cx))
-            .child(crate::sync::live::options(crate::sync::live::hinted(checkbox("xaero-future", crate::i18n::text(cx, "Apply to new instances"), self.profile.enabled, self.busy,
+            .child(self.zones.options(crate::sync::live::options(crate::sync::live::hinted(checkbox("xaero-future", crate::i18n::text(cx, "Apply to new instances"), self.profile.enabled, self.busy,
                 |this, _, cx| { this.profile.enabled = !this.profile.enabled; cx.notify(); }, cx), crate::sync::live::new_hint(cx)), crate::sync::live::hinted(checkbox("xaero-existing", crate::i18n::text(cx, "Apply to already created instances"), self.apply_existing, self.busy,
-                |this, _, cx| { this.apply_existing = !this.apply_existing; cx.notify(); }, cx), crate::sync::live::existing_hint(cx)), self.live.clone()))
-            .when(self.apply_existing, |root| root.child(div().text_xs().text_color(rgb(palette.muted)).child(crate::i18n::text(cx,
+                |this, _, cx| { this.apply_existing = !this.apply_existing; cx.notify(); }, cx), crate::sync::live::existing_hint(cx)), self.live.clone())))
+            .when(self.apply_existing, |root| root.child(div().text_size(crate::ui::typography::xs()).text_color(rgb(palette.muted)).child(crate::i18n::text(cx,
                 "On Save, applies this profile to existing instances. Running instances are skipped."))))
-            .child(crate::sync::layout::tabbed(tabs, gpui::uniform_list("xaero-fields", rows.len(), cx.processor(move |this, range: std::ops::Range<usize>, _, cx|
-                range.map(|r| this.row(rows[r], cx)).collect())).flex_1().min_h_0().px_2().border_1().border_t_0().border_color(rgb(palette.border)).bg(rgb(palette.panel)).with_tracked_scrollbars(&self.scroll)))
-            .children(self.message.clone().map(|m| div().text_sm().child(m)))
+            .child(crate::sync::layout::tabbed(tabs, self.zones.list(gpui::uniform_list("xaero-fields", rows.len(), cx.processor(move |this, range: std::ops::Range<usize>, _, cx|
+                range.map(|r| this.row(rows[r], cx)).collect())), &self.scroll, self.recording.is_some()).flex_1().min_h_0().px_2().border_1().border_t_0().border_color(rgb(palette.border)).bg(rgb(palette.panel)).with_tracked_scrollbars(&self.scroll)))
+            .children(self.message.clone().map(|m| div().text_size(crate::ui::typography::sm()).child(m)))
             .child(crate::sync::layout::footer()
-                .child(button("xaero-load", if self.category == Category::Keybinds { crate::i18n::text(cx,"Load options.txt").to_string() } else { crate::i18n::localized_format!(cx,"Load {} config","Cargar configuración de {}",crate::i18n::text(cx,self.category.component().label())) }, self.busy, |this, _, cx| this.import(cx), cx))
+                .child(crate::sync::layout::footer_zone(&self.zones.footer).child(button("xaero-load", if self.category == Category::Keybinds { crate::i18n::text(cx,"Load options.txt").to_string() } else { crate::i18n::localized_format!(cx,"Load {} config","Cargar configuración de {}",crate::i18n::text(cx,self.category.component().label())) }, self.busy, |this, _, cx| this.import(cx), cx))
                 .child(button("xaero-defaults", crate::i18n::text(cx, "Defaults"), self.busy,
-                    |this, _, cx| { this.set_profile(Profile::default(), cx); this.message = None; }, cx))
+                    |this, _, cx| { this.set_profile(Profile::default(), cx); this.message = None; }, cx)))
                 .child(div().flex_1())
                 .child(crate::sync::layout::save("xaero-save", self.busy, |this, _, cx| this.save(cx), cx)));
         if let Some(progress) = &self.progress {
@@ -609,11 +632,11 @@ impl Render for XaeroSettings {
                                 .bg(rgb(palette.panel))
                                 .border_1()
                                 .border_color(rgb(palette.muted))
-                                .child(div().text_lg().child(label))
+                                .child(div().text_size(crate::ui::typography::lg()).child(label))
                                 .child(
                                     div()
                                         .text_center()
-                                        .text_sm()
+                                        .text_size(crate::ui::typography::sm())
                                         .text_color(rgb(palette.muted))
                                         .child(crate::i18n::text(
                                             cx,

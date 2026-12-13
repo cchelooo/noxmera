@@ -336,7 +336,7 @@ impl ModBrowser {
         ] {
             let mut caption = div()
                 .id(label)
-                .text_xs()
+                .text_size(crate::ui::typography::xs())
                 .text_color(rgb(p.muted))
                 .child(crate::i18n::text(cx, label));
             if label == "Category" && exclusions {
@@ -376,7 +376,7 @@ impl ModBrowser {
                     .child(
                         div()
                             .id("catalog-environment-caption")
-                            .text_xs()
+                            .text_size(crate::ui::typography::xs())
                             .text_color(rgb(p.muted))
                             .tooltip(crate::ui::tooltip::description(hint))
                             .tooltip_show_delay(crate::ui::tooltip::DELAY)
@@ -459,7 +459,7 @@ impl ModBrowser {
         if self.filters.loading_categories {
             row = row.child(
                 div()
-                    .text_xs()
+                    .text_size(crate::ui::typography::xs())
                     .text_color(rgb(p.muted))
                     .child(crate::i18n::text(cx, "Loading categories…")),
             );
@@ -474,7 +474,7 @@ impl ModBrowser {
                     .gap_2()
                     .child(
                         div()
-                            .text_xs()
+                            .text_size(crate::ui::typography::xs())
                             .text_color(rgb(p.warning))
                             .child(crate::i18n::shown(cx, &error)),
                     )
@@ -524,7 +524,7 @@ impl ModBrowser {
                     .flex()
                     .items_center()
                     .gap_1()
-                    .text_xs()
+                    .text_size(crate::ui::typography::xs())
                     .text_color(rgb(if excluded { p.danger } else { p.text }))
                     .child(text)
                     .child(div().text_color(rgb(p.muted)).child("✕")),
@@ -542,7 +542,7 @@ impl ModBrowser {
                 .px_2()
                 .flex()
                 .items_center()
-                .text_xs()
+                .text_size(crate::ui::typography::xs())
                 .text_color(rgb(p.muted))
                 .child(crate::i18n::text(cx, "Clear filters")),
             );
@@ -552,7 +552,7 @@ impl ModBrowser {
         if self.filters.loading {
             row = row.child(
                 div()
-                    .text_xs()
+                    .text_size(crate::ui::typography::xs())
                     .text_color(rgb(p.muted))
                     .child(crate::i18n::text(cx, "Loading Minecraft versions…")),
             );
@@ -567,7 +567,7 @@ impl ModBrowser {
                     .gap_2()
                     .child(
                         div()
-                            .text_xs()
+                            .text_size(crate::ui::typography::xs())
                             .text_color(rgb(p.warning))
                             .child(crate::i18n::shown(cx, &error)),
                     )

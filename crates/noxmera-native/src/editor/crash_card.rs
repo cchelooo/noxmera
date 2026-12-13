@@ -365,7 +365,13 @@ impl InstanceEditor {
                     .flex()
                     .items_center()
                     .gap_2()
-                    .child(div().flex_1().min_w_0().text_sm().child(title))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .text_size(crate::ui::typography::sm())
+                            .child(title),
+                    )
                     .child(button(
                         "crash-assistant-hide",
                         tr(cx, "Hide", "Ocultar"),
@@ -383,7 +389,7 @@ impl InstanceEditor {
             card = card.child(
                 div()
                     .id("crash-assistant-cause")
-                    .text_sm()
+                    .text_size(crate::ui::typography::sm())
                     .text_color(rgb(p.text))
                     .child(explain(cause, cx)),
             );
@@ -400,14 +406,19 @@ impl InstanceEditor {
                     })
                     .collect::<Vec<_>>()
                     .join(", ");
-                card = card.child(div().text_sm().text_color(rgb(p.muted)).child(names));
+                card = card.child(
+                    div()
+                        .text_size(crate::ui::typography::sm())
+                        .text_color(rgb(p.muted))
+                        .child(names),
+                );
             }
         }
         if analysis.mojang_rate_limited {
             card = card.child(
                 div()
                     .id("crash-assistant-429")
-                    .text_sm()
+                    .text_size(crate::ui::typography::sm())
                     .text_color(rgb(p.muted))
                     .child(rate_limit_notice(analysis, cx)),
             );

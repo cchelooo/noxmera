@@ -16,6 +16,13 @@ Changes, each marked `Noxmera:` or described here:
   `Selected GPU: <name>; vendor_id=…; device_id=…`, instead of `Using GPU:` for
   every adapter tried. `noxmera-native/src/diagnostics.rs` strips that line from
   error reports unless the user opts in to sharing hardware.
+- `directx_devices.rs` `get_adapter`: who draws comes from `NOXMERA_RENDERER`
+  (`gpu`, `cpu`, `auto`; set by the launcher from Settings → Advanced). `cpu` uses
+  the WARP adapter; `auto` keeps the first adapter unless it has under 1 GiB of
+  dedicated memory (an integrated GPU drawing from system RAM), and then uses WARP.
+  Either falls back to the hardware adapters if WARP cannot be created. Measured at
+  rest: NVIDIA 66 MiB private, WARP 22, Intel Arc 204–212
+  (docs/performance/RAM_OTHER_LAUNCHERS_2026-12-11.md).
 - `directx_renderer.rs`, `shaders.hlsl`, `build.rs`: no depth buffer. Upstream 0.3.0
   gives every window a D32 depth buffer and draws opaque rectangles first, front to
   back, so covered pixels are not painted twice. At 944×632 that cost 8.8 MB of GPU

@@ -27,7 +27,7 @@ fn account_action(
         .flex()
         .items_center()
         .justify_center()
-        .text_sm()
+        .text_size(crate::ui::typography::sm())
         .child(
             div()
                 .debug_selector(move || format!("{}-label-{}", id.0, id.1))
@@ -51,11 +51,14 @@ impl Accounts {
         let p = theme::palette(cx);
         self.ensure_fallback_head();
         let mut root = div().w_full().min_w_0().flex().flex_col().gap_3().child(
-            div().text_sm().text_color(rgb(p.muted)).child(text(
-                cx,
-                "Choose the account used for new launches.",
-                "Elige la cuenta para los próximos lanzamientos.",
-            )),
+            div()
+                .text_size(crate::ui::typography::sm())
+                .text_color(rgb(p.muted))
+                .child(text(
+                    cx,
+                    "Choose the account used for new launches.",
+                    "Elige la cuenta para los próximos lanzamientos.",
+                )),
         );
         if let Some(current) = &self.current {
             for (index, account) in current.saved.iter().enumerate() {
@@ -99,15 +102,22 @@ impl Accounts {
                         div()
                             .w_full()
                             .truncate()
-                            .font_family(crate::ui::typography::DISPLAY)
-                            .text_size(px(crate::ui::typography::DISPLAY_LABEL))
-                            .line_height(px(16.))
+                            .map(crate::ui::typography::title(
+                                crate::ui::typography::DISPLAY_LABEL,
+                                16.,
+                                cx,
+                            ))
                             .child(account.name.clone()),
                     )
-                    .child(div().text_sm().text_color(rgb(p.muted)).child(format!(
-                        "{}: {duration}",
-                        text(cx, "Total time played", "Tiempo total jugado")
-                    )))
+                    .child(
+                        div()
+                            .text_size(crate::ui::typography::sm())
+                            .text_color(rgb(p.muted))
+                            .child(format!(
+                                "{}: {duration}",
+                                text(cx, "Total time played", "Tiempo total jugado")
+                            )),
+                    )
                     .child(
                         crate::ui::button::control(
                             ("copy-account-uuid", index),
@@ -124,7 +134,7 @@ impl Accounts {
                         .bg(rgb(p.panel))
                         .w_full()
                         .truncate()
-                        .text_xs()
+                        .text_size(crate::ui::typography::xs())
                         .text_color(rgb(p.muted))
                         .child(format!("UUID: {}", account.uuid)),
                     );
@@ -200,7 +210,7 @@ impl Accounts {
                 );
             }
             if current.saved.is_empty() {
-                root = root.child(div().text_sm().child(text(
+                root = root.child(div().text_size(crate::ui::typography::sm()).child(text(
                     cx,
                     "No saved accounts. Sign in to add one.",
                     "No hay cuentas guardadas. Inicia sesión para añadir una.",
@@ -209,12 +219,12 @@ impl Accounts {
             if let Some(error) = &current.time_error {
                 root = root.child(
                     div()
-                        .text_xs()
+                        .text_size(crate::ui::typography::xs())
                         .text_color(rgb(p.warning))
                         .child(crate::i18n::shown(cx, &error)),
                 );
             }
         }
-        root.child(div().text_xs().text_color(rgb(p.muted)).child(text(cx, "Account changes apply immediately. Signing out removes only that saved session.", "Los cambios de cuentas se aplican al instante. Cerrar sesión elimina solo esa sesión guardada.")))
+        root.child(div().text_size(crate::ui::typography::xs()).text_color(rgb(p.muted)).child(text(cx, "Account changes apply immediately. Signing out removes only that saved session.", "Los cambios de cuentas se aplican al instante. Cerrar sesión elimina solo esa sesión guardada.")))
     }
 }

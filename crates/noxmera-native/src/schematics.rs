@@ -41,7 +41,7 @@ impl Render for DraggedSchematics {
             .border_color(rgb(p.action))
             .bg(rgb(p.panel))
             .text_color(rgb(p.text))
-            .text_sm()
+            .text_size(crate::ui::typography::sm())
             .child(label)
     }
 }
@@ -114,6 +114,8 @@ pub struct SchematicManager {
     scroll: UniformListScrollHandle,
     /// The rows are one tab stop; arrows move `cursor` (`list_keys`).
     rows_focus: FocusHandle,
+    /// The column of buttons: one zone, after the search in the Tab order.
+    buttons_focus: FocusHandle,
     cursor: Option<usize>,
     view_width: f32,
 }
@@ -152,6 +154,7 @@ impl SchematicManager {
             menu_focus: cx.focus_handle(),
             scroll: UniformListScrollHandle::new(),
             rows_focus: cx.focus_handle().tab_stop(true),
+            buttons_focus: cx.focus_handle(),
             cursor: None,
             view_width: 0.,
         };
@@ -196,6 +199,20 @@ impl SchematicManager {
             });
         }));
         cx.notify();
+    }
+    /// Where the list reads from (`folder_watch`).
+    pub(crate) fn watched_folder(&self) -> crate::folder_watch::Locate {
+        let store = self.store.clone();
+        let folder = self.folder.clone();
+        Box::new(move || store.location(&folder))
+    }
+    /// The folder changed outside the launcher; `false` to be told again later.
+    pub(crate) fn folder_changed(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.busy || self.menu.is_some() || self.dialog.is_some() {
+            return false;
+        }
+        self.refresh(cx);
+        true
     }
     /// Re-reads the folder without marking the pane busy, so the buttons do
     /// not flash; an unchanged folder leaves the list untouched.
@@ -461,15 +478,25 @@ impl SchematicManager {
             return;
         }
         let folder = self.folder.clone();
-        let english = crate::i18n::is_english(cx);
-        self.mutate(
-            move |store| {
-                let added = store.add(&folder, &paths)?;
-                Ok(if english {
-                    format!("Added {} file(s)", added.len())
-                } else {
-                    format!("{} archivo(s) añadidos", added.len())
-                })
+        let store = self.store.clone();
+        self.job(
+            move || {
+                let mut result = store.add(&folder, &paths)?;
+                // One file alone: just its error.
+                if result.added.is_empty() && result.refused.len() == 1 {
+                    return Err(result.refused.remove(0).1);
+                }
+                Ok(result)
+            },
+            |this, result, cx| {
+                this.busy = false;
+                this.refresh(cx);
+                this.message = Some(crate::worlds::added_message(
+                    &crate::i18n::localized_format!(cx, "Added", "Añadidos"),
+                    &result.added,
+                    &result.refused,
+                    cx,
+                ));
             },
             cx,
         );
@@ -1000,7 +1027,9 @@ impl SchematicManager {
                 // Same size as the path buttons beside it, not the container's text_xs.
                 row = row.child(
                     div()
-                        .text_size(px(crate::ui::input::FIELD_TEXT_SIZE))
+                        .text_size(crate::ui::typography::text(
+                            crate::ui::input::FIELD_TEXT_SIZE,
+                        ))
                         .text_color(rgb(p.muted))
                         .child("/"),
                 );
@@ -1174,7 +1203,7 @@ impl SchematicManager {
                                 }
                                 cx.stop_propagation();
                             }))
-                            .child(div().text_lg().child(title))
+                            .child(div().text_size(crate::ui::typography::lg()).child(title))
                             .child(body)
                             .child(
                                 div()
@@ -1284,7 +1313,10 @@ impl Render for SchematicManager {
                 .w(px(action_width))
                 .flex_shrink_0()
         };
-        let mut actions = div()
+        let mut actions = crate::ui::zone::zone(div(), &self.buttons_focus)
+            // After the search in the Tab order (group 2; Launch is 3).
+            .tab_group()
+            .tab_index(2)
             .id("schematic-actions-scroll")
             .min_h_0()
             .overflow_y_scroll()
@@ -1363,22 +1395,26 @@ impl Render for SchematicManager {
                 |this, _, cx| this.open_folder(cx),
                 cx,
             ))
-            .child(div().w_full().text_xs().text_color(rgb(p.muted)).child(
-                crate::i18n::localized_format!(
-                    cx,
-                    "{} items | {} selected",
-                    "{} elementos | {} seleccionados",
-                    self.entries.len(),
-                    selected
-                ),
-            ));
+            .child(
+                div()
+                    .w_full()
+                    .text_size(crate::ui::typography::xs())
+                    .text_color(rgb(p.muted))
+                    .child(crate::i18n::localized_format!(
+                        cx,
+                        "{} items | {} selected",
+                        "{} elementos | {} seleccionados",
+                        self.entries.len(),
+                        selected
+                    )),
+            );
         if let Some(message) = &self.message {
             actions = actions.child(
                 div()
                     .id("schematics-status")
                     .role(Role::Label)
                     .aria_label(crate::i18n::text(cx, message.as_str()))
-                    .text_sm()
+                    .text_size(crate::ui::typography::sm())
                     .text_color(rgb(p.muted))
                     .child(crate::i18n::text(cx, message.as_str())),
             );
@@ -1391,7 +1427,7 @@ impl Render for SchematicManager {
             .gap_2()
             .px_2()
             .bg(rgb(p.panel))
-            .text_xs()
+            .text_size(crate::ui::typography::xs())
             .text_color(rgb(p.muted))
             .child(
                 div()
@@ -1513,6 +1549,28 @@ impl Render for SchematicManager {
                                         item.on_drag(dragged, |drag, _, _, cx| {
                                             cx.new(|_| drag.clone())
                                         })
+                                        // Out of the window, the files are copied there.
+                                        .external_drag_payload({
+                                            let store = this.store.clone();
+                                            move |drag: &DraggedSchematics, _, _| {
+                                                let folder = store.path(&drag.from).ok()?;
+                                                let entries: Vec<_> = drag
+                                                    .names
+                                                    .iter()
+                                                    .map(|name| folder.join(name))
+                                                    .filter_map(|path| {
+                                                        let directory =
+                                                            std::fs::metadata(&path).ok()?.is_dir();
+                                                        Some((path, directory))
+                                                    })
+                                                    .collect();
+                                                (!entries.is_empty()).then(|| {
+                                                    gpui::ExternalDragPayload::Files(
+                                                        gpui::FileDragPaths::new(entries),
+                                                    )
+                                                })
+                                            }
+                                        })
                                     })
                                     // Folder rows accept dropped rows, except themselves.
                                     .map(|item| match drop_folder.clone() {
@@ -1591,7 +1649,7 @@ impl Render for SchematicManager {
                                     .when(kind_column, |view| {
                                         view.child(
                                             cell(crate::i18n::text(cx, entry.kind.label()), 130.)
-                                                .text_xs()
+                                                .text_size(crate::ui::typography::xs())
                                                 .text_color(rgb(p.muted)),
                                         )
                                     })
@@ -1605,7 +1663,7 @@ impl Render for SchematicManager {
                                                 },
                                                 80.,
                                             )
-                                            .text_xs(),
+                                            .text_size(crate::ui::typography::xs()),
                                         )
                                     })
                                     .when(
@@ -1613,7 +1671,7 @@ impl Render for SchematicManager {
                                         |view| {
                                             view.child(
                                                 cell(date(entry.modified), 130.)
-                                                    .text_xs()
+                                                    .text_size(crate::ui::typography::xs())
                                                     .text_color(rgb(p.muted)),
                                             )
                                         },
@@ -1679,7 +1737,7 @@ impl Render for SchematicManager {
                 view.child(
                     div()
                         .flex_shrink_0()
-                        .text_xs()
+                        .text_size(crate::ui::typography::xs())
                         .text_color(rgb(p.warning))
                         .child(crate::i18n::localized_format!(
                             cx,

@@ -3,6 +3,8 @@
 pub(crate) mod button;
 pub(crate) mod delete_prompt;
 pub(crate) mod description;
+/// Dragging files out to the Explorer, Discord or a browser.
+pub(crate) mod file_drag;
 pub(crate) mod input;
 pub(crate) mod key_capture;
 pub(crate) mod list_keys;
@@ -22,6 +24,8 @@ pub(crate) mod step_slider;
 pub(crate) mod titlebar;
 pub(crate) mod tooltip;
 pub(crate) mod typography;
+/// Tab from zone to zone, arrows inside one.
+pub(crate) mod zone;
 
 /// Whether `focus` should show its keyboard ring: it has focus and the last
 /// input was a key. Clicking an empty spot also focuses a zone, and that must

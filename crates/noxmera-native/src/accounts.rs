@@ -528,7 +528,7 @@ impl Render for Accounts {
                                 .id("device-user-code")
                                 .role(Role::Label)
                                 .aria_label(code.clone())
-                                .text_2xl()
+                                .text_size(crate::ui::typography::xxl())
                                 .child(code),
                         )
                     })

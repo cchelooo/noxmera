@@ -19,6 +19,9 @@ pub struct GameWindow {
     pub height: u32,
     pub fullscreen: bool,
     pub hide_launcher: bool,
+    /// Closes the main window while the game runs (frees its memory) and opens it
+    /// again when the game exits; wins over `hide_launcher`.
+    pub close_launcher: bool,
     pub quit_launcher: bool,
 }
 impl Default for GameWindow {
@@ -28,6 +31,7 @@ impl Default for GameWindow {
             height: 480,
             fullscreen: false,
             hide_launcher: false,
+            close_launcher: false,
             quit_launcher: false,
         }
     }
@@ -82,7 +86,9 @@ impl LaunchSettings {
         ExitPresentation {
             show_console,
             close_console: self.console().close_on_exit && !show_console,
-            restore_launcher: self.window().hide_launcher && !other_games && !quit_launcher,
+            restore_launcher: (self.window().hide_launcher || self.window().close_launcher)
+                && !other_games
+                && !quit_launcher,
             quit_launcher,
         }
     }
@@ -281,5 +287,34 @@ mod tests {
         let normal = settings.exit_presentation(false, false);
         assert!(normal.close_console && normal.quit_launcher);
         assert!(!normal.show_console && !normal.restore_launcher);
+    }
+    #[test]
+    fn a_launcher_closed_while_playing_comes_back_unless_it_quits_or_others_play() {
+        let closed = |quit| LaunchSettings {
+            game_window: Some(GameWindow {
+                close_launcher: true,
+                quit_launcher: quit,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        assert!(
+            closed(false)
+                .exit_presentation(false, false)
+                .restore_launcher
+        );
+        assert!(
+            !closed(false)
+                .exit_presentation(false, true)
+                .restore_launcher
+        );
+        let quits = closed(true).exit_presentation(false, false);
+        assert!(quits.quit_launcher && !quits.restore_launcher);
+        // A crash shows the console, so the launcher comes back instead of quitting.
+        let crash = closed(true).exit_presentation(true, false);
+        assert!(crash.restore_launcher && !crash.quit_launcher);
+        // Saved before this option existed: stays off.
+        let old: GameWindow = serde_json::from_str(r#"{"hideLauncher":true}"#).unwrap();
+        assert!(old.hide_launcher && !old.close_launcher);
     }
 }

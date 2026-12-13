@@ -60,14 +60,19 @@ impl ModManager {
             LiveChange::Status { names, enabled } => {
                 self.apply_enabled_files(names, enabled, allow_running, hide_warning, cx)
             }
-            LiveChange::Add(paths) => self.mutate(
-                move |store| store.add(&paths),
-                allow_running,
-                hide_warning,
-                cx,
-            ),
+            LiveChange::Add(paths) => {
+                self.skipped = None;
+                self.mutate(
+                    move |store| store.add(&paths),
+                    |this, added, cx| this.apply_added(added, cx),
+                    allow_running,
+                    hide_warning,
+                    cx,
+                )
+            }
             LiveChange::Remove(names) => self.mutate(
                 move |store| store.remove(&names),
+                |_, (), _| {},
                 allow_running,
                 hide_warning,
                 cx,

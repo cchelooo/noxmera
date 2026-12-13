@@ -71,7 +71,7 @@ impl CatalogApi {
                         .next()
                         .map(|author| short(&author.name, 80))
                         .unwrap_or_default(),
-                    icon: project.logo.map(|logo| logo.thumbnail_url),
+                    icon: project.logo.and_then(Logo::icon),
                     class: project.class_id,
                 };
                 (project.id, info)

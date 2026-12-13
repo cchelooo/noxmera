@@ -14,8 +14,8 @@ use windows::Win32::{
             D3D11_SDK_VERSION, D3D11CreateDevice, ID3D11Device, ID3D11DeviceContext,
         },
         Dxgi::{
-            CreateDXGIFactory2, DXGI_CREATE_FACTORY_DEBUG, DXGI_CREATE_FACTORY_FLAGS,
-            IDXGIAdapter1, IDXGIFactory6,
+            CreateDXGIFactory2, DXGI_ADAPTER_FLAG_SOFTWARE, DXGI_CREATE_FACTORY_DEBUG,
+            DXGI_CREATE_FACTORY_FLAGS, IDXGIAdapter1, IDXGIFactory6,
         },
     },
 };
@@ -102,6 +102,44 @@ fn get_dxgi_factory(debug_layer_available: bool) -> Result<IDXGIFactory6> {
     unsafe { Ok(CreateDXGIFactory2(factory_flag)?) }
 }
 
+/// Noxmera: who draws, from `NOXMERA_RENDERER` (set by the launcher from its
+/// settings before the first window): `gpu`, `cpu` (WARP, the Direct3D rasterizer
+/// that ships with Windows) or `auto`, the default. Auto keeps the first adapter
+/// unless it is an integrated GPU: those take their memory from system RAM, and the
+/// launcher measured ~205 MiB private on an Intel Arc against ~22 with WARP.
+fn renderer_choice() -> &'static str {
+    match std::env::var("NOXMERA_RENDERER").as_deref() {
+        Ok("gpu") => "gpu",
+        Ok("cpu") => "cpu",
+        _ => "auto",
+    }
+}
+/// Below this, the adapter's memory is system RAM (integrated GPUs report 128–512 MiB).
+const DEDICATED_MEMORY: usize = 1 << 30;
+
+fn warp_device(
+    dxgi_factory: &IDXGIFactory6,
+    debug_layer_available: bool,
+    reason: &str,
+) -> Result<(
+    IDXGIAdapter1,
+    ID3D11Device,
+    ID3D11DeviceContext,
+    D3D_FEATURE_LEVEL,
+)> {
+    let adapter: IDXGIAdapter1 = unsafe { dxgi_factory.EnumWarpAdapter()? };
+    let mut context: Option<ID3D11DeviceContext> = None;
+    let mut feature_level = D3D_FEATURE_LEVEL::default();
+    let device = get_device(
+        &adapter,
+        Some(&mut context),
+        Some(&mut feature_level),
+        debug_layer_available,
+    )?;
+    log::info!("Selected GPU: WARP (CPU); {reason}");
+    Ok((adapter, device, context.unwrap(), feature_level))
+}
+
 #[inline]
 fn get_adapter(
     dxgi_factory: &IDXGIFactory6,
@@ -112,8 +150,32 @@ fn get_adapter(
     ID3D11DeviceContext,
     D3D_FEATURE_LEVEL,
 )> {
+    let choice = renderer_choice();
+    if choice == "cpu" {
+        // Back to the GPU if WARP cannot be created.
+        if let Some(found) = warp_device(dxgi_factory, debug_layer_available, "chosen in Settings").log_err() {
+            return Ok(found);
+        }
+    }
     for adapter_index in 0.. {
         let adapter: IDXGIAdapter1 = unsafe { dxgi_factory.EnumAdapters(adapter_index)?.cast()? };
+        if choice == "auto"
+            && let Ok(desc) = unsafe { adapter.GetDesc1() }
+            && desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 == 0
+            && desc.DedicatedVideoMemory < DEDICATED_MEMORY
+            && let Some(found) = warp_device(
+                dxgi_factory,
+                debug_layer_available,
+                &format!(
+                    "automatic, integrated vendor_id=0x{:04x} with {} MiB of its own",
+                    desc.VendorId,
+                    desc.DedicatedVideoMemory >> 20
+                ),
+            )
+            .log_err()
+        {
+            return Ok(found);
+        }
         // Check to see whether the adapter supports Direct3D 11 and create
         // the device if it does.
         let mut context: Option<ID3D11DeviceContext> = None;

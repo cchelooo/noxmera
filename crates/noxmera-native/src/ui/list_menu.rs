@@ -288,7 +288,9 @@ pub(crate) fn render<V: 'static>(
                     .items_center()
                     .justify_between()
                     .gap_3()
-                    .text_size(px(crate::ui::typography::COMPACT_SIZE))
+                    .text_size(crate::ui::typography::text(
+                        crate::ui::typography::COMPACT_SIZE,
+                    ))
                     .text_color(rgb(color))
                     .child(div().min_w_0().truncate().child(label))
                     .children(

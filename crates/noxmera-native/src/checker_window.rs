@@ -451,7 +451,7 @@ impl Render for CheckerWindow {
                     .child(
                         div()
                             .flex_shrink_0()
-                            .text_xs()
+                            .text_size(crate::ui::typography::xs())
                             .text_color(rgb(p.warning))
                             .child(tr(cx, "Manual", "Manual")),
                     )
@@ -503,7 +503,7 @@ impl Render for CheckerWindow {
                             .id(("checker-state", index))
                             .role(Role::Status)
                             .flex_shrink_0()
-                            .text_xs()
+                            .text_size(crate::ui::typography::xs())
                             .text_color(rgb(color))
                             .child(label),
                     )
@@ -589,15 +589,24 @@ impl Render for CheckerWindow {
             .p_4()
             .bg(rgb(p.background))
             .text_color(rgb(p.text))
-            .child(div().text_sm().text_color(rgb(p.muted)).child(intro))
-            .child(div().text_sm().child(crate::i18n::shown(cx, &status)))
+            .child(
+                div()
+                    .text_size(crate::ui::typography::sm())
+                    .text_color(rgb(p.muted))
+                    .child(intro),
+            )
+            .child(
+                div()
+                    .text_size(crate::ui::typography::sm())
+                    .child(crate::i18n::shown(cx, &status)),
+            )
             .children(
                 progress.map(|fraction| crate::ui::progress::bar("checker-progress", fraction, cx)),
             )
             .child(list)
             .children(self.message.clone().map(|message| {
                 div()
-                    .text_sm()
+                    .text_size(crate::ui::typography::sm())
                     .text_color(rgb(p.danger))
                     .child(crate::i18n::text(cx, message.as_str()))
             }))

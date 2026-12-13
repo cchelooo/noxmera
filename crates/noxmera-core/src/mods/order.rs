@@ -94,6 +94,8 @@ mod tests {
             enabled: super::super::is_enabled(file),
             icon_path: None,
             warning: None,
+            pack_formats: None,
+            pack_issue: None,
         }
     }
 

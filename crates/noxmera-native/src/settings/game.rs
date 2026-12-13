@@ -147,7 +147,26 @@ impl Settings {
                     "Minimizar launcher al iniciar el juego",
                 ),
                 settings.window.hide_launcher,
-                |s| s.minecraft.window.hide_launcher = !s.minecraft.window.hide_launcher,
+                |s| {
+                    let window = &mut s.minecraft.window;
+                    window.hide_launcher = !window.hide_launcher;
+                    window.close_launcher &= !window.hide_launcher;
+                },
+                cx,
+            ))
+            .child(self.game_check(
+                "global-close",
+                tr(
+                    cx,
+                    "Close launcher window while playing",
+                    "Cerrar la ventana del launcher mientras se juega",
+                ),
+                settings.window.close_launcher,
+                |s| {
+                    let window = &mut s.minecraft.window;
+                    window.close_launcher = !window.close_launcher;
+                    window.hide_launcher &= !window.close_launcher;
+                },
                 cx,
             ))
             .child(self.game_check(
@@ -166,8 +185,8 @@ impl Settings {
                 "global-console-launch",
                 tr(
                     cx,
-                    "Show console when launching",
-                    "Mostrar consola al lanzar",
+                    "Open the editor window when launching",
+                    "Abrir la ventana del editor al lanzar",
                 ),
                 settings.console.show_on_launch,
                 |s| s.minecraft.console.show_on_launch = !s.minecraft.console.show_on_launch,

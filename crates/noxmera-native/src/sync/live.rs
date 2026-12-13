@@ -94,11 +94,12 @@ impl Render for LiveToggle {
                 ),
                 hint,
             ))
-            .children(
-                self.error
-                    .clone()
-                    .map(|e| div().text_xs().text_color(rgb(palette.muted)).child(e)),
-            )
+            .children(self.error.clone().map(|e| {
+                div()
+                    .text_size(crate::ui::typography::xs())
+                    .text_color(rgb(palette.muted))
+                    .child(e)
+            }))
     }
 }
 /// The live Sync component of a recipe viewer window.

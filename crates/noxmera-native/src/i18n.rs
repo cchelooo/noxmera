@@ -242,6 +242,7 @@ pub fn text(cx: &App, spanish: impl AsRef<str>) -> SharedString {
             }
             "Category" => "Categoría",
             "Environment" => "Entorno",
+            "Language" => "Idioma",
             "All environments" => "Todos los entornos",
             "Client" => "Cliente",
             "Server" => "Servidor",
@@ -519,6 +520,8 @@ pub fn text(cx: &App, spanish: impl AsRef<str>) -> SharedString {
         "Tema" => "Theme".into(),
         "Idioma" => "Language".into(),
         "Fuente de consola" => "Console font".into(),
+        "Fuente del texto" => "Text font".into(),
+        "Fuente de los títulos" => "Title font".into(),
         "Buscar fuente…" => "Search fonts…".into(),
         "Las carpetas deben tener una ruta absoluta o relativa válida" => "Folders must have a valid absolute or relative path".into(),
         "Oscuro" => "Dark".into(),

@@ -489,7 +489,7 @@ impl ModBrowser {
                 .role(gpui::Role::Label)
                 .aria_label(text.clone())
                 .flex_shrink_0()
-                .text_xs()
+                .text_size(crate::ui::typography::xs())
                 .text_color(rgb(theme::palette(cx).muted))
                 .child(text),
         )
@@ -534,7 +534,7 @@ impl ModBrowser {
                 .role(gpui::Role::Tab)
                 .px_2()
                 .py_1()
-                .text_xs()
+                .text_size(crate::ui::typography::xs())
                 .border_b_2()
                 .border_color(rgb(if active { p.focus } else { p.panel }))
                 .text_color(rgb(if active { p.text } else { p.muted }))
@@ -552,7 +552,7 @@ impl ModBrowser {
             div()
                 .flex_1()
                 .min_h_0()
-                .text_sm()
+                .text_size(crate::ui::typography::sm())
                 .text_color(rgb(color))
                 .child(text)
                 .into_any_element()
@@ -615,7 +615,7 @@ impl ModBrowser {
                 div()
                     .debug_selector(|| "detail-mods-summary".into())
                     .flex_shrink_0()
-                    .text_xs()
+                    .text_size(crate::ui::typography::xs())
                     .text_color(rgb(p.muted))
                     .child(summary),
             )
@@ -724,7 +724,7 @@ impl ModBrowser {
                         .when(!facts.is_empty(), |text| {
                             text.child(
                                 div()
-                                    .text_xs()
+                                    .text_size(crate::ui::typography::xs())
                                     .text_color(rgb(p.muted))
                                     .text_ellipsis()
                                     .child(facts),
@@ -811,7 +811,7 @@ impl ModBrowser {
                                 .child(div().text_ellipsis().child(release.name.clone()))
                                 .child(
                                     div()
-                                        .text_xs()
+                                        .text_size(crate::ui::typography::xs())
                                         .text_color(rgb(p.muted))
                                         .text_ellipsis()
                                         .child(facts),
@@ -821,7 +821,7 @@ impl ModBrowser {
                             row.child(
                                 div()
                                     .flex_shrink_0()
-                                    .text_xs()
+                                    .text_size(crate::ui::typography::xs())
                                     .text_color(rgb(p.warning))
                                     .child(channel.to_owned()),
                             )
@@ -829,7 +829,7 @@ impl ModBrowser {
                     );
                 }
                 if description.versions.len() > LISTED_VERSIONS {
-                    body = body.child(div().text_xs().text_color(rgb(p.muted)).child(
+                    body = body.child(div().text_size(crate::ui::typography::xs()).text_color(rgb(p.muted)).child(
                         crate::i18n::localized_format!(
                             cx,
                             "Showing the {count} newest. Older ones are in Selected version.",
@@ -874,13 +874,16 @@ impl ModBrowser {
                     div()
                         .text_color(rgb(p.warning))
                         .child(crate::i18n::shown(cx, &error))
-                        .child(div().text_xs().text_color(rgb(p.muted)).child(
-                            crate::i18n::localized_format!(
-                                cx,
-                                "You can read it with View on the site.",
-                                "Puedes leerlo con Ver en el sitio."
-                            ),
-                        )),
+                        .child(
+                            div()
+                                .text_size(crate::ui::typography::xs())
+                                .text_color(rgb(p.muted))
+                                .child(crate::i18n::localized_format!(
+                                    cx,
+                                    "You can read it with View on the site.",
+                                    "Puedes leerlo con Ver en el sitio."
+                                )),
+                        ),
                 ),
                 Some((_, Ok(blocks))) => {
                     let text: Vec<_> = blocks.iter().filter(|b| b.image.is_none()).collect();
@@ -906,8 +909,8 @@ impl ModBrowser {
                         }
                         if block.code {
                             line = line
-                                .font_family("monospace")
-                                .text_xs()
+                                .font_family(crate::ui::typography::code(cx))
+                                .text_size(crate::ui::typography::xs())
                                 .p_2()
                                 .bg(rgb(p.elevated));
                         }
@@ -928,7 +931,7 @@ impl ModBrowser {
             .flex()
             .items_center()
             .gap_1()
-            .text_xs()
+            .text_size(crate::ui::typography::xs())
             .text_color(rgb(p.muted));
         for loader in &project.loaders {
             facts = facts.child(crate::assets::instance(Some(loader), 14.));
@@ -1238,11 +1241,16 @@ mod tests {
         cx.simulate_keystrokes(view.into(), "k home end");
         view.read_with(cx, |this, _| assert_eq!(this.zones.cursor, Some(2)))
             .unwrap();
-        // Tab leaves the results in one step (rows are not tab stops).
-        cx.update_window(view.into(), |_, window, cx| window.focus_next(cx))
-            .unwrap();
-        view.update(cx, |this, window, _| {
+        // Tab leaves the results in one step (rows are not tab stops) and
+        // passes over the project page (12/12: it is for the mouse).
+        cx.update_window(view.into(), |_, window, cx| {
+            crate::ui::zone::focus_next(window, cx)
+        })
+        .unwrap();
+        cx.run_until_parked();
+        view.update(cx, |this, window, cx| {
             assert!(!this.zones.results.is_focused(window));
+            assert!(!this.zones.page.contains_focused(window, cx));
         })
         .unwrap();
         // Page tabs: one stop, left/right switch.

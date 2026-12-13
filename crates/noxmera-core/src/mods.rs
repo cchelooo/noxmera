@@ -35,10 +35,13 @@ mod jar_archive;
 mod jar_cache;
 #[path = "mods/order.rs"]
 mod order;
+pub mod packs;
+mod replace;
 #[cfg(feature = "network")]
 #[path = "mods/review.rs"]
 pub mod review;
 mod sharing;
+mod unpack;
 pub use order::{compare_entries, natural_cmp, sort_entries};
 #[derive(Clone, Debug)]
 pub struct ModEntry {
@@ -53,6 +56,10 @@ pub struct ModEntry {
     pub enabled: bool,
     pub icon_path: Option<String>,
     pub warning: Option<String>,
+    /// Declared by a resource or data pack.
+    pub pack_formats: Option<packs::Formats>,
+    /// The pack is for another Minecraft version.
+    pub pack_issue: Option<packs::PackIssue>,
 }
 #[cfg(feature = "network")]
 #[derive(Clone, Debug)]
@@ -67,6 +74,17 @@ pub struct ModPage {
     pub entries: Vec<ModEntry>,
     pub total: usize,
     pub offset: usize,
+}
+/// What [`ModStore::add`] did with the selected files.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Added {
+    pub added: usize,
+    /// Files whose name was already in the list.
+    pub existing: Vec<String>,
+    /// Files left out, with the reason.
+    pub refused: Vec<(String, String)>,
+    /// ZIPs whose packs or mods were taken out of them (see `unpack`).
+    pub unpacked: Vec<String>,
 }
 #[derive(Clone)]
 pub struct ModStore {
@@ -119,6 +137,10 @@ impl ModStore {
         };
         fs::create_dir_all(&path).map_err(|e| e.to_string())?;
         Ok(path)
+    }
+    /// The list's folder, without creating it or waiting for a change in progress.
+    pub fn location(&self) -> Option<PathBuf> {
+        self.directory().ok()
     }
     fn directory(&self) -> Result<PathBuf, String> {
         let instance = self
@@ -230,6 +252,7 @@ impl ModStore {
                 entries.push(entry);
             }
         }
+        self.judge_packs(&mut entries);
         sort_entries(&mut entries, order);
         Ok(entries)
     }
@@ -251,17 +274,38 @@ impl ModStore {
         } else {
             offset.min((total - 1) / PAGE_SIZE * PAGE_SIZE)
         };
-        let entries = names
+        let mut entries = names
             .iter()
             .skip(offset)
             .take(PAGE_SIZE)
             .map(|name| self.entry(name))
             .collect::<Result<Vec<_>, _>>()?;
+        self.judge_packs(&mut entries);
         Ok(ModPage {
             entries,
             total,
             offset,
         })
+    }
+    /// Marks the packs that are for another Minecraft version. Done for the whole
+    /// list, reused entries included: the instance may have changed version.
+    fn judge_packs(&self, entries: &mut [ModEntry]) {
+        if entries.iter().all(|entry| entry.pack_formats.is_none()) {
+            return;
+        }
+        let game = self.instances.load(&self.name).ok().and_then(|document| {
+            packs::Game::find(
+                self.kind,
+                &document.instance.version,
+                self.instances.paths().root(),
+            )
+        });
+        for entry in entries {
+            entry.pack_issue = game
+                .as_ref()
+                .zip(entry.pack_formats)
+                .and_then(|(game, formats)| formats.issue(self.kind, game));
+        }
     }
     fn entry(&self, name: &str) -> Result<ModEntry, String> {
         let path = self.file(name)?;
@@ -282,6 +326,8 @@ impl ModStore {
             enabled: is_enabled(name),
             icon_path: None,
             warning: None,
+            pack_formats: None,
+            pack_issue: None,
         };
         if let Err(error) = if self.kind == ContentKind::Mod {
             metadata_from_jar(&path, &mut entry)
@@ -350,7 +396,7 @@ impl ModStore {
         existing: &[ExistingFile],
         mod_snapshot: Option<&InstalledModIds>,
     ) -> Result<usize, String> {
-        self.add_files(sources,Some(revision),|this|{
+        self.add_checked(sources, revision, |this|{
             if let Some(expected) = mod_snapshot
                 && &this.installed_mod_ids()? != expected
             {
@@ -464,94 +510,124 @@ impl ModStore {
             .collect();
         crate::trash::move_to_trash(&paths)
     }
-    pub fn add(&self, sources: &[PathBuf]) -> Result<(), String> {
-        self.add_checked(sources, None).map(|_| ())
+    /// Adds the files that fit and reports the rest: a mod that is already there
+    /// (or that cannot be added) does not keep the others out. Nothing is
+    /// overwritten. An error means that nothing was added.
+    pub fn add(&self, sources: &[PathBuf]) -> Result<Added, String> {
+        let _lock = self.instances.lock_mutations().map_err(|e| e.to_string())?;
+        let folder = self.directory()?;
+        fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+        // One active JAR per mod ID, as in catalog downloads.
+        let mut mods = match self.kind {
+            ContentKind::Mod => Some(ModSet::active(&folder, self.review_flavor()?)?),
+            _ => None,
+        };
+        let mut result = Added::default();
+        let label = |source: &Path| {
+            let name = source.file_name().unwrap_or_default();
+            name.to_string_lossy().into_owned()
+        };
+        // Deleted on return, once its files were copied.
+        let scratch = tempfile::tempdir().map_err(|e| e.to_string())?;
+        let mut files = Vec::new();
+        for source in sources {
+            match unpack::expand(self.kind, source, scratch.path()) {
+                Ok(None) => files.push(source.clone()),
+                Ok(Some(found)) => {
+                    result.unpacked.push(label(source));
+                    files.extend(found);
+                }
+                Err(error) => result.refused.push((label(source), error)),
+            }
+        }
+        let mut staged: Vec<(tempfile::NamedTempFile, PathBuf)> = Vec::new();
+        for source in &files {
+            let (name, target) = match self.check_source(&folder, source) {
+                Ok(checked) => checked,
+                Err(error) => {
+                    result.refused.push((label(source), error));
+                    continue;
+                }
+            };
+            // Its disabled (or enabled) twin counts too: with both in the folder,
+            // neither can be switched without overwriting the other.
+            let twin = match name.len().checked_sub(".disabled".len()) {
+                Some(end) if !is_enabled(name) => folder.join(&name[..end]),
+                _ => folder.join(format!("{name}.disabled")),
+            };
+            let taken = |path: &Path| path.exists() || staged.iter().any(|(_, at)| at == path);
+            if taken(&target) || taken(&twin) {
+                result.existing.push(name.to_owned());
+                continue;
+            }
+            if is_enabled(name)
+                && let Some(mods) = &mut mods
+                && let Err(error) = mods.admit(source)
+            {
+                result.refused.push((label(source), error));
+                continue;
+            }
+            staged.push((stage(&folder, source)?, target));
+        }
+        result.added = publish(staged)?;
+        Ok(result)
     }
+    /// All or nothing: a download that does not fit leaves the folder as it was.
+    #[cfg(any(feature = "network", test))]
     pub(crate) fn add_checked(
         &self,
         sources: &[PathBuf],
-        revision: Option<&[u8]>,
-    ) -> Result<usize, String> {
-        self.add_files(sources, revision, |_| Ok(()))
-    }
-    fn add_files(
-        &self,
-        sources: &[PathBuf],
-        revision: Option<&[u8]>,
+        revision: &[u8],
         check: impl FnOnce(&Self) -> Result<(), String>,
     ) -> Result<usize, String> {
         let _lock = self.instances.lock_mutations().map_err(|e| e.to_string())?;
-        if let Some(revision) = revision {
-            let document = self.instances.load(&self.name).map_err(|e| e.to_string())?;
-            if document.revision() != revision {
-                return Err(
-                    "La instancia cambió durante la descarga. Vuelve a abrir Descargar".into(),
-                );
-            }
+        let document = self.instances.load(&self.name).map_err(|e| e.to_string())?;
+        if document.revision() != revision {
+            return Err("La instancia cambió durante la descarga. Vuelve a abrir Descargar".into());
         }
         check(self)?;
         let folder = self.directory()?;
         fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-        let mut staged = Vec::new();
+        let mut staged: Vec<(tempfile::NamedTempFile, PathBuf)> = Vec::new();
         let mut incoming = Vec::new();
         for source in sources {
-            let name = source
-                .file_name()
-                .and_then(|name| name.to_str())
-                .ok_or("Nombre de archivo inválido")?;
-            validate_portable_name(name)?;
-            if !self.kind.accepts(name) {
-                return Err("Selecciona un JAR para Mods o un ZIP para packs".into());
+            let (name, target) = self.check_source(&folder, source)?;
+            if target.exists() && same_bytes(source, &self.file(name)?)? {
+                continue;
             }
-            let metadata = fs::symlink_metadata(source).map_err(|e| e.to_string())?;
-            if !metadata.is_file()
-                || metadata.file_type().is_symlink()
-                || metadata.len() > JAR_LIMIT
-            {
-                return Err("Mod inválido: debe ser un archivo regular de hasta 512 MiB".into());
-            }
-            archive(source)?;
-            let target = safe_relative(&folder, name)?;
-            if revision.is_some() && target.exists() {
-                let existing = self.file(name)?;
-                if same_bytes(source, &existing)? {
-                    continue;
-                }
-            }
-            if target.exists() || staged.iter().any(|(_, existing)| existing == &target) {
+            if target.exists() || staged.iter().any(|(_, other)| other == &target) {
                 return Err(format!("Ya existe {name}; no se sobrescribirá"));
             }
-            let mut file = tempfile::NamedTempFile::new_in(&folder).map_err(|e| e.to_string())?;
-            let mut input = File::open(source)
-                .map_err(|e| e.to_string())?
-                .take(JAR_LIMIT + 1);
-            let count = std::io::copy(&mut input, &mut file).map_err(|e| e.to_string())?;
-            if count > JAR_LIMIT {
-                return Err("El mod supera 512 MiB".into());
-            }
-            file.flush().map_err(|e| e.to_string())?;
+            staged.push((stage(&folder, source)?, target));
             if is_enabled(name) {
                 incoming.push(source.clone());
             }
-            staged.push((file, target));
         }
-        // Manual Add follows the same rule as catalog downloads: one active JAR per mod ID.
         if self.kind == ContentKind::Mod {
             check_incoming(&folder, &incoming, true, self.review_flavor()?)?;
         }
-        let count = staged.len();
-        let mut published = Vec::new();
-        for (file, target) in staged {
-            if let Err(error) = file.persist_noclobber(&target) {
-                for path in published {
-                    fs::remove_file(path)
-                        .map_err(|e| format!("No se pudo revertir la importación: {e}"))?;
-                }
-                return Err(error.to_string());
-            }
-            published.push(target);
+        publish(staged)
+    }
+    /// The portable name and destination of a file that this list accepts.
+    fn check_source<'a>(
+        &self,
+        folder: &Path,
+        source: &'a Path,
+    ) -> Result<(&'a str, PathBuf), String> {
+        let name = source
+            .file_name()
+            .and_then(|name| name.to_str())
+            .ok_or("Nombre de archivo inválido")?;
+        validate_portable_name(name)?;
+        if !self.kind.accepts(name) {
+            return Err("Selecciona un JAR para Mods o un ZIP para packs".into());
         }
-        Ok(count)
+        let metadata = fs::symlink_metadata(source).map_err(|e| e.to_string())?;
+        if !metadata.is_file() || metadata.file_type().is_symlink() || metadata.len() > JAR_LIMIT {
+            return Err("Mod inválido: debe ser un archivo regular de hasta 512 MiB".into());
+        }
+        archive(source)?;
+        Ok((name, safe_relative(folder, name)?))
     }
     pub fn export(&self, name: &str, target: &Path) -> Result<(), String> {
         let _lock = self.instances.lock_mutations().map_err(|e| e.to_string())?;
@@ -585,6 +661,35 @@ impl ModStore {
     }
 }
 
+/// A verified copy next to its destination, not visible in the list yet.
+fn stage(folder: &Path, source: &Path) -> Result<tempfile::NamedTempFile, String> {
+    let mut file = tempfile::NamedTempFile::new_in(folder).map_err(|e| e.to_string())?;
+    let mut input = File::open(source)
+        .map_err(|e| e.to_string())?
+        .take(JAR_LIMIT + 1);
+    let count = std::io::copy(&mut input, &mut file).map_err(|e| e.to_string())?;
+    if count > JAR_LIMIT {
+        return Err("El mod supera 512 MiB".into());
+    }
+    file.flush().map_err(|e| e.to_string())?;
+    Ok(file)
+}
+/// Gives every staged file its name, or none of them.
+fn publish(staged: Vec<(tempfile::NamedTempFile, PathBuf)>) -> Result<usize, String> {
+    let mut published = Vec::new();
+    for (file, target) in staged {
+        if let Err(error) = file.persist_noclobber(&target) {
+            for path in published {
+                fs::remove_file(path)
+                    .map_err(|e| format!("No se pudo revertir la importación: {e}"))?;
+            }
+            return Err(error.to_string());
+        }
+        published.push(target);
+    }
+    Ok(published.len())
+}
+
 /// Windows refuses to rename or delete a file a running Minecraft keeps open
 /// (a loaded mod, the active resource pack): say so instead of the OS text.
 fn file_in_use(error: std::io::Error) -> String {
@@ -611,6 +716,7 @@ fn file_sha1(path: &Path) -> Result<String, String> {
     }
     Ok(hex::encode(hash.finalize()))
 }
+#[cfg(any(feature = "network", test))]
 fn same_bytes(first: &Path, second: &Path) -> Result<bool, String> {
     let mut a = File::open(first).map_err(|e| e.to_string())?;
     let mut b = File::open(second).map_err(|e| e.to_string())?;
@@ -734,83 +840,120 @@ fn mod_ids_in_folder(
     found.sort();
     Ok(found)
 }
-/// Before adding or enabling `incoming` mods (reviews A2/A3): one active JAR per
-/// mod ID, and no incompatibility declared in either direction between them and
-/// the active mods, as `flavor` reads them. Each archive is opened once: this runs
-/// over every active mod before each install.
-///
-/// `strict`: an incoming file whose metadata cannot be read is an error (new files,
-/// already validated as archives). Enabling an existing unreadable file is allowed:
-/// it declares nothing that could collide.
+/// The active mods of a folder plus the ones being added or enabled: one active
+/// JAR per mod ID, and no incompatibility declared in either direction (reviews
+/// A2/A3), as `flavor` reads them.
+struct ModSet {
+    flavor: Option<review::Flavor>,
+    active: std::collections::HashSet<String>,
+    incoming: std::collections::HashSet<String>,
+    jars: Vec<review::Jar>,
+}
+impl ModSet {
+    fn active(folder: &Path, flavor: Option<review::Flavor>) -> Result<Self, String> {
+        let mut set = Self {
+            flavor,
+            active: Default::default(),
+            incoming: Default::default(),
+            jars: Vec::new(),
+        };
+        let mut count = 0;
+        for entry in fs::read_dir(folder).map_err(|e| e.to_string())? {
+            let entry = entry.map_err(|e| e.to_string())?;
+            if !entry.file_type().map_err(|e| e.to_string())?.is_file() {
+                continue;
+            }
+            let name = entry.file_name();
+            let Some(name) = name.to_str() else {
+                continue;
+            };
+            if !is_mod(name) || !is_enabled(name) {
+                continue;
+            }
+            count += 1;
+            if count > 10_000 {
+                return Err("La instancia supera 10.000 mods".into());
+            }
+            // Active mods rarely change between installs: remembered by size and date.
+            let Some((ids, declared)) = jar_cache::read(&entry.path(), flavor) else {
+                continue;
+            };
+            set.active.extend(ids.iter().cloned());
+            if let Some(declared) = declared {
+                set.jars.push(review::Jar::from_declared(
+                    name.to_owned(),
+                    declared.as_ref().clone(),
+                    false,
+                ));
+            }
+        }
+        Ok(set)
+    }
+    /// Adds an incoming archive to the set, if its mod IDs are free. An unreadable
+    /// one is an error only when `strict` (new files, already validated as
+    /// archives): enabling an existing one declares nothing that could collide.
+    fn push(&mut self, path: &Path, strict: bool) -> Result<Vec<String>, String> {
+        let read = archive(path).and_then(|mut zip| ids_in(&mut zip).map(|ids| (zip, ids)));
+        let (mut zip, ids) = match read {
+            Ok(read) => read,
+            Err(error) if strict => return Err(error),
+            Err(_) => return Ok(vec![]),
+        };
+        for (index, id) in ids.iter().enumerate() {
+            if self.active.contains(id) {
+                return Err(format!(
+                    "Ya existe una versión activa de {id}. Retírala desde Mods antes de instalar otra"
+                ));
+            }
+            if self.incoming.contains(id) || ids[..index].contains(id) {
+                return Err(format!("La selección incluye dos versiones del mod {id}"));
+            }
+        }
+        self.incoming.extend(ids.iter().cloned());
+        if let Some(flavor) = self.flavor {
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            self.jars
+                .push(review::Jar::read(name.into_owned(), &mut zip, flavor, true));
+        }
+        Ok(ids)
+    }
+    fn conflict(&self) -> Result<(), String> {
+        if let Some(flavor) = self.flavor
+            && let Some(review::Finding::Incompatible { first, second, .. }) =
+                review::incoming_conflict(flavor, &self.jars)
+        {
+            return Err(format!("{first} declara que no funciona con {second}"));
+        }
+        Ok(())
+    }
+    /// Adds one new archive, or leaves the set as it was.
+    fn admit(&mut self, path: &Path) -> Result<(), String> {
+        let ids = self.push(path, true)?;
+        if let Err(error) = self.conflict() {
+            self.jars.pop();
+            for id in &ids {
+                self.incoming.remove(id);
+            }
+            return Err(error);
+        }
+        Ok(())
+    }
+}
+/// Before adding or enabling `incoming` mods, all of them or none (see [`ModSet`]).
 fn check_incoming(
     folder: &Path,
     incoming: &[PathBuf],
     strict: bool,
     flavor: Option<review::Flavor>,
 ) -> Result<(), String> {
-    let mut ids = std::collections::HashSet::new();
-    let mut jars = Vec::new();
-    for path in incoming {
-        let read = archive(path).and_then(|mut zip| ids_in(&mut zip).map(|ids| (zip, ids)));
-        let (mut zip, declared) = match read {
-            Ok(read) => read,
-            Err(error) if strict => return Err(error),
-            Err(_) => continue,
-        };
-        for id in declared {
-            if !ids.insert(id.clone()) {
-                return Err(format!("La selección incluye dos versiones del mod {id}"));
-            }
-        }
-        if let Some(flavor) = flavor {
-            let name = path.file_name().unwrap_or_default().to_string_lossy();
-            jars.push(review::Jar::read(name.into_owned(), &mut zip, flavor, true));
-        }
-    }
-    if ids.is_empty() {
+    if incoming.is_empty() {
         return Ok(());
     }
-    let mut count = 0;
-    for entry in fs::read_dir(folder).map_err(|e| e.to_string())? {
-        let entry = entry.map_err(|e| e.to_string())?;
-        if !entry.file_type().map_err(|e| e.to_string())?.is_file() {
-            continue;
-        }
-        let name = entry.file_name();
-        let Some(name) = name.to_str() else {
-            continue;
-        };
-        if !is_mod(name) || !is_enabled(name) {
-            continue;
-        }
-        count += 1;
-        if count > 10_000 {
-            return Err("La instancia supera 10.000 mods".into());
-        }
-        // Active mods rarely change between installs: remembered by size and date.
-        let Some((active, declared)) = jar_cache::read(&entry.path(), flavor) else {
-            continue;
-        };
-        if let Some(id) = active.iter().find(|id| ids.contains(*id)) {
-            return Err(format!(
-                "Ya existe una versión activa de {id}. Retírala desde Mods antes de instalar otra"
-            ));
-        }
-        if let Some(declared) = declared {
-            jars.push(review::Jar::from_declared(
-                name.to_owned(),
-                declared.as_ref().clone(),
-                false,
-            ));
-        }
+    let mut mods = ModSet::active(folder, flavor)?;
+    for path in incoming {
+        mods.push(path, strict)?;
     }
-    if let Some(flavor) = flavor
-        && let Some(review::Finding::Incompatible { first, second, .. }) =
-            review::incoming_conflict(flavor, &jars)
-    {
-        return Err(format!("{first} declara que no funciona con {second}"));
-    }
-    Ok(())
+    mods.conflict()
 }
 
 #[cfg(feature = "network")]
@@ -1009,10 +1152,9 @@ fn metadata_from_pack(path: &Path, kind: ContentKind, entry: &mut ModEntry) -> R
             serde_json::from_slice(&read_entry(&mut zip, "pack.mcmeta", TEXT_LIMIT)?)
                 .map_err(|_| "pack.mcmeta inválido")?;
         if let Some(pack) = value.get("pack") {
-            entry.version = pack
-                .get("pack_format")
-                .map(|v| v.to_string())
-                .unwrap_or_default();
+            let formats = packs::Formats::read(pack);
+            entry.version = formats.label();
+            entry.pack_formats = Some(formats);
             entry.description = pack
                 .get("description")
                 .map(|v| {
@@ -1220,6 +1362,8 @@ pub(crate) fn jar_display(path: &Path) -> JarDisplay {
         enabled: true,
         icon_path: None,
         warning: None,
+        pack_formats: None,
+        pack_issue: None,
     };
     let _ = metadata_from_jar(path, &mut entry);
     let server_only = archive(path)
@@ -1480,10 +1624,70 @@ mod tests {
         packs
             .set_enabled(&["pack.zip.disabled".into()], true)
             .unwrap();
-        assert!(packs.add(std::slice::from_ref(&input)).is_err());
-        assert!(mods.add(&[input]).is_err());
+        assert_eq!(
+            packs.add(std::slice::from_ref(&input)).unwrap().existing,
+            ["pack.zip"]
+        );
+        assert_eq!(mods.add(&[input]).unwrap().refused.len(), 1);
+        // A download with the pack in a folder is added ready to use.
+        let wrapped = root.path().join("wrapped.zip");
+        jar(
+            &wrapped,
+            &[("Pack/pack.mcmeta", br#"{"pack":{"pack_format":34}}"#)],
+        );
+        let result = packs.add(&[wrapped]).unwrap();
+        assert_eq!(
+            (result.added, &*result.unpacked),
+            (1, &["wrapped.zip".into()][..])
+        );
+        let page = packs.list_page(0).unwrap();
+        assert!(page.entries.iter().all(|entry| entry.warning.is_none()));
+        packs.remove(&["wrapped.zip".into()]).unwrap();
         packs.remove(&["pack.zip".into()]).unwrap();
         assert!(packs.list_page(0).unwrap().entries.is_empty());
+    }
+    #[test]
+    fn packs_for_another_minecraft_are_marked_also_when_the_instance_changes() {
+        let (_root, mods) = setup();
+        let packs = ModStore::for_content(
+            mods.instances.clone(),
+            "test".into(),
+            ContentKind::ResourcePack,
+        );
+        let folder = packs.folder(false).unwrap();
+        let mut instance = mods.instances.load("test").unwrap().instance;
+        let format = match &*instance.version {
+            "26.3" => 34,
+            _ => 97,
+        };
+        for (name, format) in [("other.zip", format), ("bare.zip", 0)] {
+            let text = match format {
+                0 => r#"{"pack":{"description":""}}"#.to_owned(),
+                _ => format!(r#"{{"pack":{{"pack_format":{format},"description":""}}}}"#),
+            };
+            jar(&folder.join(name), &[("pack.mcmeta", text.as_bytes())]);
+        }
+        let list = |known: &std::collections::HashMap<String, ModEntry>| {
+            packs
+                .list_sorted("", Default::default(), known, &Default::default())
+                .unwrap()
+        };
+        let entries = list(&Default::default());
+        assert!(entries[0].pack_issue.as_ref().unwrap().hidden);
+        assert!(!entries[1].pack_issue.as_ref().unwrap().hidden);
+        // The same entries, reused without opening the files, in another version.
+        let known = entries
+            .into_iter()
+            .map(|entry| (entry.file_name.clone(), entry))
+            .collect();
+        instance.version = "25w31a".into();
+        let path = mods
+            .instances
+            .directory("test")
+            .unwrap()
+            .join("instance.json");
+        fs::write(path, serde_json::to_vec(&instance).unwrap()).unwrap();
+        assert!(list(&known).iter().all(|entry| entry.pack_issue.is_none()));
     }
     #[test]
     fn fabric_metadata_icons_and_disabled_status_are_read_without_execution() {
@@ -1660,15 +1864,36 @@ mod tests {
         let destination = root.path().join("export.jar");
         store.export("input.jar", &destination).unwrap();
         assert_eq!(fs::read(&source).unwrap(), fs::read(&destination).unwrap());
-        assert!(store.add(std::slice::from_ref(&source)).is_err());
+        let again = store.add(std::slice::from_ref(&source)).unwrap();
+        assert_eq!((again.added, again.existing), (0, vec!["input.jar".into()]));
         assert!(store.export("input.jar", &destination).is_err());
         let another = root.path().join("another.jar");
         jar(&another, &[]);
-        assert!(store.add(&[another, source]).is_err());
-        assert!(!store.folder(false).unwrap().join("another.jar").exists());
         let broken = root.path().join("bad.jar");
         fs::write(&broken, b"bad").unwrap();
-        assert!(store.add(&[broken]).is_err());
+        let text = root.path().join("notes.txt");
+        fs::write(&text, b"text").unwrap();
+        // What is already there (or cannot be added) does not keep the rest out.
+        fs::write(&source, fs::read(&another).unwrap()).unwrap();
+        let mixed = store
+            .add(&[source, broken, another.clone(), another, text])
+            .unwrap();
+        assert_eq!(mixed.added, 1);
+        assert_eq!(mixed.existing, ["input.jar", "another.jar"]);
+        let refused: Vec<_> = mixed.refused.iter().map(|(name, _)| &**name).collect();
+        assert_eq!(refused, ["bad.jar", "notes.txt"]);
+        let folder = store.folder(false).unwrap();
+        assert!(folder.join("another.jar").is_file());
+        assert_eq!(
+            fs::read(folder.join("input.jar")).unwrap(),
+            fs::read(&destination).unwrap()
+        );
+        assert_eq!(fs::read_dir(&folder).unwrap().count(), 2);
+        // A disabled copy of the same file counts as already there.
+        store.set_enabled(&["another.jar".into()], false).unwrap();
+        let again = store.add(&[root.path().join("another.jar")]).unwrap();
+        assert_eq!(again.existing, ["another.jar"]);
+        assert!(!folder.join("another.jar").exists());
     }
     #[test]
     fn deletion_preflights_paths_and_removes_only_the_selected_regular_files() {
@@ -1906,7 +2131,7 @@ mod tests {
         symlink(&external, folder.join("link.jar")).unwrap();
         assert_eq!(store.list_page(0).unwrap().total, 0);
         assert!(store.remove(&["link.jar".into()]).is_err());
-        assert!(store.add(&[folder.join("link.jar")]).is_err());
+        assert_eq!(store.add(&[folder.join("link.jar")]).unwrap().added, 0);
         assert!(external.is_file());
         fs::remove_file(folder.join("link.jar")).unwrap();
         fs::remove_dir(&folder).unwrap();
@@ -1925,11 +2150,14 @@ mod tests {
         );
         assert_eq!(
             store
-                .add_checked(std::slice::from_ref(&first), Some(&revision))
+                .add_checked(std::slice::from_ref(&first), &revision, |_| Ok(()))
                 .unwrap(),
             1
         );
-        assert_eq!(store.add_checked(&[first], Some(&revision)).unwrap(), 0);
+        assert_eq!(
+            store.add_checked(&[first], &revision, |_| Ok(())).unwrap(),
+            0
+        );
         let new = root.path().join("new.jar");
         jar(
             &new,
@@ -1942,12 +2170,12 @@ mod tests {
         );
         assert!(
             store
-                .add_checked(&[other.clone(), new.clone()], Some(&revision))
+                .add_checked(&[other.clone(), new.clone()], &revision, |_| Ok(()))
                 .is_err()
         );
         assert!(!store.folder(false).unwrap().join("other.jar").exists());
         store.set_enabled(&["old.jar".into()], false).unwrap();
-        assert_eq!(store.add_checked(&[new], Some(&revision)).unwrap(), 1);
+        assert_eq!(store.add_checked(&[new], &revision, |_| Ok(())).unwrap(), 1);
         assert!(
             store
                 .folder(false)
@@ -1969,7 +2197,11 @@ mod tests {
                 &[("fabric.mod.json", br#"{"id":"same","version":"1"}"#)],
             );
         }
-        assert!(store.add_checked(&[a.clone(), b], Some(&revision)).is_err());
+        assert!(
+            store
+                .add_checked(&[a.clone(), b], &revision, |_| Ok(()))
+                .is_err()
+        );
         assert_eq!(store.list_page(0).unwrap().total, 0);
         let mut settings = crate::InstanceSettings::from(&doc.instance);
         settings.max_memory = Some(4096);
@@ -1977,7 +2209,7 @@ mod tests {
             .instances
             .save_settings("test", &settings, Some(&revision))
             .unwrap();
-        assert!(store.add_checked(&[a], Some(&revision)).is_err());
+        assert!(store.add_checked(&[a], &revision, |_| Ok(())).is_err());
         assert_eq!(store.list_page(0).unwrap().total, 0);
     }
 
@@ -2001,14 +2233,15 @@ mod tests {
             &[("fabric.mod.json", br#"{"id":"other","version":"1"}"#)],
         );
         store.add(std::slice::from_ref(&first)).unwrap();
-        let error = store.add(std::slice::from_ref(&second)).unwrap_err();
-        assert!(error.contains("same_mod"), "{error}");
-        assert!(store.add(&[second.clone(), other.clone()]).is_err());
-        assert_eq!(store.list_page(0).unwrap().total, 1);
+        // The other mod of the selection is added all the same.
+        let result = store.add(&[second.clone(), other.clone()]).unwrap();
+        assert_eq!((result.added, result.refused.len()), (1, 1));
+        assert!(result.refused[0].1.contains("same_mod"), "{result:?}");
+        assert_eq!(store.list_page(0).unwrap().total, 2);
         // A disabled copy may coexist, but cannot be enabled while the other is active.
         let disabled = root.path().join("same-2.jar.disabled");
         fs::copy(&second, &disabled).unwrap();
-        store.add(&[disabled, other]).unwrap();
+        assert_eq!(store.add(&[disabled, other]).unwrap().added, 1);
         assert!(
             store
                 .set_enabled(&["same-2.jar.disabled".into()], true)
@@ -2069,17 +2302,16 @@ mod tests {
         );
         store.add(std::slice::from_ref(&guard)).unwrap();
         // Installed → new: Guard refuses Rival.
-        let error = store.add(std::slice::from_ref(&rival)).unwrap_err();
-        assert_eq!(error, "Guard declara que no funciona con Rival");
-        // Only the versions the installed mod names are refused.
-        assert!(store.add(std::slice::from_ref(&old_lib)).is_err());
-        store.add(std::slice::from_ref(&new_lib)).unwrap();
-        // New → installed, and nothing of a refused batch is written.
-        let error = store.add(&[picky, rival.clone()]).unwrap_err();
-        assert!(
-            error.contains("Guard") || error.contains("Picky"),
-            "{error}"
-        );
+        let refused = store.add(std::slice::from_ref(&rival)).unwrap().refused;
+        assert_eq!(refused[0].1, "Guard declara que no funciona con Rival");
+        // Only the versions the installed mod names are refused; new → installed
+        // is refused too, and none of them keeps the good one out.
+        let result = store
+            .add(&[picky, rival.clone(), old_lib, new_lib])
+            .unwrap();
+        assert_eq!(result.added, 1);
+        let names: Vec<_> = result.refused.iter().map(|(name, _)| &**name).collect();
+        assert_eq!(names, ["picky.jar", "rival.jar", "oldlib-1.5.jar"]);
         assert_eq!(store.list_page(0).unwrap().total, 2);
         // A disabled copy may be kept, but not enabled while Guard is active.
         let disabled = root.path().join("rival.jar.disabled");
@@ -2128,11 +2360,15 @@ mod tests {
         );
         store.add(&[guard]).unwrap();
         let old = jar_with("rival-1.jar", toml("rival", "1.4", ""));
-        let error = store.add(&[old]).unwrap_err();
-        assert_eq!(error, "guard mod declara que no funciona con rival mod");
-        store
-            .add(&[jar_with("rival-2.jar", toml("rival", "2.0", ""))])
+        // A refused version leaves its mod ID free for the one that works.
+        let result = store
+            .add(&[old, jar_with("rival-2.jar", toml("rival", "2.0", ""))])
             .unwrap();
+        assert_eq!(result.added, 1);
+        assert_eq!(
+            result.refused[0].1,
+            "guard mod declara que no funciona con rival mod"
+        );
     }
 
     /// Without a mod loader (or for packs) nothing is judged from metadata.
@@ -2155,6 +2391,6 @@ mod tests {
                 br#"{"schemaVersion":1,"id":"rival","version":"1"}"#,
             )],
         );
-        store.add(&[guard, rival]).unwrap();
+        assert_eq!(store.add(&[guard, rival]).unwrap().added, 2);
     }
 }

@@ -255,21 +255,23 @@ impl ModBrowser {
         panel = panel.child(
             div()
                 .debug_selector(|| "pack-merge-summary".into())
-                .text_xs()
+                .text_size(crate::ui::typography::xs())
                 .text_color(rgb(p.muted))
                 .child(summary.join(" | ")),
         );
         if let Some((before, after)) = &review.loader {
-            panel = panel.child(div().text_xs().child(crate::i18n::localized_format!(
-                cx,
-                "Modloader: {before} → {after}",
-                "Modloader: {before} → {after}"
-            )));
+            panel = panel.child(div().text_size(crate::ui::typography::xs()).child(
+                crate::i18n::localized_format!(
+                    cx,
+                    "Modloader: {before} → {after}",
+                    "Modloader: {before} → {after}"
+                ),
+            ));
         }
         for error in &plan.errors {
             panel = panel.child(
                 div()
-                    .text_xs()
+                    .text_size(crate::ui::typography::xs())
                     .text_color(rgb(p.danger))
                     .child(crate::i18n::catalog_error(cx, error)),
             );
@@ -334,7 +336,7 @@ impl ModBrowser {
                     ),
                 };
                 base.pl(px(ICON + 12.))
-                    .text_xs()
+                    .text_size(crate::ui::typography::xs())
                     .child(div().flex_1().min_w_0().truncate().child(path.clone()))
                     .child(div().flex_shrink_0().text_color(rgb(p.muted)).child(note))
                     .into_any_element()
@@ -393,7 +395,7 @@ impl ModBrowser {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .text_sm()
+                    .text_size(crate::ui::typography::sm())
                     .font_weight(gpui::FontWeight::BOLD)
                     .child(title),
             );
@@ -418,7 +420,7 @@ impl ModBrowser {
                     )
                     .debug_selector(move || format!("pack-merge-fold-{index}"))
                     .px_2()
-                    .text_xs()
+                    .text_size(crate::ui::typography::xs())
                     .text_color(rgb(p.muted))
                     .flex()
                     .items_center()
@@ -545,7 +547,7 @@ impl ModBrowser {
             .child(
                 div()
                     .flex_shrink_0()
-                    .text_xs()
+                    .text_size(crate::ui::typography::xs())
                     .text_color(rgb(p.muted))
                     .child(notes.join(" | ")),
             );
@@ -567,12 +569,12 @@ impl ModBrowser {
                 )
                 .debug_selector(move || format!("pack-merge-add-{index}"))
                 .flex_shrink_0()
-                .text_xs()
+                .text_size(crate::ui::typography::xs())
                 .into_any_element()
             }
             ModStatus::Installed { disabled } => div()
                 .flex_shrink_0()
-                .text_xs()
+                .text_size(crate::ui::typography::xs())
                 .text_color(rgb(p.muted))
                 .child(if *disabled {
                     crate::i18n::localized_format!(cx, "Stays disabled", "Sigue desactivado")
@@ -664,7 +666,7 @@ fn choice_button(
     .flex()
     .items_center()
     .justify_center()
-    .text_xs()
+    .text_size(crate::ui::typography::xs())
     .border_color(rgb(if selected { p.action } else { p.border }))
     .when(selected && !disabled, |button| {
         button.text_color(rgb(p.action))

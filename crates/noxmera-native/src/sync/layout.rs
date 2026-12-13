@@ -6,6 +6,58 @@ use gpui::{
 };
 
 pub const CONTROL_WIDTH: f32 = 138.;
+
+/// The keyboard zones every Sync window shares: the options on top, the tabs
+/// (one stop, see `panels::tab_keys`), the list and the footer's buttons
+/// before Save.
+pub struct Zones {
+    pub options: FocusHandle,
+    pub tabs: FocusHandle,
+    pub list: FocusHandle,
+    pub footer: FocusHandle,
+}
+impl Zones {
+    pub fn new(cx: &mut App) -> Self {
+        Self {
+            options: cx.focus_handle(),
+            tabs: cx.focus_handle().tab_stop(true),
+            list: cx.focus_handle(),
+            footer: cx.focus_handle(),
+        }
+    }
+    /// The tab strip with its keys; `select` shows tab `index`.
+    pub fn tabs<T: 'static, E: InteractiveElement>(
+        &self,
+        strip: E,
+        selected: usize,
+        count: usize,
+        select: impl Fn(&mut T, usize, &mut Window, &mut Context<T>) + 'static,
+        cx: &mut Context<T>,
+    ) -> E {
+        crate::ui::panels::tab_keys(strip, &self.tabs, selected, count, select, cx)
+    }
+    /// The options on top (`live::options`) as one zone.
+    pub fn options(&self, block: Div) -> Div {
+        crate::ui::zone::zone(block, &self.options)
+    }
+    /// Whether the selected tab shows its ring.
+    pub fn ring(&self, window: &Window) -> bool {
+        crate::ui::keyboard_focused(&self.tabs, window)
+    }
+    /// The list as one zone; Esc goes back to the tabs. Left alone while a key
+    /// is being recorded, so Tab can be bound.
+    pub fn list<E: InteractiveElement>(
+        &self,
+        list: E,
+        scroll: &gpui::UniformListScrollHandle,
+        recording: bool,
+    ) -> E {
+        if recording {
+            return list;
+        }
+        crate::ui::zone::back_to(crate::ui::zone::list(list, &self.list, scroll), &self.tabs)
+    }
+}
 pub fn body(id: &'static str, focus: &FocusHandle, cx: &App) -> Stateful<Div> {
     let palette = crate::theme::palette(cx);
     div()
@@ -18,8 +70,10 @@ pub fn body(id: &'static str, focus: &FocusHandle, cx: &App) -> Stateful<Div> {
         .flex()
         .flex_col()
         .gap_3()
-        .font_family(crate::ui::typography::BODY)
-        .text_size(px(crate::ui::typography::BODY_SIZE))
+        .font_family(crate::ui::typography::body(cx))
+        .text_size(crate::ui::typography::text(
+            crate::ui::typography::BODY_SIZE,
+        ))
         .bg(rgb(palette.background))
         .text_color(rgb(palette.text))
 }
@@ -38,7 +92,7 @@ pub fn label(text: impl Into<SharedString>) -> Div {
         .min_w_0()
         .overflow_hidden()
         .text_ellipsis()
-        .text_sm()
+        .text_size(crate::ui::typography::sm())
         .child(text.into())
 }
 pub fn footer() -> Div {
@@ -46,6 +100,14 @@ pub fn footer() -> Div {
         .flex()
         .flex_wrap()
         .flex_shrink_0()
+        .items_center()
+        .gap_2()
+}
+/// The footer's buttons before Save: one zone, ←→ inside; Save is its own stop.
+pub fn footer_zone(focus: &FocusHandle) -> Div {
+    crate::ui::zone::zone(div(), focus)
+        .flex()
+        .flex_wrap()
         .items_center()
         .gap_2()
 }
@@ -90,7 +152,7 @@ pub const WINDOW_SIZE: (f32, f32) = (860., 640.);
 /// The explanation under the title of every Sync settings window.
 pub fn header(cx: &App) -> Div {
     div()
-        .text_sm()
+        .text_size(crate::ui::typography::sm())
         .text_color(rgb(crate::theme::palette(cx).muted))
         .child(crate::i18n::text(
             cx,
@@ -146,7 +208,7 @@ pub fn apply_progress(
                     )
                     .child(
                         div()
-                            .text_sm()
+                            .text_size(crate::ui::typography::sm())
                             .text_color(rgb(palette.muted))
                             .truncate()
                             .child(instance.to_owned()),

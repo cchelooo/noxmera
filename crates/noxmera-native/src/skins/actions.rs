@@ -285,7 +285,7 @@ impl Skins {
             .flex()
             .flex_col()
             .gap_4()
-            .child(div().text_lg().child(title));
+            .child(div().text_size(crate::ui::typography::lg()).child(title));
         match dialog {
             SkinDialog::Rename { input, .. } => panel = panel.child(input.clone()),
             SkinDialog::Delete { name, .. } => panel = panel.child(crate::i18n::localized_format!(cx,
@@ -295,7 +295,7 @@ impl Skins {
         panel = panel
             .children(self.message.as_ref().map(|m| {
                 div()
-                    .text_sm()
+                    .text_size(crate::ui::typography::sm())
                     .text_color(rgb(p.warning))
                     .child(crate::i18n::text(cx, m))
             }))

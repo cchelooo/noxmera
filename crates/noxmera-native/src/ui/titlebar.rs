@@ -5,7 +5,13 @@ use gpui::{
 };
 
 pub fn render<T: 'static>(title: SharedString, window: &Window, cx: &mut Context<T>) -> Div {
-    render_inner(title, Some(("Noxmera".into(), 220.)), true, window, cx)
+    render_inner(
+        title,
+        Some(("Noxmera".into(), crate::ui::typography::grow(220.))),
+        true,
+        window,
+        cx,
+    )
 }
 
 pub fn secondary<T: 'static>(
@@ -54,8 +60,11 @@ fn render_inner<T: 'static>(
                     .when(brand, |label| {
                         label
                             .gap_2()
-                            .font_family(crate::ui::typography::DISPLAY)
-                            .text_size(px(crate::ui::typography::DISPLAY_TITLE))
+                            .map(crate::ui::typography::title(
+                                crate::ui::typography::DISPLAY_TITLE,
+                                0.,
+                                cx,
+                            ))
                             .child(crate::assets::app_logo(18., window, cx))
                     })
                     .child(div().min_w_0().truncate().child(label)),
@@ -67,7 +76,7 @@ fn render_inner<T: 'static>(
                 .min_w_0()
                 .px_6()
                 .truncate()
-                .text_lg()
+                .text_size(crate::ui::typography::lg())
                 .child(title),
         )
         .children(
@@ -128,11 +137,11 @@ fn render_inner<T: 'static>(
                         cx.stop_propagation();
                     })
                     .on_action(|_: &crate::FocusNext, window, cx| {
-                        window.focus_next(cx);
+                        crate::ui::zone::focus_next(window, cx);
                         cx.stop_propagation();
                     })
                     .on_action(|_: &crate::FocusPrevious, window, cx| {
-                        window.focus_prev(cx);
+                        crate::ui::zone::focus_previous(window, cx);
                         cx.stop_propagation();
                     })
                     .on_key_down(move |event, window, cx| {
@@ -189,7 +198,7 @@ mod tests {
         let view = cx.open_window(gpui::size(px(640.), px(440.)), |_, _| Chrome);
         cx.update_window(view.into(), |_, window, cx| {
             window.draw(cx).clear(cx);
-            window.focus_next(cx);
+            crate::ui::zone::focus_next(window, cx);
             // Minimize/maximize/close are reached with the mouse or Alt+Space.
             assert!(
                 window.focused(cx).is_none(),

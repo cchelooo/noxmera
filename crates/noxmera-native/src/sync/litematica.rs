@@ -88,6 +88,8 @@ struct Recording {
 
 pub struct LitematicaSettings {
     focus: FocusHandle,
+    /// Keyboard zones (options, tabs, list, footer).
+    zones: crate::sync::layout::Zones,
     live: gpui::Entity<crate::sync::live::LiveToggle>,
     store: SettingsStore,
     game: noxmera_core::game::GameLauncher,
@@ -134,6 +136,7 @@ impl LitematicaSettings {
         }
         let mut this = Self {
             focus: cx.focus_handle(),
+            zones: crate::sync::layout::Zones::new(cx),
             live: cx.new(|_| {
                 crate::sync::live::LiveToggle::new(
                     paths.clone(),
@@ -775,7 +778,7 @@ impl LitematicaSettings {
                     div()
                         .flex_1()
                         .min_w_0()
-                        .text_sm()
+                        .text_size(crate::ui::typography::sm())
                         .text_color(rgb(palette.muted))
                         .overflow_hidden()
                         .text_ellipsis()
@@ -797,9 +800,28 @@ impl Render for LitematicaSettings {
         if window.focused(cx).is_none() {
             self.focus.focus(window, cx);
         }
-        let mut tabs = crate::sync::layout::tab_strip(cx);
+        let ring = self.zones.ring(window);
+        let mut tabs = self.zones.tabs(
+            crate::sync::layout::tab_strip(cx),
+            CATEGORIES
+                .iter()
+                .position(|c| *c == self.category)
+                .unwrap_or(0),
+            CATEGORIES.len(),
+            |this: &mut Self, index, _, cx| {
+                if !this.busy {
+                    this.stop_recording();
+                    this.category = CATEGORIES[index];
+                    this.scroll = UniformListScrollHandle::new();
+                    this.refresh_rows();
+                }
+                cx.notify();
+            },
+            cx,
+        );
         for (index, category) in CATEGORIES.into_iter().enumerate() {
-            tabs = tabs.child(crate::sync::layout::tab(
+            let selected = self.category == category;
+            let tab = crate::sync::layout::tab(
                 ("litematica-tab", index),
                 category_label(cx, category),
                 self.category == category,
@@ -812,7 +834,8 @@ impl Render for LitematicaSettings {
                     cx.notify();
                 },
                 cx,
-            ));
+            );
+            tabs = tabs.child(crate::ui::panels::tab_ring(tab, selected, ring, cx));
         }
         let rows = self.rows.len();
         let mut root = crate::sync::layout::body("litematica-settings", &self.focus, cx)
@@ -849,15 +872,15 @@ impl Render for LitematicaSettings {
                 }
             }))
             .when(!cfg!(target_os = "windows"), |root| {
-                root.child(div().text_xl().child(crate::i18n::text(cx, "Litematica Settings")))
+                root.child(div().text_size(crate::ui::typography::xl()).child(crate::i18n::text(cx, "Litematica Settings")))
             })
             .child(crate::sync::layout::header(cx))
-            .child(div().text_xs().text_color(rgb(palette.muted)).child(tr(
+            .child(div().text_size(crate::ui::typography::xs()).text_color(rgb(palette.muted)).child(tr(
                 cx,
                 "Change an option to sync it; the reset icon returns it to Litematica's default. To bring all your options, load the config of an instance you already set up.",
                 "Cambia una opción para sincronizarla; el icono de restablecer la devuelve al valor por defecto de Litematica. Para traer todas tus opciones, carga la configuración de una instancia que ya configuraste.",
             )))
-            .child(crate::sync::live::options(crate::sync::live::hinted(checkbox(
+            .child(self.zones.options(crate::sync::live::options(crate::sync::live::hinted(checkbox(
                 "litematica-future",
                 crate::i18n::text(cx, "Apply to new instances"),
                 self.profile.enabled,
@@ -877,9 +900,9 @@ impl Render for LitematicaSettings {
                     cx.notify();
                 },
                 cx,
-            ), crate::sync::live::existing_hint(cx)), self.live.clone()))
+            ), crate::sync::live::existing_hint(cx)), self.live.clone())))
             .when(self.apply_existing, |root| {
-                root.child(div().text_xs().text_color(rgb(palette.muted)).child(
+                root.child(div().text_size(crate::ui::typography::xs()).text_color(rgb(palette.muted)).child(
                     crate::i18n::text(
                         cx,
                         "On Save, applies this profile to existing instances. Running instances are skipped.",
@@ -887,19 +910,20 @@ impl Render for LitematicaSettings {
                 ))
             })
             .child(crate::sync::layout::tabbed(tabs,
-                gpui::uniform_list(
+                self.zones.list(gpui::uniform_list(
                     "litematica-options",
                     rows,
                     cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
                         range.map(|index| this.row(index, cx)).collect()
                     }),
-                )
+                ), &self.scroll, self.recording.is_some())
                 .flex_1()
                 .min_h_0()
                 .px_2().border_1().border_t_0().border_color(rgb(palette.border)).bg(rgb(palette.panel)).with_tracked_scrollbars(&self.scroll)))
-            .children(self.message.clone().map(|m| div().text_sm().child(m)))
+            .children(self.message.clone().map(|m| div().text_size(crate::ui::typography::sm()).child(m)))
             .child(
                 crate::sync::layout::footer()
+                    .child(crate::sync::layout::footer_zone(&self.zones.footer)
                     .child(button(
                         "litematica-load",
                         crate::i18n::text(cx, "Load Litematica config"),
@@ -924,7 +948,7 @@ impl Render for LitematicaSettings {
                             this.message = None;
                         },
                         cx,
-                    ))
+                    )))
                     .child(div().flex_1())
                     .child(crate::sync::layout::save(
                         "litematica-save",

@@ -83,7 +83,7 @@ impl TextInput {
             truncated: false,
             value_observer: None,
             observe_value: true,
-            focus_handle: cx.focus_handle(),
+            focus_handle: cx.focus_handle().tab_stop(true),
             content: "".into(),
             label: placeholder.clone(),
             placeholder,
@@ -861,7 +861,8 @@ impl Render for TextInput {
                 }),
             ]);
         }
-        div()
+        // A scrolled panel brings it into view when the keyboard reaches it.
+        crate::ui::zone::revealable(div())
             .flex()
             .id("text-input")
             .role(Role::TextInput)
@@ -906,11 +907,11 @@ impl Render for TextInput {
             .w_full()
             .items_center()
             .px(px(FIELD_PADDING))
-            .line_height(px(FIELD_LINE_HEIGHT))
-            .text_size(px(FIELD_TEXT_SIZE))
+            .line_height(crate::ui::typography::text(FIELD_LINE_HEIGHT))
+            .text_size(crate::ui::typography::text(FIELD_TEXT_SIZE))
             .child(
                 div()
-                    .h(px(FIELD_LINE_HEIGHT))
+                    .h(crate::ui::typography::text(FIELD_LINE_HEIGHT))
                     .w_full()
                     .overflow_hidden()
                     .child(TextElement { input: cx.entity() }),

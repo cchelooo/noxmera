@@ -342,9 +342,11 @@ impl Launcher {
                                         div()
                                             .w_full()
                                             .text_center()
-                                            .font_family(crate::ui::typography::DISPLAY)
-                                            .text_size(px(crate::ui::typography::DISPLAY_CARD))
-                                            .line_height(px(14.0))
+                                            .map(crate::ui::typography::title(
+                                                crate::ui::typography::DISPLAY_CARD,
+                                                14.,
+                                                cx,
+                                            ))
                                             .text_ellipsis()
                                             .child(instance.name.clone()),
                                     )
@@ -360,7 +362,7 @@ impl Launcher {
                                                 div()
                                                     .w_full()
                                                     .text_center()
-                                                    .text_xs()
+                                                    .text_size(crate::ui::typography::xs())
                                                     .text_color(rgb(
                                                         if state == PlayState::Running {
                                                             p.action
@@ -461,9 +463,9 @@ impl Launcher {
                                 div()
                                     .debug_selector(move || format!("group-name-{group_index}"))
                                     .max_w(px(240.))
-                                    .text_sm()
+                                    .text_size(crate::ui::typography::sm())
                                     .text_ellipsis()
-                                    .child(group_name.clone()),
+                                    .child(group_label(&group_name, cx)),
                             )
                             .child(div().flex_1().h(px(1.)).bg(rgb(p.border)));
                         if !vertical && !collapsed && px(group.indices.len() as f32 * step) > width
@@ -638,6 +640,20 @@ impl Render for DraggedInstance {
                 32.,
                 cx,
             ))
-            .child(div().text_sm().text_ellipsis().child(self.name.clone()))
+            .child(
+                div()
+                    .text_size(crate::ui::typography::sm())
+                    .text_ellipsis()
+                    .child(self.name.clone()),
+            )
+    }
+}
+
+/// A group as the user reads it: the default one has a fixed stored name.
+pub(super) fn group_label(name: &str, cx: &gpui::App) -> String {
+    if name == DEFAULT_GROUP {
+        crate::i18n::localized_format!(cx, "ungrouped", "Sin grupo")
+    } else {
+        name.to_owned()
     }
 }

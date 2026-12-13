@@ -22,6 +22,8 @@ fn console_preferences(cx: &gpui::App) -> noxmera_core::launcher_settings::Conso
 
 pub struct Console {
     focus: gpui::FocusHandle,
+    /// Follow logs and Open full log (`render_controls`).
+    controls_focus: gpui::FocusHandle,
     store: InstanceStore,
     name: String,
     game: GameLauncher,
@@ -50,6 +52,7 @@ impl Console {
         buffer.set_policy(preferences.history_limit, preferences.stop_on_overflow);
         Self {
             focus: cx.focus_handle(),
+            controls_focus: cx.focus_handle(),
             store,
             name,
             game,
@@ -343,7 +346,7 @@ impl Render for Console {
                         .min_w_0()
                         .overflow_hidden()
                         .text_ellipsis()
-                        .text_xl()
+                        .text_size(crate::ui::typography::xl())
                         .child(crate::i18n::localized_format!(
                             cx,
                             "Console | {}",
@@ -357,7 +360,7 @@ impl Render for Console {
                     .id("console-process-state")
                     .role(Role::Label)
                     .aria_label(crate::i18n::text(cx, &state))
-                    .text_sm()
+                    .text_size(crate::ui::typography::sm())
                     .text_color(rgb(p.muted))
                     .child(crate::i18n::text(cx, state)),
             )
@@ -383,19 +386,22 @@ impl Render for Console {
                             .id("launch-progress-label")
                             .role(Role::Label)
                             .aria_label(label.clone())
-                            .text_sm()
+                            .text_size(crate::ui::typography::sm())
                             .child(label),
                     )
                     .when_some(value.assets, |panel, assets| {
-                        panel.child(div().text_xs().text_color(rgb(p.muted)).child(
-                            crate::i18n::localized_format!(
-                                cx,
-                                "Reused: {reused} | Downloaded: {downloaded}",
-                                "Reutilizados: {reused} | Descargados: {downloaded}",
-                                reused = assets.reused,
-                                downloaded = assets.downloaded
-                            ),
-                        ))
+                        panel.child(
+                            div()
+                                .text_size(crate::ui::typography::xs())
+                                .text_color(rgb(p.muted))
+                                .child(crate::i18n::localized_format!(
+                                    cx,
+                                    "Reused: {reused} | Downloaded: {downloaded}",
+                                    "Reutilizados: {reused} | Descargados: {downloaded}",
+                                    reused = assets.reused,
+                                    downloaded = assets.downloaded
+                                )),
+                        )
                     })
                     .child(crate::ui::progress::bar(
                         "launch-progress-bar",
@@ -412,17 +418,17 @@ impl Render for Console {
                     .id("console-status")
                     .role(Role::Label)
                     .aria_label(status.clone())
-                    .text_sm()
+                    .text_size(crate::ui::typography::sm())
                     .text_color(rgb(p.muted))
                     .child(status),
             );
         }
         if self.skipped > 0 || self.buffer.omitted > 0 {
-            root = root.child(div().text_xs().text_color(rgb(p.muted)).child(crate::i18n::text(cx, "Se muestran las líneas recientes. El registro completo se conserva en disco."),
+            root = root.child(div().text_size(crate::ui::typography::xs()).text_color(rgb(p.muted)).child(crate::i18n::text(cx, "Se muestran las líneas recientes. El registro completo se conserva en disco."),
             ));
         }
         if self.buffer.stopped {
-            root = root.child(div().text_xs().text_color(rgb(p.warning)).child(
+            root = root.child(div().text_size(crate::ui::typography::xs()).text_color(rgb(p.warning)).child(
                 crate::i18n::localized_format!(cx,
                     "Console history is full. The complete log is still saved on disk.",
                     "El historial de consola está lleno. El registro completo sigue guardándose en disco.")));
@@ -433,7 +439,7 @@ impl Render for Console {
 
 impl Console {
     pub fn render_controls(&self, cx: &mut Context<Self>) -> gpui::Div {
-        div()
+        crate::ui::zone::zone(div(), &self.controls_focus)
             .flex()
             .items_center()
             .flex_wrap()

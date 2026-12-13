@@ -123,7 +123,7 @@ impl Render for Editor {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = theme::palette(cx);
         let mut body = div().flex().flex_col().gap_2();
-        body = body.child(div().text_xs().text_color(rgb(p.muted)).child(tr(cx,
+        body = body.child(div().text_size(crate::ui::typography::xs()).text_color(rgb(p.muted)).child(tr(cx,
             "Use #RRGGBB. Apply saves your changes into the selected theme; Dark and Light ask for a name first. Save as… keeps a copy under a new name.",
             "Usa #RRGGBB. Aplicar guarda tus cambios en el tema elegido; Oscuro y Claro piden antes un nombre. Guardar como… crea una copia con otro nombre.")));
         for (index, (_, en, es)) in FIELDS.into_iter().enumerate() {
@@ -161,14 +161,14 @@ impl Render for Editor {
             );
         }
         if self.valid.iter().any(|valid| !valid) {
-            body = body.child(div().text_xs().text_color(rgb(p.warning)).child(tr(cx,
+            body = body.child(div().text_size(crate::ui::typography::xs()).text_color(rgb(p.warning)).child(tr(cx,
                 "Every color must contain exactly six hexadecimal digits. Invalid fields keep their last valid swatch.",
                 "Cada color debe tener seis dígitos hexadecimales. Los campos inválidos conservan su última muestra válida.")));
         }
         if let Some(error) = &self.error {
             body = body.child(
                 div()
-                    .text_xs()
+                    .text_size(crate::ui::typography::xs())
                     .text_color(rgb(p.danger))
                     .child(crate::i18n::shown(cx, &error)),
             );

@@ -473,8 +473,19 @@ impl WindowsPlatform {
             .name("VSyncProvider".to_owned())
             .spawn(move || {
                 let vsync_provider = VSyncProvider::new();
+                // Noxmera: windows are invalidated only as often as the cap allows.
+                let interval = frame_interval();
+                let mut last_frame = None;
                 loop {
                     let signal_source = vsync_provider.wait_for_vsync();
+                    let now = std::time::Instant::now();
+                    if !frame_due(last_frame, now, interval) {
+                        if stop.load(Ordering::Acquire) {
+                            break;
+                        }
+                        continue;
+                    }
+                    last_frame = Some(now);
                     let signal_at = PlatformFrameSignal::capture(gpui_scheduler::Instant::now);
                     if stop.load(Ordering::Acquire) {
                         break;

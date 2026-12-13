@@ -113,7 +113,7 @@ impl GlobalPanel {
         if self.data.snapshot.is_none() {
             return div()
                 .w_full()
-                .text_xs()
+                .text_size(crate::ui::typography::xs())
                 .text_color(rgb(p.muted))
                 .child(if self.busy {
                     crate::ui::progress::loading(
@@ -165,14 +165,14 @@ impl GlobalPanel {
                         .is_ok()
                 });
         let mut view=div().w_full().min_h_0().flex_shrink_0().flex().flex_col().gap_1()
-            .child(div().text_sm().child(format!("{} | {selected}/{}",tr(cx,"Changes to publish","Cambios para publicar"),self.data.changes.len())))
-            .child(div().text_xs().text_color(rgb(p.muted)).child(tr(cx,"Uncheck a change to keep its published version. After the first publication, configuration changes start unchecked: they are usually personal preferences. Resource packs must be ZIP files.","Desmarca un cambio para conservar su versión publicada. Tras la primera publicación, los cambios de configuración vienen desmarcados porque suelen ser preferencias personales. Los packs de recursos deben ser archivos ZIP.")));
+            .child(div().text_size(crate::ui::typography::sm()).child(format!("{} | {selected}/{}",tr(cx,"Changes to publish","Cambios para publicar"),self.data.changes.len())))
+            .child(div().text_size(crate::ui::typography::xs()).text_color(rgb(p.muted)).child(tr(cx,"Uncheck a change to keep its published version. After the first publication, configuration changes start unchecked: they are usually personal preferences. Resource packs must be ZIP files.","Desmarca un cambio para conservar su versión publicada. Tras la primera publicación, los cambios de configuración vienen desmarcados porque suelen ser preferencias personales. Los packs de recursos deben ser archivos ZIP.")));
         if self.data.content_supported == Some(false) {
             view = view.child(
                 div()
                     .id("global-content-unsupported")
                     .debug_selector(|| "global-content-unsupported".into())
-                    .text_xs()
+                    .text_size(crate::ui::typography::xs())
                     .text_color(rgb(p.muted))
                     .child(tr(
                         cx,
@@ -182,18 +182,23 @@ impl GlobalPanel {
             );
         }
         if self.data.pack_supported == Some(false) && !self.pack_selection_supported() {
-            view = view.child(div().text_xs().text_color(rgb(p.warning)).child(tr(
+            view = view.child(div().text_size(crate::ui::typography::xs()).text_color(rgb(p.warning)).child(tr(
                 cx,
                 "Sharing modpack configuration requires the Global service update.",
                 "Compartir la configuración del modpack requiere actualizar el servicio Global.",
             )));
         }
         if self.data.changes.is_empty() {
-            return view.child(div().text_xs().text_color(rgb(p.muted)).child(tr(
-                cx,
-                "No file or server changes.",
-                "No hay cambios de archivos ni servidores.",
-            )));
+            return view.child(
+                div()
+                    .text_size(crate::ui::typography::xs())
+                    .text_color(rgb(p.muted))
+                    .child(tr(
+                        cx,
+                        "No file or server changes.",
+                        "No hay cambios de archivos ni servidores.",
+                    )),
+            );
         }
         let rows = self.change_rows();
         // Past ten rows the list scrolls on its own: the wheel over it must not also

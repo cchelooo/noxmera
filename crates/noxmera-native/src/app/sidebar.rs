@@ -48,7 +48,7 @@ impl Launcher {
                     .border_t_1()
                     .border_color(rgb(palette.border))
                     .bg(rgb(palette.panel))
-                    .text_xs()
+                    .text_size(crate::ui::typography::xs())
                     .text_color(rgb(palette.muted))
                     .child(crate::assets::icon(
                         "icons/chevrondown.svg",
@@ -164,9 +164,11 @@ impl Launcher {
                         div()
                             .min_w_0()
                             .text_center()
-                            .font_family(crate::ui::typography::DISPLAY)
-                            .text_size(px(crate::ui::typography::DISPLAY_TINY))
-                            .line_height(px(16.0))
+                            .map(crate::ui::typography::title(
+                                crate::ui::typography::DISPLAY_TINY,
+                                16.,
+                                cx,
+                            ))
                             .text_ellipsis()
                             .child(name),
                     ),
@@ -201,7 +203,7 @@ impl Launcher {
         if let Some(error) = error {
             profile = profile.child(
                 div()
-                    .text_xs()
+                    .text_size(crate::ui::typography::xs())
                     .text_color(rgb(palette.danger))
                     .child(crate::i18n::text(cx, error)),
             );
@@ -237,9 +239,7 @@ impl Launcher {
                     .items_center()
                     .gap_2()
                     .flex_shrink_0()
-                    .font_family(crate::ui::typography::DISPLAY)
-                    .text_size(px(crate::ui::typography::DISPLAY_TITLE))
-                    .line_height(px(24.0))
+                    .map(crate::ui::typography::title(crate::ui::typography::DISPLAY_TITLE, 24., cx))
                     .py_3()
                     .child(crate::assets::app_logo(18., window, cx))
                     .child("Noxmera"),
@@ -247,7 +247,7 @@ impl Launcher {
             .child(
                 div()
                     .flex_shrink_0()
-                    .text_xs()
+                    .text_size(crate::ui::typography::xs())
                     .text_color(rgb(palette.muted))
                     .mb_1()
                     .debug_selector(|| "sidebar-label-minecraft".into())
@@ -277,7 +277,7 @@ impl Launcher {
             .child(
                 div()
                     .flex_shrink_0()
-                    .text_xs()
+                    .text_size(crate::ui::typography::xs())
                     .text_color(rgb(palette.muted))
                     .mt_3()
                     .child(crate::i18n::text(cx, "CONTENT")),
@@ -303,7 +303,7 @@ impl Launcher {
             .child(
                 div()
                     .flex_shrink_0()
-                    .text_xs()
+                    .text_size(crate::ui::typography::xs())
                     .text_color(rgb(palette.muted))
                     .mt_3()
                     .child("GLOBAL"),
@@ -333,7 +333,7 @@ impl Launcher {
             .child(
                 div()
                     .flex_shrink_0()
-                    .text_xs()
+                    .text_size(crate::ui::typography::xs())
                     .text_color(rgb(palette.muted))
                     .mt_3()
                     .child(crate::i18n::text(cx, "FILES")),
@@ -369,7 +369,7 @@ impl Launcher {
             }))
             .flex()
             .flex_col()
-            .w(px(220.0))
+            .w(px(crate::ui::typography::grow(220.)))
             .h_full()
             .flex_shrink_0()
             .bg(rgb(palette.panel))
@@ -382,25 +382,28 @@ impl Launcher {
                 div()
                     .mt_3()
                     .flex_shrink_0()
-                    .text_xs()
+                    .text_size(crate::ui::typography::xs())
                     .text_color(rgb(palette.muted))
                     .child(crate::i18n::text(cx, "RECIENTES")),
             );
         if self.library_indices.is_empty() {
-            sidebar = sidebar.child(div().text_sm().text_color(rgb(palette.muted)).child(
-                crate::i18n::text(
-                    cx,
-                    if self.busy {
-                        if crate::i18n::is_english(cx) {
-                            "Loading…"
+            sidebar = sidebar.child(
+                div()
+                    .text_size(crate::ui::typography::sm())
+                    .text_color(rgb(palette.muted))
+                    .child(crate::i18n::text(
+                        cx,
+                        if self.busy {
+                            if crate::i18n::is_english(cx) {
+                                "Loading…"
+                            } else {
+                                "Cargando…"
+                            }
                         } else {
-                            "Cargando…"
-                        }
-                    } else {
-                        "Sin instancias"
-                    },
-                ),
-            ));
+                            "Sin instancias"
+                        },
+                    )),
+            );
         }
         sidebar = sidebar.child(
             uniform_list(

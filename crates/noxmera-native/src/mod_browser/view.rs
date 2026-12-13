@@ -9,8 +9,10 @@ pub(super) fn compact_action(button: gpui::Stateful<Div>) -> gpui::Stateful<Div>
         .flex()
         .items_center()
         .justify_center()
-        .line_height(px(20.))
-        .text_size(px(crate::ui::typography::COMPACT_SIZE))
+        .line_height(crate::ui::typography::text(20.))
+        .text_size(crate::ui::typography::text(
+            crate::ui::typography::COMPACT_SIZE,
+        ))
         .flex_shrink_0()
 }
 impl ModBrowser {
@@ -40,7 +42,7 @@ impl ModBrowser {
                     .gap_1()
                     .child(
                         div()
-                            .text_xs()
+                            .text_size(crate::ui::typography::xs())
                             .text_color(rgb(p.muted))
                             .child(crate::i18n::text(cx, "Ordenar por")),
                     )
@@ -61,17 +63,18 @@ impl ModBrowser {
                     .gap_1()
                     .child(
                         div()
-                            .text_xs()
+                            .text_size(crate::ui::typography::xs())
                             .text_color(rgb(p.muted))
                             .child(crate::i18n::text(cx, "Versión seleccionada")),
                     )
                     .child(self.version_select.clone()),
             )
-            .child(
+            .child(crate::ui::zone::zone(
                 footer
                     .debug_selector(|| "catalog-download-actions".into())
                     .min_h(px(32.)),
-            )
+                &self.zones.actions,
+            ))
     }
 
     /// Shared native content pane; creating a view does not allocate another browser/cache.
@@ -108,10 +111,11 @@ impl ModBrowser {
                         self.results(cx)
                             .when(stacked, |pane| pane.min_h(px(RESULT_ROW_HEIGHT * 3. + 4.))),
                     )
-                    .child(
+                    .child(crate::ui::zone::skipped(
                         self.readme(window, cx)
                             .when(stacked, |pane| pane.min_h(px(200.))),
-                    ),
+                        &self.zones.page,
+                    )),
             )
     }
     pub(super) fn results(&self, cx: &mut Context<Self>) -> Div {
@@ -337,7 +341,7 @@ impl ModBrowser {
                                             .flex()
                                             .items_center()
                                             .justify_center()
-                                            .text_xs()
+                                            .text_size(crate::ui::typography::xs())
                                             .child(if queued { "✓" } else { "" }),
                                         )
                                     },
@@ -373,7 +377,7 @@ impl ModBrowser {
                                                                 format!("installed-pack-{index}")
                                                             })
                                                             .flex_shrink_0()
-                                                            .text_xs()
+                                                            .text_size(crate::ui::typography::xs())
                                                             .text_color(rgb(p.action))
                                                             .child(crate::i18n::text(
                                                                 cx,
@@ -384,7 +388,7 @@ impl ModBrowser {
                                         )
                                         .child(
                                             div()
-                                                .text_xs()
+                                                .text_size(crate::ui::typography::xs())
                                                 .text_color(rgb(p.muted))
                                                 .text_ellipsis()
                                                 .child(row.project.summary.clone()),
@@ -418,7 +422,7 @@ impl ModBrowser {
                     .flex_shrink_0()
                     .px_2()
                     .py_1()
-                    .text_xs()
+                    .text_size(crate::ui::typography::xs())
                     .text_color(rgb(p.warning))
                     .child(
                         div()
@@ -513,7 +517,7 @@ impl ModBrowser {
                         .id("download-progress-label")
                         .role(Role::Label)
                         .aria_label(label.clone())
-                        .text_xs()
+                        .text_size(crate::ui::typography::xs())
                         .text_color(rgb(p.muted))
                         .truncate()
                         .child(label),
@@ -525,7 +529,7 @@ impl ModBrowser {
                         downloaded = value.downloaded_bytes as f64 / 1048576.,
                         reused = value.reused_bytes as f64 / 1048576.,
                         total = value.total_bytes as f64 / 1048576.);
-                    panel.child(div().id("download-progress-stats").role(Role::Label).aria_label(stats.clone()).text_xs().text_color(rgb(p.muted)).truncate().child(stats))
+                    panel.child(div().id("download-progress-stats").role(Role::Label).aria_label(stats.clone()).text_size(crate::ui::typography::xs()).text_color(rgb(p.muted)).truncate().child(stats))
                 })
                 .child(crate::ui::progress::bar("download-progress-bar", Some(fraction), cx)),
         )
@@ -546,7 +550,7 @@ impl ModBrowser {
             .id("selection-status")
             .flex_1()
             .min_w_0()
-            .text_xs()
+            .text_size(crate::ui::typography::xs())
             .text_color(rgb(theme::palette(cx).muted))
             .truncate()
             .role(Role::Label)
@@ -625,7 +629,7 @@ impl ModBrowser {
                                 div()
                                     .overflow_hidden()
                                     .text_ellipsis()
-                                    .text_xs()
+                                    .text_size(crate::ui::typography::xs())
                                     .text_color(rgb(p.muted))
                                     .child(format!(
                                         "{} | {}",
@@ -676,7 +680,7 @@ impl ModBrowser {
             .flex()
             .flex_col()
             .gap_3()
-            .text_sm();
+            .text_size(crate::ui::typography::sm());
         if self.loading_details {
             body = body.child(crate::ui::progress::loading(
                 "download-details-loading",
@@ -741,12 +745,14 @@ impl ModBrowser {
                     .overflow_hidden()
                     .child(block.text.clone());
                 if block.heading {
-                    line = line.text_lg().font_weight(gpui::FontWeight::BOLD);
+                    line = line
+                        .text_size(crate::ui::typography::lg())
+                        .font_weight(gpui::FontWeight::BOLD);
                 }
                 if block.code {
                     line = line
-                        .font_family("monospace")
-                        .text_xs()
+                        .font_family(crate::ui::typography::code(cx))
+                        .text_size(crate::ui::typography::xs())
                         .p_2()
                         .rounded_none()
                         .bg(rgb(p.elevated));
@@ -754,9 +760,15 @@ impl ModBrowser {
                 body = body.child(line);
             }
             if description.truncated {
-                body = body.child(div().text_xs().text_color(rgb(p.muted)).child(
-                    crate::i18n::text(cx, "Se muestran hasta 500 versiones compatibles."),
-                ));
+                body = body.child(
+                    div()
+                        .text_size(crate::ui::typography::xs())
+                        .text_color(rgb(p.muted))
+                        .child(crate::i18n::text(
+                            cx,
+                            "Se muestran hasta 500 versiones compatibles.",
+                        )),
+                );
             }
             if description.versions.is_empty() {
                 body = body.child(div().text_color(rgb(p.warning)).child(crate::i18n::text(
@@ -803,15 +815,19 @@ impl Render for ModBrowser {
             .gap_2()
             .p_4()
             .bg(rgb(p.panel))
-            .font_family(crate::ui::typography::BODY)
-            .text_size(px(crate::ui::typography::COMPACT_SIZE))
+            .font_family(crate::ui::typography::body(cx))
+            .text_size(crate::ui::typography::text(
+                crate::ui::typography::COMPACT_SIZE,
+            ))
             .text_color(rgb(p.text))
             .on_action(cx.listener(|this, _: &crate::CloseWindow, _, cx| {
                 this.cancel(cx);
                 cx.stop_propagation();
             }))
-            .on_action(|_: &crate::FocusNext, window, cx| window.focus_next(cx))
-            .on_action(|_: &crate::FocusPrevious, window, cx| window.focus_prev(cx))
+            .on_action(|_: &crate::FocusNext, window, cx| crate::ui::zone::focus_next(window, cx))
+            .on_action(|_: &crate::FocusPrevious, window, cx| {
+                crate::ui::zone::focus_previous(window, cx)
+            })
             .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
                 if event.keystroke.key == "escape" {
                     this.cancel(cx);
@@ -837,7 +853,7 @@ impl Render for ModBrowser {
                                 .min_w_0()
                                 .overflow_hidden()
                                 .text_ellipsis()
-                                .text_xl()
+                                .text_size(crate::ui::typography::xl())
                                 .font_weight(gpui::FontWeight::BOLD)
                                 .child(crate::i18n::localized_format!(
                                     cx,
@@ -859,7 +875,7 @@ impl Render for ModBrowser {
         if let Some(compat) = &self.compatibility
             && !compat.can_install()
         {
-            root = root.child(div().text_xs().text_color(rgb(p.warning)).child(
+            root = root.child(div().text_size(crate::ui::typography::xs()).text_color(rgb(p.warning)).child(
                 crate::i18n::localized_format!(cx,
                     "Minecraft {} | Vanilla: create an instance with Fabric, Forge, NeoForge or Quilt to install mods.",
                     "Minecraft {} | Vanilla: crea una instancia con Fabric, Forge, NeoForge o Quilt para instalar mods.",
@@ -867,29 +883,34 @@ impl Render for ModBrowser {
             ));
         }
         {
-            let sidebar = div().flex().flex_wrap().gap_2().flex_shrink_0().children(
-                [Provider::Modrinth, Provider::CurseForge]
-                    .into_iter()
-                    .map(|provider| {
-                        button(
-                            provider.label(),
-                            provider.label(),
-                            self.working,
-                            move |this, _, cx| this.provider(provider, cx),
-                            cx,
-                        )
-                        .bg(rgb(if self.provider == provider {
-                            p.selection
-                        } else {
-                            p.panel
-                        }))
-                    }),
-            );
+            let sidebar =
+                crate::ui::zone::zone(div(), &self.zones.providers)
+                    .flex()
+                    .flex_wrap()
+                    .gap_2()
+                    .flex_shrink_0()
+                    .children([Provider::Modrinth, Provider::CurseForge].into_iter().map(
+                        |provider| {
+                            button(
+                                provider.label(),
+                                provider.label(),
+                                self.working,
+                                move |this, _, cx| this.provider(provider, cx),
+                                cx,
+                            )
+                            .bg(rgb(if self.provider == provider {
+                                p.selection
+                            } else {
+                                p.panel
+                            }))
+                        },
+                    ));
             root = root.child(sidebar);
             if self.browse_type().is_some() {
-                root = root.child(
+                root = root.child(crate::ui::zone::zone(
                     self.catalog_filter_controls(f32::from(window.viewport_size().width) - 32., cx),
-                );
+                    &self.zones.filters,
+                ));
             }
             root = root.child(self.browse_content(stacked, window, cx));
         }
@@ -903,7 +924,7 @@ impl Render for ModBrowser {
                     .id("download-status")
                     .role(Role::Label)
                     .aria_label(crate::i18n::text(cx, status.as_str()))
-                    .text_sm()
+                    .text_size(crate::ui::typography::sm())
                     .text_color(rgb(if self.working { p.muted } else { p.warning }))
                     .child(crate::i18n::text(cx, status.as_str())),
             );

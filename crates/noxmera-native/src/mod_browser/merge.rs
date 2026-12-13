@@ -346,7 +346,7 @@ impl ModBrowser {
         let p = theme::palette(cx);
         let mut panel=div().debug_selector(||"pack-merge-panel".into()).flex_1().min_h(px(180.)).min_w_0().flex().flex_col().gap_2()
             .child(div().font_weight(gpui::FontWeight::BOLD).child(crate::i18n::localized_format!(cx,"Add {pack} to an existing instance","Añadir {pack} a una instancia existente",pack=session.choice.title)))
-            .child(div().text_xs().text_color(rgb(p.muted)).child(crate::i18n::localized_format!(cx,
+            .child(div().text_size(crate::ui::typography::xs()).text_color(rgb(p.muted)).child(crate::i18n::localized_format!(cx,
                 "Choose an instance with the same Minecraft version and modloader. Review the changes before applying them.",
                 "Elige una instancia con la misma versión de Minecraft y modloader. Revisa los cambios antes de aplicarlos.")));
         if session.plan.is_none() {
@@ -425,9 +425,11 @@ impl ModBrowser {
                                             div()
                                                 .w_full()
                                                 .text_center()
-                                                .font_family(crate::ui::typography::DISPLAY)
-                                                .text_size(px(crate::ui::typography::DISPLAY_CARD))
-                                                .line_height(px(14.))
+                                                .map(crate::ui::typography::title(
+                                                    crate::ui::typography::DISPLAY_CARD,
+                                                    14.,
+                                                    cx,
+                                                ))
                                                 .truncate()
                                                 .child(instance.name.clone()),
                                         )
@@ -435,7 +437,7 @@ impl ModBrowser {
                                             div()
                                                 .w_full()
                                                 .text_center()
-                                                .text_xs()
+                                                .text_size(crate::ui::typography::xs())
                                                 .text_color(rgb(p.muted))
                                                 .truncate()
                                                 .child(format!(
@@ -456,11 +458,13 @@ impl ModBrowser {
                 .min_h_0(),
             );
             if rows == 0 {
-                panel = panel.child(div().text_xs().child(crate::i18n::localized_format!(
-                    cx,
-                    "No matching instances",
-                    "No hay instancias que coincidan"
-                )));
+                panel = panel.child(div().text_size(crate::ui::typography::xs()).child(
+                    crate::i18n::localized_format!(
+                        cx,
+                        "No matching instances",
+                        "No hay instancias que coincidan"
+                    ),
+                ));
             }
         } else if let Some(instance) = session
             .target
@@ -487,14 +491,17 @@ impl ModBrowser {
             );
         }
         if let Some(target) = session.target.as_ref().filter(|_| session.plan.is_none()) {
-            panel = panel.child(div().text_xs().text_color(rgb(p.muted)).child(
-                crate::i18n::localized_format!(
-                    cx,
-                    "Selected instance: {name}",
-                    "Instancia seleccionada: {name}",
-                    name = target
-                ),
-            ));
+            panel = panel.child(
+                div()
+                    .text_size(crate::ui::typography::xs())
+                    .text_color(rgb(p.muted))
+                    .child(crate::i18n::localized_format!(
+                        cx,
+                        "Selected instance: {name}",
+                        "Instancia seleccionada: {name}",
+                        name = target
+                    )),
+            );
         }
         if session.plan.is_some() {
             panel = self.merge_review(panel, cx);

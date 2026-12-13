@@ -16,10 +16,16 @@ pub(super) fn saved_order(cx: &gpui::App) -> Option<ContentOrder> {
 
 /// Widths shared by the titles and the rows.
 pub(super) const STATUS_WIDTH: f32 = 55.;
-pub(super) const ICON_WIDTH: f32 = 40.;
+/// Fits its title with a wide interface font too.
+pub(super) const ICON_WIDTH: f32 = 48.;
 pub(super) const VERSION_WIDTH: f32 = 105.;
 pub(super) const DATE_WIDTH: f32 = 94.;
 pub(super) const AUTHOR_WIDTH: f32 = 108.;
+
+/// A column width for the chosen text size.
+pub(super) fn width(width: f32) -> f32 {
+    crate::ui::typography::grow(width)
+}
 
 /// Serializes the background saves so the last click is the one on disk.
 #[derive(Clone, Default)]
@@ -156,6 +162,8 @@ impl ModManager {
             "right" | "l" => self.header_cursor = (at + 1).min(last),
             "home" => self.header_cursor = 0,
             "end" => self.header_cursor = last,
+            // Back down to the rows (the titles are not a tab stop).
+            "down" | "j" => self.rows_focus.focus(window, cx),
             "enter" | "space" => {
                 self.header_cursor = at;
                 self.sort_by(columns[at], cx);
@@ -274,15 +282,15 @@ impl ModManager {
             .px_2()
             .h(px(32.0))
             .flex_shrink_0()
-            .text_xs()
+            .text_size(crate::ui::typography::xs())
             .text_color(rgb(palette.muted))
             .bg(rgb(palette.panel))
             .border_b_1()
             .border_color(rgb(palette.border))
-            .child(fixed(title(ContentColumn::Status, cx), STATUS_WIDTH).justify_center())
+            .child(fixed(title(ContentColumn::Status, cx), width(STATUS_WIDTH)).justify_center())
             .child(
                 div()
-                    .w(px(ICON_WIDTH))
+                    .w(px(width(ICON_WIDTH)))
                     .flex_shrink_0()
                     .overflow_hidden()
                     .text_ellipsis()
@@ -290,13 +298,16 @@ impl ModManager {
             )
             .child(title(ContentColumn::Name, cx).flex_1())
             .when(columns.contains(&ContentColumn::Version), |header| {
-                header.child(fixed(title(ContentColumn::Version, cx), VERSION_WIDTH))
+                header.child(fixed(
+                    title(ContentColumn::Version, cx),
+                    width(VERSION_WIDTH),
+                ))
             })
             .when(columns.contains(&ContentColumn::Date), |header| {
-                header.child(fixed(title(ContentColumn::Date, cx), DATE_WIDTH))
+                header.child(fixed(title(ContentColumn::Date, cx), width(DATE_WIDTH)))
             })
             .when(columns.contains(&ContentColumn::Author), |header| {
-                header.child(fixed(title(ContentColumn::Author, cx), AUTHOR_WIDTH))
+                header.child(fixed(title(ContentColumn::Author, cx), width(AUTHOR_WIDTH)))
             })
     }
 }

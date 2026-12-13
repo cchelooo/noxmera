@@ -23,6 +23,27 @@ static QPC_TICKS_PER_SECOND: LazyLock<u64> = LazyLock::new(|| {
 const VSYNC_INTERVAL_THRESHOLD: Duration = Duration::from_millis(1);
 const DEFAULT_VSYNC_INTERVAL: Duration = Duration::from_micros(16_666); // ~60Hz
 
+/// Noxmera: the shortest time between frames, from `NOXMERA_MAX_FPS` (set by the
+/// launcher from its settings before the first window); unset or 0 draws at the
+/// monitor's rate. Every frame is drawn again from scratch, which costs a lot with
+/// WARP and on 144 Hz screens.
+pub(crate) fn frame_interval() -> Option<Duration> {
+    let fps: u32 = std::env::var("NOXMERA_MAX_FPS").ok()?.parse().ok()?;
+    (1..=1000)
+        .contains(&fps)
+        .then(|| Duration::from_secs_f64(1.0 / f64::from(fps)))
+}
+/// Whether a vsync may draw: at least `interval` since the last one that did,
+/// less a little slack so that a cap equal to the screen's rate skips nothing.
+pub(crate) fn frame_due(last: Option<Instant>, now: Instant, interval: Option<Duration>) -> bool {
+    match (last, interval) {
+        (Some(last), Some(interval)) => {
+            now.saturating_duration_since(last) + Duration::from_millis(2) >= interval
+        }
+        _ => true,
+    }
+}
+
 pub(crate) struct VSyncProvider {
     interval: Duration,
     f: Box<dyn Fn() -> bool>,
@@ -115,5 +136,26 @@ mod tests {
         };
 
         assert_eq!(provider.wait_for_vsync(), FrameRequestSource::LocalSchedule);
+    }
+}
+
+#[cfg(test)]
+mod noxmera_tests {
+    use super::*;
+
+    #[test]
+    fn a_cap_skips_vsyncs_until_its_interval_passed() {
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        let thirty = Some(Duration::from_secs_f64(1.0 / 30.0));
+        // 144 Hz: about one vsync in five draws at 30 fps.
+        assert!(!frame_due(Some(start), at(7), thirty));
+        assert!(!frame_due(Some(start), at(28), thirty));
+        assert!(frame_due(Some(start), at(32), thirty));
+        // A cap at the screen's own rate, with vsyncs a bit early, skips nothing.
+        let sixty = Some(Duration::from_secs_f64(1.0 / 60.0));
+        assert!(frame_due(Some(start), at(16), sixty));
+        assert!(frame_due(None, at(0), thirty));
+        assert!(frame_due(Some(start), at(1), None));
     }
 }

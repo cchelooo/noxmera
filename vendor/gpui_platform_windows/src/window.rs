@@ -21,7 +21,8 @@ use windows::{
         Graphics::Dwm::*,
         Graphics::Gdi::*,
         System::{
-            Com::*, Diagnostics::Debug::MessageBeep, LibraryLoader::*, Ole::*, SystemServices::*,
+            Com::*, Diagnostics::Debug::MessageBeep, LibraryLoader::*, Memory::*, Ole::*,
+            SystemServices::*,
         },
         UI::{Controls::*, HiDpi::*, Input::KeyboardAndMouse::*, Shell::*, WindowsAndMessaging::*},
     },
@@ -91,6 +92,10 @@ pub struct WindowsWindowState {
     hwnd: HWND,
     pub(crate) a11y: RefCell<Option<A11yState>>,
     pub mouse_position: Cell<Point<Pixels>>,
+    /// Noxmera (upstream #316): the `CF_HDROP` data of a drag that `start_external_drag`
+    /// accepted, waiting for `WM_GPUI_START_EXTERNAL_DRAG` to start the OS drag outside of
+    /// GPUI's update.
+    pub(crate) pending_external_drag: RefCell<Option<Owned<HGLOBAL>>>,
 }
 
 pub(crate) struct WindowsWindowInner {
@@ -196,6 +201,7 @@ impl WindowsWindowState {
             direct_manipulation,
             a11y: RefCell::new(None),
             mouse_position: Cell::new(Point::default()),
+            pending_external_drag: RefCell::new(None),
         })
     }
 
@@ -1118,6 +1124,40 @@ impl PlatformWindow for WindowsWindow {
             .update_ime_position(self.inner.hwnd, caret_position);
     }
 
+    // Noxmera: upstream #316.
+    fn can_start_external_drag(&self) -> bool {
+        true
+    }
+
+    fn start_external_drag(&self, payload: &ExternalDragPayload) -> bool {
+        let ExternalDragPayload::Files(paths) = payload;
+        // Encode the paths now so a payload with nothing draggable declines the drag
+        // instead of handing GPUI's drag to an OS drag that never starts.
+        let global = match drop_files_global(paths) {
+            Ok(global) => global,
+            Err(error) => {
+                log::warn!("start_external_drag declined: {error:#}");
+                return false;
+            }
+        };
+        self.state.pending_external_drag.replace(Some(global));
+        // SAFETY: `self.hwnd` is this window's handle, and the message carries no pointers.
+        let posted = unsafe {
+            PostMessageW(
+                Some(self.hwnd),
+                WM_GPUI_START_EXTERNAL_DRAG,
+                WPARAM(self.validation_number),
+                LPARAM(0),
+            )
+        }
+        .log_err()
+        .is_some();
+        if !posted {
+            self.state.pending_external_drag.take();
+        }
+        posted
+    }
+
     fn play_system_bell(&self) {
         // MB_OK: The sound specified as the Windows Default Beep sound.
         let _ = unsafe { MessageBeep(MB_OK) };
@@ -1239,6 +1279,19 @@ impl IDropTarget_Impl for WindowsDragDropHandler_Impl {
                     .ok()
                     .log_err();
                 let scale_factor = self.0.state.scale_factor.get();
+                // Noxmera (upstream #323, done here instead of in gpui): a file dragged in
+                // from another application arrives as drop events, not mouse events, so
+                // after a key press GPUI would still think the keyboard was in use and find
+                // nothing hovered at the drop. A move without buttons first says otherwise.
+                self.handle_drag_drop(PlatformInput::MouseMove(MouseMoveEvent {
+                    position: logical_point(
+                        cursor_position.x as f32,
+                        cursor_position.y as f32,
+                        scale_factor,
+                    ),
+                    pressed_button: None,
+                    modifiers: Modifiers::default(),
+                }));
                 let input = PlatformInput::FileDrop(FileDropEvent::Entered {
                     position: logical_point(
                         cursor_position.x as f32,
@@ -1329,6 +1382,88 @@ impl IDropTarget_Impl for WindowsDragDropHandler_Impl {
         self.handle_drag_drop(input);
 
         Ok(())
+    }
+}
+
+// Noxmera: upstream #316 (dragging files out of a window), not in the 0.3.0 crate.
+/// Runs the OS drag loop for `global`, the `CF_HDROP` data built by [`drop_files_global`].
+pub(crate) fn start_file_drag(hwnd: HWND, global: Owned<HGLOBAL>) -> Result<DROPEFFECT> {
+    // SAFETY: `hwnd` is the source window's handle. `format` and `medium` describe `global`,
+    // a valid moveable global holding `CF_HDROP` data, and both outlive the `SetData` call.
+    // With `fRelease` set, a successful `SetData` takes ownership of `global`, so it is
+    // forgotten rather than freed; on failure `?` returns and `global` frees it. The data
+    // object keeps the data alive for as long as drop targets can query it.
+    unsafe {
+        let data_object: IDataObject = SHCreateDataObject(None, None, None::<&IDataObject>)?;
+        let format = FORMATETC {
+            cfFormat: CF_HDROP.0,
+            ptd: std::ptr::null_mut(),
+            dwAspect: DVASPECT_CONTENT.0,
+            lindex: -1,
+            tymed: TYMED_HGLOBAL.0 as _,
+        };
+        let medium = STGMEDIUM {
+            tymed: TYMED_HGLOBAL.0 as _,
+            u: STGMEDIUM_0 { hGlobal: *global },
+            pUnkForRelease: std::mem::ManuallyDrop::new(None),
+        };
+        data_object.SetData(&format, &medium, true)?;
+        // `SetData` took ownership of the handle and frees it when the data object is released.
+        // Dropping `global` would free it while drop targets can still read it.
+        std::mem::forget(global);
+        Ok(SHDoDragDrop(
+            Some(hwnd),
+            &data_object,
+            None::<&IDropSource>,
+            DROPEFFECT_COPY,
+        )?)
+    }
+}
+
+/// The paths as `CF_HDROP` data. Upstream also makes relative paths absolute in
+/// `FileDragPaths::new` (gpui); Noxmera only drags absolute paths, so that part is
+/// left out.
+fn drop_files_global(paths: &FileDragPaths) -> Result<Owned<HGLOBAL>> {
+    use std::os::windows::ffi::OsStrExt as _;
+
+    let mut wide = Vec::<u16>::new();
+    for (path, _) in paths.entries() {
+        let start = wide.len();
+        wide.extend(path.as_os_str().encode_wide());
+        if wide[start..].contains(&0) || !path.is_absolute() {
+            log::warn!("start_external_drag skipped a relative path or one with a nul character");
+            wide.truncate(start);
+            continue;
+        }
+        wide.push(0);
+    }
+    anyhow::ensure!(!wide.is_empty(), "no paths to drag");
+    wide.push(0);
+
+    let header_size = std::mem::size_of::<DROPFILES>();
+    // SAFETY: The allocation holds the `DROPFILES` header followed by `wide`, and both writes
+    // stay within it. `GlobalLock` returns memory aligned for any type, and the header size
+    // keeps the path list `u16`-aligned. `global` frees the memory on the error path.
+    unsafe {
+        let global = Owned::new(GlobalAlloc(
+            GMEM_MOVEABLE,
+            header_size + std::mem::size_of_val(wide.as_slice()),
+        )?);
+        let ptr = GlobalLock(*global);
+        anyhow::ensure!(!ptr.is_null(), "GlobalLock returned null");
+        ptr.cast::<DROPFILES>().write(DROPFILES {
+            pFiles: header_size as u32,
+            pt: POINT::default(),
+            fNC: false.into(),
+            fWide: true.into(),
+        });
+        std::ptr::copy_nonoverlapping(
+            wide.as_ptr(),
+            ptr.cast::<u8>().add(header_size).cast::<u16>(),
+            wide.len(),
+        );
+        GlobalUnlock(*global).ok();
+        Ok(global)
     }
 }
 
@@ -1782,9 +1917,36 @@ fn is_cloaked(hwnd: HWND) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::ClickState;
-    use gpui::{DevicePixels, MouseButton, point};
-    use std::time::Duration;
+    use super::{ClickState, drop_files_global};
+    use gpui::{DevicePixels, FileDragPaths, MouseButton, point};
+    use std::{path::PathBuf, time::Duration};
+    use windows::Win32::UI::Shell::HDROP;
+
+    // Noxmera: upstream #316, plus relative paths left out.
+    #[test]
+    fn test_drop_files_global_round_trips_paths() {
+        let paths = FileDragPaths::new([
+            (PathBuf::from(r"C:\Users\Public\Documents"), true),
+            (PathBuf::from(r"C:\Temp\naïve file.txt"), false),
+            (PathBuf::from("C:\\Temp\\bad\0name"), false),
+            (PathBuf::from("relative.txt"), false),
+            (PathBuf::from(r"C:\Temp\after skipped.txt"), false),
+        ]);
+        let global = drop_files_global(&paths).unwrap();
+        let mut names = Vec::new();
+        crate::with_file_names(HDROP(global.0), |name| names.push(name));
+        assert_eq!(
+            names,
+            [
+                r"C:\Users\Public\Documents",
+                r"C:\Temp\naïve file.txt",
+                r"C:\Temp\after skipped.txt",
+            ]
+        );
+
+        let only_invalid = FileDragPaths::new([(PathBuf::from("C:\\bad\0name"), false)]);
+        assert!(drop_files_global(&only_invalid).is_err());
+    }
 
     #[test]
     fn test_double_click_interval() {

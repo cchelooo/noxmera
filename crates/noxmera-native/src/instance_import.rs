@@ -49,6 +49,8 @@ pub struct ImportPanel {
     selected: BTreeSet<usize>,
     /// The cards are one tab stop; arrows move `cursor`, Space/Enter select.
     cards_focus: gpui::FocusHandle,
+    /// The «Import from» buttons: one Tab, arrows inside.
+    sources_focus: gpui::FocusHandle,
     cursor: Option<usize>,
     imported: HashSet<PathBuf>,
     statuses: HashMap<PathBuf, ImportStatus>,
@@ -116,6 +118,7 @@ impl ImportPanel {
             report: ScanReport::default(),
             selected: BTreeSet::new(),
             cards_focus: cx.focus_handle().tab_stop(true),
+            sources_focus: cx.focus_handle(),
             cursor: None,
             imported: HashSet::new(),
             statuses: HashMap::new(),
@@ -575,16 +578,25 @@ impl Render for ImportPanel {
             .inset_0(),
         );
         if !cfg!(target_os = "windows") {
-            root = root.child(div().text_xl().child(tr(cx, "Import", "Importar")));
+            root = root.child(
+                div()
+                    .text_size(crate::ui::typography::xl())
+                    .child(tr(cx, "Import", "Importar")),
+            );
         }
-        root = root.child(div().text_xs().text_color(rgb(palette.muted)).child(tr(
-            cx,
-            "Close Minecraft before importing. Originals are kept.",
-            "Cierra Minecraft antes de importar. Se conservan los originales.",
-        )));
+        root = root.child(
+            div()
+                .text_size(crate::ui::typography::xs())
+                .text_color(rgb(palette.muted))
+                .child(tr(
+                    cx,
+                    "Close Minecraft before importing. Originals are kept.",
+                    "Cierra Minecraft antes de importar. Se conservan los originales.",
+                )),
+        );
         // Narrow windows keep the source buttons on one row with short labels.
         let compact = self.view_width < 640.;
-        let mut sources = div()
+        let mut sources = crate::ui::zone::zone(div(), &self.sources_focus)
             .flex()
             .flex_wrap()
             .items_center()
@@ -660,16 +672,21 @@ impl Render for ImportPanel {
                     .justify_center()
                     .items_center()
                     .gap_3()
-                    .child(div().text_lg().child(tr(
+                    .child(div().text_size(crate::ui::typography::lg()).child(tr(
                         cx,
                         "Choose an import source",
                         "Elige el origen de la importación",
                     )))
-                    .child(div().text_sm().text_color(rgb(palette.muted)).child(tr(
-                        cx,
-                        "Launcher folders can be changed in Settings → Imports.",
-                        "Puedes cambiar las carpetas en Ajustes → Importaciones.",
-                    ))),
+                    .child(
+                        div()
+                            .text_size(crate::ui::typography::sm())
+                            .text_color(rgb(palette.muted))
+                            .child(tr(
+                                cx,
+                                "Launcher folders can be changed in Settings → Imports.",
+                                "Puedes cambiar las carpetas en Ajustes → Importaciones.",
+                            )),
+                    ),
             );
         }
         let label = match self.view.unwrap() {
@@ -682,11 +699,18 @@ impl Render for ImportPanel {
                 .items_center()
                 .gap_2()
                 .flex_shrink_0()
-                .child(div().text_sm().min_w_0().flex_1().truncate().child(format!(
-                    "{label} | {}: {}",
-                    tr(cx, "Detected", "Detectadas"),
-                    self.report.instances.len()
-                )))
+                .child(
+                    div()
+                        .text_size(crate::ui::typography::sm())
+                        .min_w_0()
+                        .flex_1()
+                        .truncate()
+                        .child(format!(
+                            "{label} | {}: {}",
+                            tr(cx, "Detected", "Detectadas"),
+                            self.report.instances.len()
+                        )),
+                )
                 .child(
                     button(
                         "import-refresh",
@@ -801,9 +825,11 @@ impl Render for ImportPanel {
                                 div()
                                     .w_full()
                                     .text_center()
-                                    .font_family(crate::ui::typography::DISPLAY)
-                                    .text_size(px(crate::ui::typography::DISPLAY_CARD))
-                                    .line_height(px(14.))
+                                    .map(crate::ui::typography::title(
+                                        crate::ui::typography::DISPLAY_CARD,
+                                        14.,
+                                        cx,
+                                    ))
                                     .truncate()
                                     .child(candidate.instance.name.clone()),
                             )
@@ -811,7 +837,7 @@ impl Render for ImportPanel {
                                 div()
                                     .w_full()
                                     .text_center()
-                                    .text_xs()
+                                    .text_size(crate::ui::typography::xs())
                                     .truncate()
                                     .text_color(rgb(palette.muted))
                                     .child(format!(
@@ -826,7 +852,7 @@ impl Render for ImportPanel {
                                         .absolute()
                                         .top(px(2.))
                                         .right(px(4.))
-                                        .text_xs()
+                                        .text_size(crate::ui::typography::xs())
                                         .text_color(rgb(palette.focus))
                                         .child("✓"),
                                 )
@@ -843,7 +869,7 @@ impl Render for ImportPanel {
                                         div()
                                             .w_full()
                                             .text_center()
-                                            .text_xs()
+                                            .text_size(crate::ui::typography::xs())
                                             .truncate()
                                             .text_color(rgb(
                                                 if status == Some(ImportStatus::Recorded) {
@@ -891,7 +917,7 @@ impl Render for ImportPanel {
                 .child(list),
         );
         if self.busy && !self.copying {
-            root = root.child(div().text_sm().child(tr(
+            root = root.child(div().text_size(crate::ui::typography::sm()).child(tr(
                 cx,
                 "Detecting instances…",
                 "Detectando instancias…",
@@ -910,7 +936,12 @@ impl Render for ImportPanel {
                     "No se encontraron instancias. Revisa la carpeta en Ajustes → Importaciones.",
                 )
             };
-            root = root.child(div().text_sm().text_color(rgb(palette.muted)).child(text));
+            root = root.child(
+                div()
+                    .text_size(crate::ui::typography::sm())
+                    .text_color(rgb(palette.muted))
+                    .child(text),
+            );
         }
         if !self.copying && (!self.report.warnings.is_empty() || self.message.is_some()) {
             root = root.child(
@@ -919,7 +950,7 @@ impl Render for ImportPanel {
                     .max_h(px(48.))
                     .overflow_y_scroll()
                     .with_scrollbars()
-                    .text_xs()
+                    .text_size(crate::ui::typography::xs())
                     .child(
                         self.message
                             .clone()
@@ -935,7 +966,7 @@ impl Render for ImportPanel {
                     .flex()
                     .flex_col()
                     .gap_1()
-                    .text_sm()
+                    .text_size(crate::ui::typography::sm())
                     .child(div().truncate().child(format!(
                         "{}/{} | {}",
                         self.batch.0, self.batch.1, self.current
@@ -945,15 +976,27 @@ impl Render for ImportPanel {
                         Some(fraction),
                         cx,
                     ))
-                    .child(div().text_xs().truncate().child(match state.phase {
-                        ImportPhase::Inspecting => tr(cx, "Checking files…", "Revisando archivos…"),
-                        ImportPhase::Publishing => {
-                            tr(cx, "Finishing import…", "Finalizando importación…")
-                        }
-                        ImportPhase::Copying => progress_label(&state, cx),
-                    }))
+                    .child(
+                        div()
+                            .text_size(crate::ui::typography::xs())
+                            .truncate()
+                            .child(match state.phase {
+                                ImportPhase::Inspecting => {
+                                    tr(cx, "Checking files…", "Revisando archivos…")
+                                }
+                                ImportPhase::Publishing => {
+                                    tr(cx, "Finishing import…", "Finalizando importación…")
+                                }
+                                ImportPhase::Copying => progress_label(&state, cx),
+                            }),
+                    )
                     .when(state.phase == ImportPhase::Copying, |column| {
-                        column.child(div().text_xs().truncate().child(state.file))
+                        column.child(
+                            div()
+                                .text_size(crate::ui::typography::xs())
+                                .truncate()
+                                .child(state.file),
+                        )
                     }),
             );
         }

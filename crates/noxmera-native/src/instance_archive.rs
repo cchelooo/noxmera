@@ -129,16 +129,24 @@ impl Render for ExportPanel {
                 this.close_or_cancel(cx);
                 cx.stop_propagation();
             }))
-            .child(div().text_lg().child(tr(cx, "Export ZIP", "Exportar ZIP")))
+            .child(div().text_size(crate::ui::typography::lg()).child(tr(
+                cx,
+                "Export ZIP",
+                "Exportar ZIP",
+            )))
             .child(div().truncate().child(self.name.clone()))
             .child(
                 div()
-                    .text_sm()
+                    .text_size(crate::ui::typography::sm())
                     .text_color(rgb(palette.muted))
                     .truncate()
                     .child(crate::ui::path_display::display(&self.target)),
             )
-            .child(div().text_sm().child(crate::i18n::shown(cx, &status)))
+            .child(
+                div()
+                    .text_size(crate::ui::typography::sm())
+                    .child(crate::i18n::shown(cx, &status)),
+            )
             .when(self.busy, |panel| {
                 panel
                     .child(crate::ui::progress::bar(
@@ -146,7 +154,12 @@ impl Render for ExportPanel {
                         Some(fraction),
                         cx,
                     ))
-                    .child(div().text_xs().truncate().child(self.progress.file.clone()))
+                    .child(
+                        div()
+                            .text_size(crate::ui::typography::xs())
+                            .truncate()
+                            .child(self.progress.file.clone()),
+                    )
             })
             .child(div().flex().justify_end().child(button(
                 "export-close",

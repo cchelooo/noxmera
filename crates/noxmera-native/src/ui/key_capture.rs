@@ -38,7 +38,7 @@ pub fn cancel_link(
         .id(id)
         .relative()
         .flex_shrink_0()
-        .text_sm()
+        .text_size(crate::ui::typography::sm())
         .underline()
         .cursor_pointer()
         .role(gpui::Role::Button)

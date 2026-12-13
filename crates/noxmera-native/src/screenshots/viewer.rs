@@ -99,7 +99,7 @@ impl Screenshots {
         } else {
             image.child(
                 div()
-                    .text_sm()
+                    .text_size(crate::ui::typography::sm())
                     .text_color(rgb(p.muted))
                     .child(crate::i18n::text(
                         cx,
@@ -201,7 +201,7 @@ impl Screenshots {
                     .debug_selector(|| "screenshot-viewer-footer".into())
                     .flex_shrink_0()
                     .min_w_0()
-                    .text_sm()
+                    .text_size(crate::ui::typography::sm())
                     .text_ellipsis()
                     .overflow_hidden()
                     .child(format!(
@@ -215,7 +215,7 @@ impl Screenshots {
                 root.child(
                     div()
                         .flex_shrink_0()
-                        .text_sm()
+                        .text_size(crate::ui::typography::sm())
                         .text_color(rgb(p.warning))
                         .child(crate::i18n::text(cx, self.message.as_deref().unwrap())),
                 )

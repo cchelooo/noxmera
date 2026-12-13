@@ -116,7 +116,7 @@ impl ModBrowser {
                 .w_full()
                 .min_w_0()
                 .flex_shrink_0()
-                .text_xs()
+                .text_size(crate::ui::typography::xs())
                 .text_color(rgb(p.action))
                 .child(crate::i18n::shown(cx, &message)),
         )
@@ -391,11 +391,11 @@ impl ModBrowser {
         div().flex_1().min_h_0().min_w_0().flex().flex_col().gap_2()
             .child(div().font_weight(gpui::FontWeight::BOLD).child(crate::i18n::localized_format!(cx,
                 "Complete download | {name}", "Completar descarga | {name}", name = pack.title())))
-            .child(div().text_xs().child(crate::i18n::localized_format!(cx,
+            .child(div().text_size(crate::ui::typography::xs()).child(crate::i18n::localized_format!(cx,
                 "The authors of these files only allow downloading them from the browser. Open each page and download the file: Noxmera picks it up from {folder} by itself (or select it here). The pack installs when every file is verified.",
                 "Los autores de estos archivos solo permiten bajarlos desde el navegador. Abre cada página y descarga el archivo: Noxmera lo recoge solo de {folder} (o selecciónalo aquí). El modpack se instala cuando estén todos verificados.",
                 folder = folder)))
-            .child(div().text_xs().text_color(rgb(p.muted)).child(crate::i18n::localized_format!(cx,
+            .child(div().text_size(crate::ui::typography::xs()).text_color(rgb(p.muted)).child(crate::i18n::localized_format!(cx,
                 "{count} files remaining", "Faltan {count} archivos", count = pack.missing_files().len())))
             .child(uniform_list("curseforge-manual-files", rows, cx.processor(|this, range: std::ops::Range<usize>, _, cx| {
                 let p = theme::palette(cx);
@@ -409,7 +409,7 @@ impl ModBrowser {
                             .text_color(rgb(if done { p.muted } else { p.text }))
                             .child(file.name.clone()))
                         .map(|row| if done {
-                            row.child(div().flex_shrink_0().text_xs().text_color(rgb(done_color))
+                            row.child(div().flex_shrink_0().text_size(crate::ui::typography::xs()).text_color(rgb(done_color))
                                 .child(crate::i18n::localized_format!(cx, "Downloaded ✓", "Descargado ✓")))
                         } else {
                             row.child(button(("curseforge-manual-link", index), crate::i18n::localized_format!(cx, "Download", "Descargar"), false,

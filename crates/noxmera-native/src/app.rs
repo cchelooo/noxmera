@@ -532,8 +532,11 @@ impl Launcher {
         if matches!(self.screen, Screen::Instances) && !cfg!(target_os = "windows") {
             content = content.child(
                 div()
-                    .font_family(crate::ui::typography::DISPLAY)
-                    .text_size(px(crate::ui::typography::DISPLAY_LABEL))
+                    .map(crate::ui::typography::title(
+                        crate::ui::typography::DISPLAY_LABEL,
+                        0.,
+                        cx,
+                    ))
                     .text_color(rgb(palette.muted))
                     .child(crate::i18n::text(cx, "INSTANCIAS")),
             );
@@ -591,7 +594,7 @@ impl Launcher {
                     .id("launcher-status")
                     .role(Role::Label)
                     .aria_label(crate::i18n::text(cx, message.as_str()))
-                    .text_sm()
+                    .text_size(crate::ui::typography::sm())
                     .text_color(rgb(palette.muted))
                     .child(crate::i18n::text(cx, message.as_str())),
             );
@@ -599,7 +602,7 @@ impl Launcher {
         for warning in &self.page.warnings {
             content = content.child(
                 div()
-                    .text_sm()
+                    .text_size(crate::ui::typography::sm())
                     .text_color(rgb(palette.warning))
                     .child(crate::i18n::shown(cx, warning)),
             );
@@ -659,7 +662,7 @@ impl Launcher {
                 div()
                     .min_w_0()
                     .truncate()
-                    .text_sm()
+                    .text_size(crate::ui::typography::sm())
                     .text_color(rgb(palette.muted))
                     .child(label),
             )
@@ -714,8 +717,10 @@ impl Render for Launcher {
             .flex_col()
             .bg(rgb(palette.background))
             .text_color(rgb(palette.text))
-            .font_family(crate::ui::typography::BODY)
-            .text_size(px(crate::ui::typography::BODY_SIZE));
+            .font_family(crate::ui::typography::body(cx))
+            .text_size(crate::ui::typography::text(
+                crate::ui::typography::BODY_SIZE,
+            ));
         self.with_actions(root, cx)
             .map(|root| {
                 #[cfg(target_os = "windows")]

@@ -551,9 +551,11 @@ impl Render for CreateInstance {
                     .justify_between()
                     .child(
                         div()
-                            .font_family(crate::ui::typography::DISPLAY)
-                            .text_size(px(crate::ui::typography::BODY_SIZE))
-                            .line_height(px(24.0))
+                            .map(crate::ui::typography::title(
+                                crate::ui::typography::BODY_SIZE,
+                                24.,
+                                cx,
+                            ))
                             .child(crate::i18n::text(cx, "Nueva instancia")),
                     )
                     .child(
@@ -576,7 +578,7 @@ impl Render for CreateInstance {
                         .items_center()
                         .h(px(FIELD_HEIGHT))
                         .px(px(FIELD_PADDING))
-                        .text_size(px(FIELD_TEXT_SIZE))
+                        .text_size(crate::ui::typography::text(FIELD_TEXT_SIZE))
                         .child(self.pending.as_ref().map_or_else(
                             || {
                                 instance_name(
@@ -657,8 +659,8 @@ impl Render for CreateInstance {
                 .justify_between()
                 .h(px(FIELD_HEIGHT))
                 .px(px(FIELD_PADDING))
-                .text_size(px(FIELD_TEXT_SIZE))
-                .line_height(px(FIELD_LINE_HEIGHT))
+                .text_size(crate::ui::typography::text(FIELD_TEXT_SIZE))
+                .line_height(crate::ui::typography::text(FIELD_LINE_HEIGHT))
                 .rounded_none()
                 .bg(rgb(palette.elevated))
                 .border_1()
@@ -666,7 +668,7 @@ impl Render for CreateInstance {
                 .child(crate::i18n::text(cx, &java_label))
                 .child(
                     div()
-                        .text_xs()
+                        .text_size(crate::ui::typography::xs())
                         .text_color(rgb(palette.muted))
                         .child(crate::i18n::text(cx, "Automático")),
                 ),
@@ -676,12 +678,15 @@ impl Render for CreateInstance {
             cfg!(all(target_os = "macos", target_arch = "aarch64"))
                 && requirement.architecture == "x86_64"
         }) {
-            card = card.child(div().text_sm().text_color(rgb(palette.warning)).child(
-                crate::i18n::text(
-                    cx,
-                    "Esta versión usa Java Intel y necesitará Rosetta para jugar.",
-                ),
-            ));
+            card = card.child(
+                div()
+                    .text_size(crate::ui::typography::sm())
+                    .text_color(rgb(palette.warning))
+                    .child(crate::i18n::text(
+                        cx,
+                        "Esta versión usa Java Intel y necesitará Rosetta para jugar.",
+                    )),
+            );
         }
         let mut tabs = div().flex().flex_wrap().gap_1();
         for loader in Loader::OFFERED {
@@ -723,19 +728,22 @@ impl Render for CreateInstance {
                     cx,
                 ));
             } else if self.loader_versions.is_empty() && self.loader_error.is_none() {
-                card = card.child(div().text_sm().text_color(rgb(palette.warning)).child(
-                    crate::i18n::text(
-                        cx,
-                        "No hay versiones de este loader para el Minecraft elegido.",
-                    ),
-                ));
+                card = card.child(
+                    div()
+                        .text_size(crate::ui::typography::sm())
+                        .text_color(rgb(palette.warning))
+                        .child(crate::i18n::text(
+                            cx,
+                            "No hay versiones de este loader para el Minecraft elegido.",
+                        )),
+                );
             }
         }
         if let Some(error) = &self.java_error {
             card = card
                 .child(
                     div()
-                        .text_sm()
+                        .text_size(crate::ui::typography::sm())
                         .text_color(rgb(palette.danger))
                         .child(crate::i18n::text(cx, error.as_str())),
                 )
@@ -751,7 +759,7 @@ impl Render for CreateInstance {
             card = card
                 .child(
                     div()
-                        .text_sm()
+                        .text_size(crate::ui::typography::sm())
                         .text_color(rgb(palette.danger))
                         .child(crate::i18n::text(cx, error.as_str())),
                 )
@@ -768,7 +776,7 @@ impl Render for CreateInstance {
                 crate::ui::progress::loading("create-status", crate::i18n::text(cx, status), cx)
             } else {
                 div()
-                    .text_sm()
+                    .text_size(crate::ui::typography::sm())
                     .text_color(rgb(palette.muted))
                     .child(crate::i18n::text(cx, status.as_str()))
             });
@@ -804,17 +812,20 @@ impl Render for CreateInstance {
             }
             card = card.child(Self::section("Distribución de Java", choices, cx));
         } else if self.pending.is_some() && !self.busy {
-            card = card.child(div().text_sm().text_color(rgb(palette.warning)).child(
-                crate::i18n::text(
-                    cx,
-                    "No hay paquetes disponibles para este sistema y versión de Java.",
-                ),
-            ));
+            card = card.child(
+                div()
+                    .text_size(crate::ui::typography::sm())
+                    .text_color(rgb(palette.warning))
+                    .child(crate::i18n::text(
+                        cx,
+                        "No hay paquetes disponibles para este sistema y versión de Java.",
+                    )),
+            );
         }
         if let Some(error) = &self.error {
             card = card.child(
                 div()
-                    .text_sm()
+                    .text_size(crate::ui::typography::sm())
                     .text_color(rgb(palette.danger))
                     .child(crate::i18n::text(cx, error.as_str())),
             );

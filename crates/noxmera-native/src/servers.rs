@@ -50,6 +50,10 @@ pub struct Servers {
     scroll: UniformListScrollHandle,
     /// The rows are one tab stop; arrows move `cursor` (`list_keys`).
     rows_focus: FocusHandle,
+    /// Keyboard zones: the buttons below the list (after the search in the Tab
+    /// order) and the ones above it.
+    buttons_focus: FocusHandle,
+    top_focus: FocusHandle,
     cursor: Option<usize>,
     menu: Option<ListMenu>,
     menu_focus: FocusHandle,
@@ -100,6 +104,8 @@ impl Servers {
             task: None,
             scroll: UniformListScrollHandle::new(),
             rows_focus: cx.focus_handle().tab_stop(true),
+            buttons_focus: cx.focus_handle(),
+            top_focus: cx.focus_handle(),
             cursor: None,
             menu: None,
             menu_focus: cx.focus_handle(),
@@ -690,7 +696,11 @@ impl Render for Servers {
                 }
             }))
             .when(!cfg!(target_os = "windows"), |root| {
-                root.child(div().text_xl().child(crate::i18n::text(cx, "Servidores")))
+                root.child(
+                    div()
+                        .text_size(crate::ui::typography::xl())
+                        .child(crate::i18n::text(cx, "Servidores")),
+                )
             })
             .on_action(cx.listener(|this, _: &crate::CloseWindow, _, cx| {
                 if this.dialog.is_some() {
@@ -701,7 +711,7 @@ impl Render for Servers {
                 }
             }))
             .child(
-                div()
+                crate::ui::zone::zone(div(), &self.top_focus)
                     .flex()
                     .flex_wrap()
                     .items_center()
@@ -710,7 +720,7 @@ impl Render for Servers {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .text_sm()
+                            .text_size(crate::ui::typography::sm())
                             .text_color(rgb(p.muted))
                             .child(crate::i18n::localized_format!(
                                 cx,
@@ -786,7 +796,7 @@ impl Render for Servers {
                                 .child(
                                     div()
                                         .w_full()
-                                        .text_sm()
+                                        .text_size(crate::ui::typography::sm())
                                         .text_ellipsis()
                                         .overflow_hidden()
                                         .child(row.name.clone()),
@@ -794,7 +804,7 @@ impl Render for Servers {
                                 .child(
                                     div()
                                         .w_full()
-                                        .text_xs()
+                                        .text_size(crate::ui::typography::xs())
                                         .text_color(rgb(p.muted))
                                         .text_ellipsis()
                                         .overflow_hidden()
@@ -823,7 +833,10 @@ impl Render for Servers {
                 )
             })
             .child(
-                div()
+                crate::ui::zone::zone(div(), &self.buttons_focus)
+                    // After the search in the Tab order (group 2; Launch is 3).
+                    .tab_group()
+                    .tab_index(2)
                     .flex()
                     .flex_wrap()
                     .gap_2()
@@ -876,28 +889,31 @@ impl Render for Servers {
                     )),
             );
         if self.filtered.is_empty() {
-            root = root.child(div().text_sm().text_color(rgb(p.muted)).child(
-                crate::ui::progress::busy_or(
-                    self.busy,
-                    "servers-loading",
-                    crate::i18n::text(
+            root = root.child(
+                div()
+                    .text_size(crate::ui::typography::sm())
+                    .text_color(rgb(p.muted))
+                    .child(crate::ui::progress::busy_or(
+                        self.busy,
+                        "servers-loading",
+                        crate::i18n::text(
+                            cx,
+                            if self.busy {
+                                "Cargando…"
+                            } else if !self.search.query.trim().is_empty() {
+                                "Sin resultados"
+                            } else {
+                                "No saved servers. Add one to get started."
+                            },
+                        ),
                         cx,
-                        if self.busy {
-                            "Cargando…"
-                        } else if !self.search.query.trim().is_empty() {
-                            "Sin resultados"
-                        } else {
-                            "No saved servers. Add one to get started."
-                        },
-                    ),
-                    cx,
-                ),
-            ));
+                    )),
+            );
         }
         if let Some(message) = &self.message {
             root = root.child(
                 div()
-                    .text_sm()
+                    .text_size(crate::ui::typography::sm())
                     .text_color(rgb(p.warning))
                     .child(crate::i18n::text(cx, message)),
             );
@@ -963,11 +979,11 @@ impl Render for Servers {
                                         }
                                     },
                                 ))
-                                .child(div().text_lg().child(title))
+                                .child(div().text_size(crate::ui::typography::lg()).child(title))
                                 .child(body)
                                 .children(self.message.as_ref().map(|m| {
                                     div()
-                                        .text_sm()
+                                        .text_size(crate::ui::typography::sm())
                                         .text_color(rgb(p.warning))
                                         .child(crate::i18n::text(cx, m))
                                 }))

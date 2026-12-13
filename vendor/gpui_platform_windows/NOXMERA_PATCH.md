@@ -10,6 +10,10 @@ Upstream 0.3.0 already marks a window destroyed on WM_DESTROY, skips the deferre
 releases the window, which covers most of the lifetime fixes Noxmera carried on
 `gpui_windows` (Zed `fc9258b`). What is still patched, each marked `Noxmera:`:
 
+- `vsync.rs`, `platform.rs` `begin_vsync_thread`: optional frame cap from
+  `NOXMERA_MAX_FPS` (set by the launcher from Settings → Advanced). The vsync thread
+  still wakes on every vblank but invalidates the windows only once the cap's interval
+  has passed (2 ms slack, so a cap equal to the screen rate skips nothing).
 - `window.rs` `resize`: the queued `SetWindowPos` holds a `Weak` reference and
   checks that the window is not destroyed and still owns its HWND (the number may
   be reused). Resizing keeps activation and z-order (`SWP_NOACTIVATE |
@@ -27,6 +31,18 @@ releases the window, which covers most of the lifetime fixes Noxmera carried on
   follows upstream's closed-receiver policy for non-Send futures (forgotten, not
   dropped on a worker), and a failed wake is logged only while the dispatcher is
   alive.
+
+- `window.rs` / `events.rs`: dragging files out of a window, backported from upstream
+  `main` (#316, merged 10/12, after 0.3.0). GPUI 0.3.0 already has the core side
+  (`on_drag(…).external_drag_payload(…)`, `PlatformWindow::start_external_drag`); this
+  adds the Windows implementation: `CF_HDROP` data and `SHDoDragDrop` with
+  `DROPEFFECT_COPY`, started from a posted `WM_GPUI_START_EXTERNAL_DRAG`. Upstream's
+  core change (relative paths made absolute in `FileDragPaths::new`) is not needed:
+  `drop_files_global` leaves relative paths out and Noxmera only drags absolute ones.
+- `window.rs` `DragEnter`: a file dragged in from another app first reports a mouse
+  move without buttons, so a drop right after a key press is not ignored. Upstream
+  fixed it in gpui's `window.rs` instead (#323: `FileDrop` sets the input modality to
+  mouse); drop this when updating to a GPUI that has #323.
 
 The CF_HDROP clipboard patch of the old crate is not carried: on Windows the app
 copies files only through `noxmera-native/src/file_clipboard.rs` (CF_HDROP plus

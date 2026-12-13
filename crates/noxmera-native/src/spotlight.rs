@@ -391,7 +391,7 @@ impl Render for Spotlight {
                                     .child(
                                         div()
                                             .flex_shrink_0()
-                                            .text_xs()
+                                            .text_size(crate::ui::typography::xs())
                                             .text_color(rgb(p.muted))
                                             .child(entry.detail.clone()),
                                     ),
@@ -434,7 +434,7 @@ impl Render for Spotlight {
                     .flex()
                     .flex_col()
                     .gap_1()
-                    .text_xs()
+                    .text_size(crate::ui::typography::xs())
                     .text_color(rgb(p.muted))
                     .child(crate::i18n::text(
                         cx,

@@ -620,7 +620,7 @@ impl ModBrowser {
                             .gap_1()
                             .child(
                                 div()
-                                    .text_xs()
+                                    .text_size(crate::ui::typography::xs())
                                     .text_color(rgb(p.muted))
                                     .child(crate::i18n::text(cx, "Type:")),
                             )
@@ -635,7 +635,7 @@ impl ModBrowser {
                             .gap_1()
                             .child(
                                 div()
-                                    .text_xs()
+                                    .text_size(crate::ui::typography::xs())
                                     .text_color(rgb(p.muted))
                                     .child(crate::i18n::text(cx, "Instance:")),
                             )
@@ -681,7 +681,7 @@ impl ModBrowser {
         } else if explorer.instances.is_empty() {
             filters = filters.child(
                 div()
-                    .text_xs()
+                    .text_size(crate::ui::typography::xs())
                     .text_color(rgb(p.muted))
                     .child(crate::i18n::text(cx, "No instances yet.")),
             );
@@ -695,7 +695,7 @@ impl ModBrowser {
                     .gap_2()
                     .child(
                         div()
-                            .text_xs()
+                            .text_size(crate::ui::typography::xs())
                             .text_color(rgb(p.warning))
                             .child(crate::i18n::shown(cx, &error)),
                     )
@@ -747,7 +747,9 @@ impl ModBrowser {
             .flex()
             .flex_col()
             .gap_3()
-            .text_size(px(crate::ui::typography::COMPACT_SIZE))
+            .text_size(crate::ui::typography::text(
+                crate::ui::typography::COMPACT_SIZE,
+            ))
             .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
                 if event.keystroke.key == "enter" && this.query.focus_handle(cx).is_focused(window)
                 {
@@ -755,20 +757,32 @@ impl ModBrowser {
                     cx.stop_propagation();
                 }
             }))
-            .font_family(crate::ui::typography::BODY)
+            .font_family(crate::ui::typography::body(cx))
             .text_color(rgb(p.text))
             .when(!cfg!(target_os = "windows"), |root| {
-                root.child(div().text_xl().font_weight(gpui::FontWeight::BOLD).child(
-                    crate::i18n::localized_format!(
-                        cx,
-                        "Explore {}",
-                        "Explorar {}",
-                        self.provider.label()
-                    ),
-                ))
+                root.child(
+                    div()
+                        .text_size(crate::ui::typography::xl())
+                        .font_weight(gpui::FontWeight::BOLD)
+                        .child(crate::i18n::localized_format!(
+                            cx,
+                            "Explore {}",
+                            "Explorar {}",
+                            self.provider.label()
+                        )),
+                )
             });
-        root = root.child(self.explorer_filters(width < 430., cx));
-        root = root.child(self.catalog_filter_controls(width, cx));
+        root = root.child(crate::ui::zone::zone(
+            div()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .flex_shrink_0()
+                .min_w_0()
+                .child(self.explorer_filters(width < 430., cx))
+                .child(self.catalog_filter_controls(width, cx)),
+            &self.zones.filters,
+        ));
         if self
             .compatibility
             .as_ref()
@@ -776,7 +790,7 @@ impl ModBrowser {
         {
             root = root.child(
                 div()
-                    .text_xs()
+                    .text_size(crate::ui::typography::xs())
                     .text_color(rgb(p.warning))
                     .child(crate::i18n::text(
                         cx,
@@ -922,7 +936,7 @@ impl ModBrowser {
                     .id("catalog-status")
                     .role(Role::Label)
                     .aria_label(crate::i18n::text(cx, status))
-                    .text_xs()
+                    .text_size(crate::ui::typography::xs())
                     .text_color(rgb(p.warning))
                     .child(crate::i18n::text(cx, status)),
             );

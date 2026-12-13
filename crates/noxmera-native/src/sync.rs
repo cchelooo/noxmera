@@ -8,8 +8,8 @@ use crate::{
     ui::select::{OptionItem, Select, Selection},
 };
 use gpui::{
-    Context, Entity, FocusHandle, Focusable, Render, Task, UniformListScrollHandle, Window,
-    WindowHandle, div, prelude::*, px, rgb,
+    Context, Entity, FocusHandle, Render, Task, UniformListScrollHandle, Window, WindowHandle, div,
+    prelude::*, px, rgb,
 };
 use noxmera_core::{
     LauncherPaths,
@@ -27,6 +27,8 @@ pub(crate) mod xaero;
 
 pub struct SyncPanel {
     focus: FocusHandle,
+    /// The list of settings windows (`zone`).
+    list_focus: FocusHandle,
     paths: LauncherPaths,
     game: noxmera_core::game::GameLauncher,
     settings: Option<WindowHandle<MinecraftSettings>>,
@@ -50,6 +52,7 @@ impl SyncPanel {
         let transfer = transfer::Transfer::new(cx);
         Self {
             focus: cx.focus_handle(),
+            list_focus: cx.focus_handle(),
             paths,
             game,
             settings: None,
@@ -101,175 +104,133 @@ impl Render for SyncPanel {
             .gap_4()
             .bg(rgb(palette.background))
             .text_color(rgb(palette.text))
-            .font_family(crate::ui::typography::BODY)
+            .font_family(crate::ui::typography::body(cx))
             .on_action(|_: &crate::CloseWindow, window, cx| {
                 window.remove_window();
                 cx.stop_propagation();
             })
             .when(!cfg!(target_os = "windows"), |body| {
-                body.child(div().text_xl().child(crate::i18n::text(cx, "Sync")))
+                body.child(
+                    div()
+                        .text_size(crate::ui::typography::xl())
+                        .child(crate::i18n::text(cx, "Sync")),
+                )
             })
-            .child(div().text_sm().text_color(rgb(palette.muted)).child(
-                crate::i18n::localized_format!(
-                    cx,
-                    "Share settings with existing and future instances.",
-                    "Comparte ajustes con instancias existentes y futuras."
-                ),
-            ))
             .child(
-                button(
-                    "minecraft-settings",
-                    crate::i18n::text(cx, "Minecraft Settings"),
-                    false,
-                    |this, _, cx| {
-                        if let Some(handle) = this.settings
-                            && handle
-                                .update(cx, |_, window, _| window.activate_window())
-                                .is_ok()
-                        {
-                            return;
-                        }
-                        let store = SettingsStore::new(this.paths.clone());
-                        let game = this.game.clone();
-                        let title = crate::i18n::text(cx, "Minecraft Settings");
-                        let window_options = options(
-                            &title,
-                            crate::sync::layout::WINDOW_SIZE.0,
-                            crate::sync::layout::WINDOW_SIZE.1,
-                            cx,
-                        );
-                        crate::window_state::open_in(
-                            "minecraft-settings",
-                            cx,
-                            window_options,
-                            move |window, cx| {
-                                crate::platform::configure_window(window);
-                                let view = cx.new(|cx| MinecraftSettings::new(store, game, cx));
-                                view.read(cx).focus.clone().focus(window, cx);
-                                view
-                            },
-                            move |this, result, cx| {
-                                match result {
-                                    Ok(handle) => this.settings = Some(handle),
-                                    Err(e) => this.error = Some(e.to_string()),
-                                }
-                                cx.notify();
-                            },
-                        );
-                    },
-                    cx,
-                )
-                .flex_shrink_0(),
+                div()
+                    .text_size(crate::ui::typography::sm())
+                    .text_color(rgb(palette.muted))
+                    .child(crate::i18n::localized_format!(
+                        cx,
+                        "Share settings with existing and future instances.",
+                        "Comparte ajustes con instancias existentes y futuras."
+                    )),
             )
             .child(
-                button(
-                    "sodium-mods-settings",
-                    crate::i18n::text(cx, "Sodium Mods Settings"),
-                    false,
-                    |this, _, cx| {
-                        if let Some(handle) = this.sodium_mods
-                            && handle
-                                .update(cx, |_, window, _| window.activate_window())
-                                .is_ok()
-                        {
-                            return;
-                        }
-                        let paths = this.paths.clone();
-                        let game = this.game.clone();
-                        let sodium_options = options(
-                            &crate::i18n::text(cx, "Sodium Mods Settings"),
-                            crate::sync::layout::WINDOW_SIZE.0,
-                            crate::sync::layout::WINDOW_SIZE.1,
-                            cx,
-                        );
-                        crate::window_state::open_in(
-                            "sodium-mods-settings",
-                            cx,
-                            sodium_options,
-                            move |window, cx| {
-                                crate::platform::configure_window(window);
-                                cx.new(|cx| {
-                                    crate::sync::sodium_mods::SodiumModsSettings::new(
-                                        paths, game, cx,
-                                    )
-                                })
-                            },
-                            move |this, result, cx| {
-                                match result {
-                                    Ok(handle) => this.sodium_mods = Some(handle),
-                                    Err(e) => this.error = Some(e.to_string()),
-                                }
-                                cx.notify();
-                            },
-                        );
-                    },
-                    cx,
-                )
-                .flex_shrink_0(),
-            )
-            .child(
-                button(
-                    "xaero-settings",
-                    crate::i18n::text(cx, "Xaero's Settings"),
-                    false,
-                    |this, _, cx| {
-                        if let Some(handle) = this.xaero
-                            && handle
-                                .update(cx, |_, window, _| window.activate_window())
-                                .is_ok()
-                        {
-                            return;
-                        }
-                        let paths = this.paths.clone();
-                        let game = this.game.clone();
-                        let window_options = options(
-                            &crate::i18n::text(cx, "Xaero's Settings"),
-                            crate::sync::layout::WINDOW_SIZE.0,
-                            crate::sync::layout::WINDOW_SIZE.1,
-                            cx,
-                        );
-                        crate::window_state::open_in(
-                            "xaero-settings",
-                            cx,
-                            window_options,
-                            move |window, cx| {
-                                crate::platform::configure_window(window);
-                                cx.new(|cx| crate::sync::xaero::XaeroSettings::new(paths, game, cx))
-                            },
-                            move |this, result, cx| {
-                                match result {
-                                    Ok(handle) => this.xaero = Some(handle),
-                                    Err(e) => this.error = Some(e.to_string()),
-                                }
-                                cx.notify();
-                            },
-                        );
-                    },
-                    cx,
-                )
-                .flex_shrink_0(),
-            )
-            .children(
-                noxmera_core::recipe_settings::Component::ALL
-                    .into_iter()
-                    .map(|component| {
-                        let (role, title) = match component {
-                            noxmera_core::recipe_settings::Component::Jei => {
-                                ("jei-settings", "JEI Settings")
-                            }
-                            noxmera_core::recipe_settings::Component::Rei => {
-                                ("rei-settings", "REI Settings")
-                            }
-                            noxmera_core::recipe_settings::Component::Emi => {
-                                ("emi-settings", "EMI Settings")
-                            }
-                        };
+                // The settings windows: one Tab, ↑↓ between them.
+                crate::ui::zone::zone(div(), &self.list_focus)
+                    .flex()
+                    .flex_col()
+                    .gap_4()
+                    .child(
                         button(
-                            role,
-                            crate::i18n::text(cx, title),
+                            "minecraft-settings",
+                            crate::i18n::text(cx, "Minecraft Settings"),
                             false,
-                            move |this, _, cx| {
-                                if let Some(handle) = this.recipes.get(&component)
+                            |this, _, cx| {
+                                if let Some(handle) = this.settings
+                                    && handle
+                                        .update(cx, |_, window, _| window.activate_window())
+                                        .is_ok()
+                                {
+                                    return;
+                                }
+                                let store = SettingsStore::new(this.paths.clone());
+                                let game = this.game.clone();
+                                let title = crate::i18n::text(cx, "Minecraft Settings");
+                                let window_options = options(
+                                    &title,
+                                    crate::sync::layout::WINDOW_SIZE.0,
+                                    crate::sync::layout::WINDOW_SIZE.1,
+                                    cx,
+                                );
+                                crate::window_state::open_in(
+                                    "minecraft-settings",
+                                    cx,
+                                    window_options,
+                                    move |window, cx| {
+                                        crate::platform::configure_window(window);
+                                        let view =
+                                            cx.new(|cx| MinecraftSettings::new(store, game, cx));
+                                        view.read(cx).focus.clone().focus(window, cx);
+                                        view
+                                    },
+                                    move |this, result, cx| {
+                                        match result {
+                                            Ok(handle) => this.settings = Some(handle),
+                                            Err(e) => this.error = Some(e.to_string()),
+                                        }
+                                        cx.notify();
+                                    },
+                                );
+                            },
+                            cx,
+                        )
+                        .flex_shrink_0(),
+                    )
+                    .child(
+                        button(
+                            "sodium-mods-settings",
+                            crate::i18n::text(cx, "Sodium Mods Settings"),
+                            false,
+                            |this, _, cx| {
+                                if let Some(handle) = this.sodium_mods
+                                    && handle
+                                        .update(cx, |_, window, _| window.activate_window())
+                                        .is_ok()
+                                {
+                                    return;
+                                }
+                                let paths = this.paths.clone();
+                                let game = this.game.clone();
+                                let sodium_options = options(
+                                    &crate::i18n::text(cx, "Sodium Mods Settings"),
+                                    crate::sync::layout::WINDOW_SIZE.0,
+                                    crate::sync::layout::WINDOW_SIZE.1,
+                                    cx,
+                                );
+                                crate::window_state::open_in(
+                                    "sodium-mods-settings",
+                                    cx,
+                                    sodium_options,
+                                    move |window, cx| {
+                                        crate::platform::configure_window(window);
+                                        cx.new(|cx| {
+                                            crate::sync::sodium_mods::SodiumModsSettings::new(
+                                                paths, game, cx,
+                                            )
+                                        })
+                                    },
+                                    move |this, result, cx| {
+                                        match result {
+                                            Ok(handle) => this.sodium_mods = Some(handle),
+                                            Err(e) => this.error = Some(e.to_string()),
+                                        }
+                                        cx.notify();
+                                    },
+                                );
+                            },
+                            cx,
+                        )
+                        .flex_shrink_0(),
+                    )
+                    .child(
+                        button(
+                            "xaero-settings",
+                            crate::i18n::text(cx, "Xaero's Settings"),
+                            false,
+                            |this, _, cx| {
+                                if let Some(handle) = this.xaero
                                     && handle
                                         .update(cx, |_, window, _| window.activate_window())
                                         .is_ok()
@@ -279,31 +240,25 @@ impl Render for SyncPanel {
                                 let paths = this.paths.clone();
                                 let game = this.game.clone();
                                 let window_options = options(
-                                    &crate::i18n::text(cx, title),
+                                    &crate::i18n::text(cx, "Xaero's Settings"),
                                     crate::sync::layout::WINDOW_SIZE.0,
                                     crate::sync::layout::WINDOW_SIZE.1,
                                     cx,
                                 );
                                 crate::window_state::open_in(
-                                    role,
+                                    "xaero-settings",
                                     cx,
                                     window_options,
                                     move |window, cx| {
                                         crate::platform::configure_window(window);
                                         cx.new(|cx| {
-                                            crate::sync::recipe::RecipeSettings::new(
-                                                paths, game, component, cx,
-                                            )
+                                            crate::sync::xaero::XaeroSettings::new(paths, game, cx)
                                         })
                                     },
                                     move |this, result, cx| {
                                         match result {
-                                            Ok(handle) => {
-                                                this.recipes.insert(component, handle);
-                                            }
-                                            Err(error) => {
-                                                this.error = Some(crate::i18n::message(cx, &error))
-                                            }
+                                            Ok(handle) => this.xaero = Some(handle),
+                                            Err(e) => this.error = Some(e.to_string()),
                                         }
                                         cx.notify();
                                     },
@@ -311,105 +266,173 @@ impl Render for SyncPanel {
                             },
                             cx,
                         )
-                        .flex_shrink_0()
-                    }),
-            )
-            .child(
-                button(
-                    "litematica-settings",
-                    crate::i18n::text(cx, "Litematica Settings"),
-                    false,
-                    |this, _, cx| {
-                        if let Some(handle) = this.litematica
-                            && handle
-                                .update(cx, |_, window, _| window.activate_window())
-                                .is_ok()
-                        {
-                            return;
-                        }
-                        let paths = this.paths.clone();
-                        let game = this.game.clone();
-                        let window_options = options(
-                            &crate::i18n::text(cx, "Litematica Settings"),
-                            crate::sync::layout::WINDOW_SIZE.0,
-                            crate::sync::layout::WINDOW_SIZE.1,
-                            cx,
-                        );
-                        crate::window_state::open_in(
+                        .flex_shrink_0(),
+                    )
+                    .children(
+                        noxmera_core::recipe_settings::Component::ALL
+                            .into_iter()
+                            .map(|component| {
+                                let (role, title) = match component {
+                                    noxmera_core::recipe_settings::Component::Jei => {
+                                        ("jei-settings", "JEI Settings")
+                                    }
+                                    noxmera_core::recipe_settings::Component::Rei => {
+                                        ("rei-settings", "REI Settings")
+                                    }
+                                    noxmera_core::recipe_settings::Component::Emi => {
+                                        ("emi-settings", "EMI Settings")
+                                    }
+                                };
+                                button(
+                                    role,
+                                    crate::i18n::text(cx, title),
+                                    false,
+                                    move |this, _, cx| {
+                                        if let Some(handle) = this.recipes.get(&component)
+                                            && handle
+                                                .update(cx, |_, window, _| window.activate_window())
+                                                .is_ok()
+                                        {
+                                            return;
+                                        }
+                                        let paths = this.paths.clone();
+                                        let game = this.game.clone();
+                                        let window_options = options(
+                                            &crate::i18n::text(cx, title),
+                                            crate::sync::layout::WINDOW_SIZE.0,
+                                            crate::sync::layout::WINDOW_SIZE.1,
+                                            cx,
+                                        );
+                                        crate::window_state::open_in(
+                                            role,
+                                            cx,
+                                            window_options,
+                                            move |window, cx| {
+                                                crate::platform::configure_window(window);
+                                                cx.new(|cx| {
+                                                    crate::sync::recipe::RecipeSettings::new(
+                                                        paths, game, component, cx,
+                                                    )
+                                                })
+                                            },
+                                            move |this, result, cx| {
+                                                match result {
+                                                    Ok(handle) => {
+                                                        this.recipes.insert(component, handle);
+                                                    }
+                                                    Err(error) => {
+                                                        this.error =
+                                                            Some(crate::i18n::message(cx, &error))
+                                                    }
+                                                }
+                                                cx.notify();
+                                            },
+                                        );
+                                    },
+                                    cx,
+                                )
+                                .flex_shrink_0()
+                            }),
+                    )
+                    .child(
+                        button(
                             "litematica-settings",
-                            cx,
-                            window_options,
-                            move |window, cx| {
-                                crate::platform::configure_window(window);
-                                cx.new(|cx| {
-                                    crate::sync::litematica::LitematicaSettings::new(
-                                        paths, game, cx,
-                                    )
-                                })
-                            },
-                            move |this, result, cx| {
-                                match result {
-                                    Ok(handle) => this.litematica = Some(handle),
-                                    Err(e) => this.error = Some(e.to_string()),
+                            crate::i18n::text(cx, "Litematica Settings"),
+                            false,
+                            |this, _, cx| {
+                                if let Some(handle) = this.litematica
+                                    && handle
+                                        .update(cx, |_, window, _| window.activate_window())
+                                        .is_ok()
+                                {
+                                    return;
                                 }
-                                cx.notify();
+                                let paths = this.paths.clone();
+                                let game = this.game.clone();
+                                let window_options = options(
+                                    &crate::i18n::text(cx, "Litematica Settings"),
+                                    crate::sync::layout::WINDOW_SIZE.0,
+                                    crate::sync::layout::WINDOW_SIZE.1,
+                                    cx,
+                                );
+                                crate::window_state::open_in(
+                                    "litematica-settings",
+                                    cx,
+                                    window_options,
+                                    move |window, cx| {
+                                        crate::platform::configure_window(window);
+                                        cx.new(|cx| {
+                                            crate::sync::litematica::LitematicaSettings::new(
+                                                paths, game, cx,
+                                            )
+                                        })
+                                    },
+                                    move |this, result, cx| {
+                                        match result {
+                                            Ok(handle) => this.litematica = Some(handle),
+                                            Err(e) => this.error = Some(e.to_string()),
+                                        }
+                                        cx.notify();
+                                    },
+                                );
                             },
-                        );
-                    },
-                    cx,
-                )
-                .flex_shrink_0(),
-            )
-            .child(
-                button(
-                    "extras-settings",
-                    crate::i18n::text(cx, "Extras Settings"),
-                    false,
-                    |this, _, cx| {
-                        if let Some(handle) = this.extras
-                            && handle
-                                .update(cx, |_, window, _| window.activate_window())
-                                .is_ok()
-                        {
-                            return;
-                        }
-                        let paths = this.paths.clone();
-                        let game = this.game.clone();
-                        let window_options = options(
-                            &crate::i18n::text(cx, "Extras Settings"),
-                            crate::sync::layout::WINDOW_SIZE.0,
-                            crate::sync::layout::WINDOW_SIZE.1,
                             cx,
-                        );
-                        crate::window_state::open_in(
+                        )
+                        .flex_shrink_0(),
+                    )
+                    .child(
+                        button(
                             "extras-settings",
-                            cx,
-                            window_options,
-                            move |window, cx| {
-                                crate::platform::configure_window(window);
-                                cx.new(|cx| {
-                                    crate::sync::extras::ExtrasSettings::new(paths, game, cx)
-                                })
-                            },
-                            move |this, result, cx| {
-                                match result {
-                                    Ok(handle) => this.extras = Some(handle),
-                                    Err(e) => this.error = Some(e.to_string()),
+                            crate::i18n::text(cx, "Extras Settings"),
+                            false,
+                            |this, _, cx| {
+                                if let Some(handle) = this.extras
+                                    && handle
+                                        .update(cx, |_, window, _| window.activate_window())
+                                        .is_ok()
+                                {
+                                    return;
                                 }
-                                cx.notify();
+                                let paths = this.paths.clone();
+                                let game = this.game.clone();
+                                let window_options = options(
+                                    &crate::i18n::text(cx, "Extras Settings"),
+                                    crate::sync::layout::WINDOW_SIZE.0,
+                                    crate::sync::layout::WINDOW_SIZE.1,
+                                    cx,
+                                );
+                                crate::window_state::open_in(
+                                    "extras-settings",
+                                    cx,
+                                    window_options,
+                                    move |window, cx| {
+                                        crate::platform::configure_window(window);
+                                        cx.new(|cx| {
+                                            crate::sync::extras::ExtrasSettings::new(
+                                                paths, game, cx,
+                                            )
+                                        })
+                                    },
+                                    move |this, result, cx| {
+                                        match result {
+                                            Ok(handle) => this.extras = Some(handle),
+                                            Err(e) => this.error = Some(e.to_string()),
+                                        }
+                                        cx.notify();
+                                    },
+                                );
                             },
-                        );
-                    },
-                    cx,
-                )
-                .flex_shrink_0(),
+                            cx,
+                        )
+                        .flex_shrink_0(),
+                    ),
             )
             .child(self.transfer_footer(cx))
-            .children(
-                self.error
-                    .clone()
-                    .map(|error| div().text_sm().child(crate::i18n::shown(cx, &error))),
-            );
+            .children(self.error.clone().map(|error| {
+                div()
+                    .text_size(crate::ui::typography::sm())
+                    .child(crate::i18n::shown(cx, &error))
+            }));
         div()
             .size_full()
             .relative()
@@ -431,6 +454,8 @@ struct Field {
 }
 pub struct MinecraftSettings {
     focus: FocusHandle,
+    /// Keyboard zones: the options on top, the tabs, the list and the footer's buttons.
+    zones: crate::sync::layout::Zones,
     live: Entity<live::LiveToggle>,
     store: SettingsStore,
     /// Shared command history (live Sync settings), saved with the profile.
@@ -478,6 +503,7 @@ impl MinecraftSettings {
         });
         let mut this = Self {
             focus: cx.focus_handle(),
+            zones: crate::sync::layout::Zones::new(cx),
             live: cx.new(|_| {
                 live::LiveToggle::new(
                     store.paths().clone(),
@@ -734,48 +760,6 @@ impl MinecraftSettings {
         }));
         cx.notify();
     }
-    /// Virtual lists only mount visible inputs. Traverse their stored focus handles,
-    /// reveal the target row, then focus after the list has laid it out.
-    fn focus_numeric(
-        &mut self,
-        backwards: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> bool {
-        if self.busy {
-            return true;
-        }
-        let focused = self.rows.iter().position(|&index| {
-            self.fields[index]
-                .input
-                .as_ref()
-                .is_some_and(|input| input.read(cx).focus_handle(cx).is_focused(window))
-        });
-        let Some(current) = focused else {
-            return false;
-        };
-        let target = if backwards {
-            (0..current)
-                .rev()
-                .find(|&row| self.fields[self.rows[row]].input.is_some())
-        } else {
-            (current + 1..self.rows.len()).find(|&row| self.fields[self.rows[row]].input.is_some())
-        };
-        let Some(row) = target else {
-            return false;
-        };
-        let focus = self.fields[self.rows[row]]
-            .input
-            .as_ref()
-            .unwrap()
-            .read(cx)
-            .focus_handle(cx);
-        self.scroll
-            .scroll_to_item(row, gpui::ScrollStrategy::Nearest);
-        window.defer(cx, move |window, cx| focus.focus(window, cx));
-        cx.notify();
-        true
-    }
 
     fn import_options(&mut self, cx: &mut Context<Self>) {
         if self.busy {
@@ -863,7 +847,7 @@ impl MinecraftSettings {
         if field.header {
             return crate::sync::layout::row().justify_center().child(
                 div()
-                    .text_sm()
+                    .text_size(crate::ui::typography::sm())
                     .font_weight(gpui::FontWeight::BOLD)
                     .underline()
                     .child(field.label.clone()),
@@ -895,7 +879,7 @@ impl MinecraftSettings {
             row = row.child(
                 div()
                     .flex_shrink_0()
-                    .text_xs()
+                    .text_size(crate::ui::typography::xs())
                     .text_color(rgb(palette.muted))
                     .child(format!("{since}+")),
             );
@@ -955,7 +939,7 @@ impl MinecraftSettings {
                                 .debug_selector(|| "fullscreen-resolution-value".into())
                                 .w(px(132.))
                                 .flex_shrink_0()
-                                .text_sm()
+                                .text_size(crate::ui::typography::sm())
                                 .truncate()
                                 .child(shown),
                         ),
@@ -1210,8 +1194,8 @@ impl Render for MinecraftSettings {
                 if this.recording.is_some() {
                     this.bind("key.keyboard.tab".into(), cx);
                     cx.stop_propagation();
-                } else if !this.focus_numeric(false, window, cx) {
-                    window.focus_next(cx);
+                } else {
+                    crate::ui::zone::focus_next(window, cx);
                 }
                 cx.stop_propagation();
             }))
@@ -1219,8 +1203,8 @@ impl Render for MinecraftSettings {
                 if this.recording.is_some() {
                     this.bind("key.keyboard.tab".into(), cx);
                     cx.stop_propagation();
-                } else if !this.focus_numeric(true, window, cx) {
-                    window.focus_prev(cx);
+                } else {
+                    crate::ui::zone::focus_previous(window, cx);
                 }
                 cx.stop_propagation();
             }))
@@ -1284,10 +1268,10 @@ impl Render for MinecraftSettings {
             ));
         root = root
             .when(!cfg!(target_os = "windows"), |root| root.child(
-                div().text_xl().child(crate::i18n::text(cx, "Minecraft Settings")),
+                div().text_size(crate::ui::typography::xl()).child(crate::i18n::text(cx, "Minecraft Settings")),
             ))
             .child(crate::sync::layout::header(cx))
-            .child(live::options(live::hinted(checkbox(
+            .child(crate::ui::zone::zone(live::options(live::hinted(checkbox(
                 "inherit-settings",
                 crate::i18n::text(cx, "Apply to new instances"),
                 self.profile.enabled,
@@ -1298,21 +1282,34 @@ impl Render for MinecraftSettings {
                 },
                 cx,
             ), live::new_hint(cx)), live::hinted(checkbox("apply-existing-settings", crate::i18n::text(cx, "Apply to already created instances"), self.apply_existing, self.busy,
-                |this, _, cx| { this.apply_existing = !this.apply_existing; cx.notify(); }, cx), live::existing_hint(cx)), self.live.clone()))
-            .when(self.apply_existing, |root| root.child(div().text_xs().text_color(rgb(palette.muted)).child(crate::i18n::text(cx, "On Save, applies this profile to existing instances. Running instances are skipped."))));
-        let mut tabs = crate::sync::layout::tab_strip(cx);
-        for (index, (category, label)) in [
+                |this, _, cx| { this.apply_existing = !this.apply_existing; cx.notify(); }, cx), live::existing_hint(cx)), self.live.clone()), &self.zones.options))
+            .when(self.apply_existing, |root| root.child(div().text_size(crate::ui::typography::xs()).text_color(rgb(palette.muted)).child(crate::i18n::text(cx, "On Save, applies this profile to existing instances. Running instances are skipped."))));
+        let categories = [
             (Category::Controls, "Controls"),
             (Category::Keybinds, "Keybinds"),
             (Category::Sounds, "Sounds"),
             (Category::Accessibility, "Accessibility"),
             (Category::Video, "Video Settings"),
             (Category::Language, "Language"),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            tabs = tabs.child(crate::sync::layout::tab(
+        ];
+        let ring = self.zones.ring(window);
+        let mut tabs = self.zones.tabs(
+            crate::sync::layout::tab_strip(cx),
+            categories
+                .iter()
+                .position(|(c, _)| *c == self.category)
+                .unwrap_or(0),
+            categories.len(),
+            move |this: &mut Self, index, _, cx| {
+                if !this.busy {
+                    this.category = categories[index].0;
+                    this.filter(cx);
+                }
+            },
+            cx,
+        );
+        for (index, (category, label)) in categories.into_iter().enumerate() {
+            let tab = crate::sync::layout::tab(
                 ("settings-tab", index),
                 crate::i18n::text(cx, label),
                 self.category == category,
@@ -1321,6 +1318,12 @@ impl Render for MinecraftSettings {
                     this.category = category;
                     this.filter(cx);
                 },
+                cx,
+            );
+            tabs = tabs.child(crate::ui::panels::tab_ring(
+                tab,
+                self.category == category,
+                ring,
                 cx,
             ));
         }
@@ -1331,7 +1334,7 @@ impl Render for MinecraftSettings {
         );
         let mut root = root
             .child(crate::sync::layout::tabbed(tabs,
-                gpui::uniform_list(
+                self.zones.list(gpui::uniform_list(
                     "settings-fields",
                     self.rows.len(),
                     cx.processor(|this, range: std::ops::Range<usize>, _, cx| {
@@ -1340,16 +1343,18 @@ impl Render for MinecraftSettings {
                             .collect()
                     }),
                 )
+                , &self.scroll, self.recording.is_some())
                 .flex_1()
                 .min_h_0()
                 .px_2().border_1().border_t_0().border_color(rgb(palette.border)).bg(rgb(palette.panel)).with_tracked_scrollbars(&self.scroll)))
             .children(
                 self.message
                     .clone()
-                    .map(|message| div().text_sm().child(crate::i18n::shown(cx, &message))),
+                    .map(|message| div().text_size(crate::ui::typography::sm()).child(crate::i18n::shown(cx, &message))),
             )
             .child(
                 crate::sync::layout::footer()
+                    .child(crate::sync::layout::footer_zone(&self.zones.footer)
                     .child(button(
                         "load-options",
                         crate::i18n::text(cx, "Load options.txt"),
@@ -1366,12 +1371,12 @@ impl Render for MinecraftSettings {
                             this.message = None;
                         },
                         cx,
-                    ))
+                    )))
                     .child(
                         div()
                             .flex_1()
                             .min_w_0()
-                            .text_xs()
+                            .text_size(crate::ui::typography::xs())
                             .text_color(rgb(palette.muted))
                             .when(version_note, |note| {
                                 note.child(crate::i18n::text(
@@ -1435,11 +1440,15 @@ impl Render for MinecraftSettings {
                                 .bg(rgb(palette.panel))
                                 .border_1()
                                 .border_color(rgb(palette.muted))
-                                .child(div().text_lg().child(crate::i18n::text(cx, label)))
+                                .child(
+                                    div()
+                                        .text_size(crate::ui::typography::lg())
+                                        .child(crate::i18n::text(cx, label)),
+                                )
                                 .child(
                                     div()
                                         .text_center()
-                                        .text_sm()
+                                        .text_size(crate::ui::typography::sm())
                                         .text_color(rgb(palette.muted))
                                         .child(crate::i18n::text(
                                             cx,
@@ -1469,6 +1478,7 @@ impl Render for MinecraftSettings {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gpui::Focusable as _;
     fn setup(cx: &mut gpui::TestAppContext, root: &std::path::Path) {
         cx.update(|cx| {
             cx.set_global(theme::Theme::default_at(root));
@@ -1648,7 +1658,7 @@ mod tests {
             .unwrap();
     }
     #[gpui::test]
-    fn tab_traverses_numeric_fields_in_order_including_offscreen_rows(
+    fn arrows_reach_every_numeric_field_also_offscreen_and_tab_leaves_the_list(
         cx: &mut gpui::TestAppContext,
     ) {
         let root = tempfile::tempdir().unwrap();
@@ -1662,67 +1672,88 @@ mod tests {
         });
         cx.run_until_parked();
         let inputs = view
-            .update(cx, |this, window, cx| {
+            .update(cx, |this, _, cx| {
                 this.category = Category::Accessibility;
                 this.filter(cx);
-                let inputs: Vec<_> = this
-                    .rows
+                this.rows
                     .iter()
                     .filter_map(|&index| this.fields[index].input.clone())
-                    .collect();
-                let row = this
-                    .rows
-                    .iter()
-                    .position(|&index| this.fields[index].input.is_some())
-                    .unwrap();
-                this.scroll.scroll_to_item(row, gpui::ScrollStrategy::Top);
-                let _ = window;
-                inputs
+                    .collect::<Vec<_>>()
             })
             .unwrap();
-        cx.update_window(view.into(), |_, window, cx| {
-            window.draw(cx).clear(cx);
+        let draw = |cx: &mut gpui::TestAppContext| {
+            cx.run_until_parked();
+            // A frame as the platform delivers it: its callbacks, then the drawing.
+            cx.update_window(view.into(), |_, window, cx| {
+                window.simulate_next_frame(cx);
+                window.draw(cx).clear(cx);
+            })
+            .unwrap();
+            cx.run_until_parked();
+        };
+        draw(cx);
+        let focused = |cx: &mut gpui::TestAppContext, input: &Entity<TextInput>| {
+            view.update(cx, |_, window, cx| {
+                input.read(cx).focus_handle(cx).is_focused(window)
+            })
+            .unwrap()
+        };
+        let in_list = |cx: &mut gpui::TestAppContext| {
+            view.update(cx, |this, window, cx| {
+                this.zones.list.contains_focused(window, cx)
+            })
+            .unwrap()
+        };
+        view.update(cx, |this, _, _| {
+            let row = this
+                .rows
+                .iter()
+                .position(|&index| this.fields[index].input.is_some());
+            this.scroll
+                .scroll_to_item(row.unwrap(), gpui::ScrollStrategy::Top);
         })
         .unwrap();
+        draw(cx);
         view.update(cx, |_, window, cx| {
-            inputs[0].read(cx).focus_handle(cx).focus(window, cx);
-            assert!(
-                inputs[0].read(cx).focus_handle(cx).is_focused(window),
-                "initial focus {:?}",
-                window.focused(cx)
-            );
+            inputs[0].read(cx).focus_handle(cx).focus(window, cx)
         })
         .unwrap();
+        draw(cx);
         assert!(inputs.len() >= 6);
+        // ↓ walks every control of the list in order; rows off screen scroll in.
+        let mut presses = 0;
         for (row, target) in inputs.iter().enumerate().skip(1) {
-            cx.simulate_keystrokes(view.into(), "tab");
-            cx.run_until_parked();
-            cx.update_window(view.into(), |_, window, cx| {
-                window.draw(cx).clear(cx);
-            })
-            .unwrap();
-            view.update(cx, |_, window, cx| {
-                assert!(
-                    target.read(cx).focus_handle(cx).is_focused(window),
-                    "forward target {row}; focused {:?}; expected {:?}",
-                    window.focused(cx),
-                    target.read(cx).focus_handle(cx)
-                );
-            })
-            .unwrap();
+            while !focused(cx, target) {
+                presses += 1;
+                assert!(presses < 200, "never reached input {row}");
+                cx.simulate_keystrokes(view.into(), "down");
+                draw(cx);
+                draw(cx);
+            }
         }
-        for target in inputs.iter().rev().skip(1) {
-            cx.simulate_keystrokes(view.into(), "shift-tab");
-            cx.run_until_parked();
-            cx.update_window(view.into(), |_, window, cx| {
-                window.draw(cx).clear(cx);
-            })
-            .unwrap();
-            view.update(cx, |_, window, cx| {
-                assert!(target.read(cx).focus_handle(cx).is_focused(window));
-            })
-            .unwrap();
+        for (row, target) in inputs.iter().enumerate().rev().skip(1) {
+            while !focused(cx, target) {
+                presses += 1;
+                assert!(presses < 400, "never got back to input {row}");
+                cx.simulate_keystrokes(view.into(), "up");
+                draw(cx);
+                draw(cx);
+            }
         }
+        // Tab leaves the list in one go; Esc from it goes back to the tabs.
+        cx.simulate_keystrokes(view.into(), "tab");
+        draw(cx);
+        assert!(!in_list(cx));
+        view.update(cx, |_, window, cx| {
+            inputs[0].read(cx).focus_handle(cx).focus(window, cx)
+        })
+        .unwrap();
+        cx.simulate_keystrokes(view.into(), "escape");
+        draw(cx);
+        view.update(cx, |this, window, _| {
+            assert!(this.zones.tabs.is_focused(window))
+        })
+        .unwrap();
     }
     #[gpui::test]
     fn escape_unbinds_and_the_cancel_link_keeps_the_key(cx: &mut gpui::TestAppContext) {
