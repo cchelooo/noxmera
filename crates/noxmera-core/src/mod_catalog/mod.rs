@@ -341,6 +341,9 @@ pub struct InstallPlan {
     pub(crate) name: String,
     pub(crate) revision: Vec<u8>,
     mod_snapshot: Option<crate::mods::InstalledModIds>,
+    /// Set by `CatalogApi::plan_optimization`: what it replaces or disables. The whole
+    /// change can be undone (`ModStore::undo_optimization`).
+    pub optimization: Option<crate::mods::Leaving>,
 }
 
 pub type ModKey = (Provider, String);
@@ -729,6 +732,47 @@ impl CatalogApi {
             .iter()
             .find(|release| release.channel == "release" && release.file.is_some())
             .cloned())
+    }
+    /// The newest stable release, if the installed file is an older one of the same
+    /// project for this Minecraft and loader. Unknown files are never called old.
+    pub async fn newer_stable_release(
+        &self,
+        project: &str,
+        compatibility: &Compatibility,
+        installed_sha1: &str,
+    ) -> Result<Option<Release>, String> {
+        compatibility.validate()?;
+        let list = self
+            .versions(Provider::Modrinth, project, compatibility)
+            .await?;
+        let own = |release: &&Release| {
+            release
+                .file
+                .as_ref()
+                .is_some_and(|file| file.sha1.eq_ignore_ascii_case(installed_sha1))
+        };
+        let Some(installed) = list.items.iter().find(own) else {
+            return Ok(None);
+        };
+        Ok(list
+            .items
+            .iter()
+            .find(|release| release.channel == "release" && release.file.is_some())
+            .filter(|stable| stable.id != installed.id && stable.published > installed.published)
+            .cloned())
+    }
+    /// Every Modrinth release of a project for this exact game and loader, any
+    /// channel, newest first.
+    pub async fn mod_releases(
+        &self,
+        project: &str,
+        compatibility: &Compatibility,
+    ) -> Result<Arc<[Release]>, String> {
+        compatibility.validate()?;
+        Ok(self
+            .versions(Provider::Modrinth, project, compatibility)
+            .await?
+            .items)
     }
     /// Look up an audited Modrinth file without substituting a newer release.
     pub async fn exact_mod_release(

@@ -773,6 +773,79 @@ impl Jar {
     }
 }
 
+/// What would stop working if `leaving` left `folder` and `incoming` (name, path)
+/// joined it, that works today: a requirement nobody covers any more, a version out
+/// of the declared range, or a new incompatibility. Bundled JARs count. Uncertain
+/// cases pass, as in [`review`].
+/// `restoring`: the incoming files are an undo bringing back what was there before
+/// the change. Their own needs are not judged (they were met, or not, before it);
+/// those of the mods the player kept still are.
+pub(super) fn regression(
+    folder: &Path,
+    leaving: &[String],
+    incoming: &[(String, PathBuf)],
+    flavor: Flavor,
+    restoring: bool,
+) -> Option<String> {
+    let before = enabled_mods(folder);
+    let mut after: Vec<_> = before
+        .iter()
+        .filter(|(name, _)| !leaving.contains(name))
+        .cloned()
+        .collect();
+    after.extend(incoming.iter().cloned());
+    let (old_jars, old) = read_jars(before, flavor);
+    let (mut jars, new) = read_jars(after, flavor);
+    for jar in &mut jars {
+        jar.incoming = incoming.iter().any(|(name, _)| *name == jar.name);
+    }
+    let accepts = |spec: &str, version: &str| {
+        let version = parse_version(version)?;
+        if flavor.fabric_like() {
+            fabric_matches(spec, &version)
+        } else {
+            maven_matches(spec, &version)
+        }
+    };
+    let broken = |jars: &[Jar]| -> Vec<(String, String)> {
+        let by_id = by_id(jars);
+        jars.iter()
+            .flat_map(|jar| jar.declared.iter().map(move |mod_| (jar, mod_)))
+            .flat_map(|(jar, mod_)| broken_by(flavor, &by_id, jar, mod_))
+            .filter_map(|(finding, _)| match finding {
+                Finding::Incompatible { first, second, .. } => Some((first, second)),
+                _ => None,
+            })
+            .collect()
+    };
+    for jar in jars.iter().filter(|jar| !(restoring && jar.incoming)) {
+        for mod_ in &jar.declared {
+            for (id, spec) in &mod_.depends {
+                let previous = old.get(id);
+                match new.get(id) {
+                    None if previous.is_some() => {
+                        return Some(format!("{} se quedaría sin {id}", name_of(mod_)));
+                    }
+                    Some(version)
+                        if (jar.incoming || previous != Some(version))
+                            && accepts(spec, version) == Some(false)
+                            && (jar.incoming
+                                || previous.and_then(|old| accepts(spec, old)) == Some(true)) =>
+                    {
+                        return Some(format!("{} no admite {id} {version}", name_of(mod_)));
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    let known = broken(&old_jars);
+    broken(&jars)
+        .into_iter()
+        .find(|pair| !known.contains(pair))
+        .map(|(first, second)| format!("{first} declara que no funciona con {second}"))
+}
+
 /// The first declared incompatibility, in either direction, between incoming
 /// archives and the others (or among themselves) that the loader would refuse.
 /// Same rules as [`review`], so uncertain cases pass.

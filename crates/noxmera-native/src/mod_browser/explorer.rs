@@ -613,7 +613,9 @@ impl ModBrowser {
                     .child(
                         div()
                             .when(stacked, |field| field.w_full())
-                            .when(!stacked, |field| field.w(px(170.)))
+                            .when(!stacked, |field| {
+                                field.w(px(crate::ui::typography::grow(170.)))
+                            })
                             .flex_shrink_0()
                             .flex()
                             .flex_col()
@@ -718,7 +720,8 @@ impl ModBrowser {
         } else {
             (f32::from(window.viewport_size().width) - 268.).max(1.)
         };
-        let stacked = width < 540.;
+        // Breakpoints grow with the text size, as the text they make room for.
+        let stacked = width < crate::ui::typography::grow(540.);
         let height = self.explorer.as_ref().unwrap().height;
         let scroll_page = stacked || (height > 0. && height < 520.);
         self.sort_select

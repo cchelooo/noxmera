@@ -52,23 +52,55 @@ fn set_aside(root: &Path, backup: &Path, relative: &str) -> Result<(), String> {
     fs::rename(current, previous).map_err(|e| e.to_string())
 }
 
+/// What a commit leaves behind: the new receipt and, if it moves, the loader version.
+pub(in crate::global) struct Outcome {
+    pub binding: Binding,
+    pub loader_version: Option<String>,
+}
+impl From<Binding> for Outcome {
+    fn from(binding: Binding) -> Self {
+        Self {
+            binding,
+            loader_version: None,
+        }
+    }
+}
+
 pub(in crate::global) fn commit(
     store: &InstanceStore,
     name: &str,
     expected: &Snapshot,
     staging: tempfile::TempDir,
     changes: Vec<Change>,
-    new_binding: Binding,
+    outcome: impl Into<Outcome>,
     control: &DownloadControl,
 ) -> Result<(), String> {
+    let Outcome {
+        binding: new_binding,
+        loader_version,
+    } = outcome.into();
     let _lock = store.lock_mutations().map_err(|e| e.to_string())?;
     check_snapshot(store, name, expected, control)?;
     let root = &expected.root;
     for change in &changes {
         check(change)?;
     }
+    // The loader goes right before the receipt: if the launcher dies in between,
+    // the old receipt makes the next launch repeat the update.
+    let finish = || {
+        let Some(version) = loader_version.as_deref() else {
+            return save_binding(root, &new_binding);
+        };
+        store
+            .set_loader_version_locked(name, Some(version))
+            .map_err(|e| e.to_string())?;
+        save_binding(root, &new_binding).inspect_err(|_| {
+            let previous = expected.manifest.loader_version.as_deref();
+            let _ = store.set_loader_version_locked(name, previous);
+        })
+    };
     if changes.is_empty() {
-        return save_binding(root, &new_binding);
+        return finish();
     }
     let stage_name = staging
         .path()
@@ -111,7 +143,7 @@ pub(in crate::global) fn commit(
             }
             fs::rename(safe_relative(&stage, &change.path)?, target).map_err(|e| e.to_string())?;
         }
-        save_binding(root, &new_binding)
+        finish()
     })();
     if let Err(error) = result {
         super::recover(root).map_err(|recovery| format!("{error}. Global recovery: {recovery}"))?;

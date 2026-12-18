@@ -275,8 +275,8 @@ pub fn text(cx: &App, spanish: impl AsRef<str>) -> SharedString {
             "Search player…" => "Buscar jugador…",
             "Mod" => "Mod",
             "Modpack" => "Modpack",
-            "Resource pack" => "Paquete de recursos",
-            "Data pack" => "Paquete de datos",
+            "Resource pack" => "Pack de recursos",
+            "Data pack" => "Pack de datos",
             "Instances:" => "Instancias:",
             "Select again to clear." => "Pulsa otra vez para desmarcar.",
             "No instances yet." => "Aún no hay instancias.",
@@ -329,7 +329,7 @@ pub fn text(cx: &App, spanish: impl AsRef<str>) -> SharedString {
             "FOV (30–110°)" => "FOV (30–110°)",
             "Sensitivity (0–200%)" => "Sensibilidad (0–200%)",
             "Forward" => "Avanzar",
-            "Back" => "Retroceder",
+            "Back" => "Volver",
             "Left" => "Izquierda",
             "Right" => "Derecha",
             "Jump" => "Saltar",
@@ -489,8 +489,8 @@ pub fn text(cx: &App, spanish: impl AsRef<str>) -> SharedString {
         "Selecciona un elemento para leer su descripción." => "Select an item to read its description.".into(),
         "Seleccionar para descargar" => "Select for download".into(),
         "Cambiar grupo" => "Change group".into(),
-        "Paquetes de recursos" => "Resource packs".into(),
-        "Paquetes de shaders" => "Shader packs".into(),
+        "Packs de recursos" => "Resource packs".into(),
+        "Packs de shaders" => "Shader packs".into(),
         "Mundos" => "Worlds".into(),
         "Servidores" => "Servers".into(),
         "Capturas" => "Screenshots".into(),
@@ -505,7 +505,7 @@ pub fn text(cx: &App, spanish: impl AsRef<str>) -> SharedString {
         "Eliminar" => "Delete".into(),
         "Lanzar" => "Launch".into(),
         "Actualizar y lanzar" => "Update & launch".into(),
-        "Terminar" => "Kill".into(),
+        "Parar" => "Kill".into(),
         "Cerrar" => "Close".into(),
         "Controles de Minecraft" => "Minecraft controls".into(),
         "Minecraft no está en ejecución" => "Minecraft is not running".into(),
@@ -742,6 +742,8 @@ macro_rules! localized_format {
 }
 pub(crate) use localized_format;
 
+#[cfg(test)]
+mod core_errors;
 mod messages;
 
 /// Core and launcher messages in the UI language. Values in `{}` slots (names, paths, numbers)
@@ -1059,6 +1061,14 @@ mod catalog_error_tests {
         assert_eq!(
             catalog_error_for(true, "remote API: descripción del proyecto"),
             "remote API: descripción del proyecto"
+        );
+        // Nvidium 26.1 asks for a Sodium built only for 26.1.2.
+        assert_eq!(
+            catalog_error_for(
+                true,
+                "La versión seleccionada no es compatible con la instancia"
+            ),
+            "The selected version is not compatible with the instance"
         );
     }
 }

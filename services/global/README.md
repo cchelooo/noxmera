@@ -125,8 +125,7 @@ el 1 de noviembre**, versión `018540d9-ed94-44cc-b056-bc64c60991d8`. Login real
 administrador confirmó acceso al panel OP y modo legacy desactivado; contenido previo
 preservado. No se concedió OP automáticamente ni se publicaron packs al desplegar.
 El launcher 0.1.11 está publicado como estable/Latest desde el 1 de noviembre.
-Global → Refresh → Publishers (OP) permite gestionar los permisos. Ver
-[RELEASE_0.1.11_2026-11-01.md](../../docs/releases/verification/RELEASE_0.1.11_2026-11-01.md).
+Global → Refresh → Publishers (OP) permite gestionar los permisos.
 
 El pequeño servicio usa Cloudflare Workers + D1 y los archivos se alojan en las
 releases públicas del repositorio de descargas. No necesita VPS ni un computador

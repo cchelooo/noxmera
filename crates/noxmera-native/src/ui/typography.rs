@@ -80,6 +80,30 @@ pub fn xxl() -> Pixels {
 pub fn grow(size: f32) -> f32 {
     size * f32::from(TEXT_SIZE.get().max(100)) / 100.
 }
+/// Width for a column of one-line row labels (body font, row size): the widest label,
+/// never under `min` (grown with the text size). Measured from glyph advances, so it
+/// needs no window. Keeps the controls of a card aligned while no label wraps or cuts
+/// a word, in any language and at any text size.
+pub fn label_column<'a>(cx: &App, labels: impl IntoIterator<Item = &'a str>, min: f32) -> Pixels {
+    let system = cx.text_system();
+    let font = system.resolve_font(&gpui::font(body(cx)));
+    let size = sm();
+    let widest = labels
+        .into_iter()
+        .map(|label| {
+            label
+                .chars()
+                .map(|ch| {
+                    system
+                        .advance(font, size, ch)
+                        .map_or(f32::from(size) * 0.6, |advance| f32::from(advance.width))
+                })
+                .sum::<f32>()
+        })
+        .fold(0., f32::max);
+    // Rounding and kerning slack.
+    px((widest + 6.).ceil().max(grow(min)))
+}
 /// Font of code blocks: the console's.
 pub fn code(cx: &App) -> SharedString {
     cx.try_global::<crate::settings::Preferences>()

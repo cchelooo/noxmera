@@ -481,15 +481,19 @@ impl Console {
                             })
                     });
                     cx.spawn(async move |this, cx| {
-                        let result = work.await;
-                        let _ = this.update(cx, |this, cx| {
-                            match result {
-                                Ok(path) => {
-                                    if let Err(error) = crate::platform::open_file(&path, cx) {
-                                        this.status = Some(crate::i18n::message(cx, &error));
-                                    }
+                        let result = match work.await {
+                            Ok(path) => {
+                                match this.update(cx, |_, cx| crate::platform::open_file(&path, cx))
+                                {
+                                    Ok(opening) => opening.await,
+                                    Err(_) => return,
                                 }
-                                Err(error) => this.status = Some(crate::i18n::message(cx, &error)),
+                            }
+                            Err(error) => Err(error),
+                        };
+                        let _ = this.update(cx, |this, cx| {
+                            if let Err(error) = result {
+                                this.status = Some(crate::i18n::message(cx, &error));
                             }
                             cx.notify();
                         });

@@ -30,6 +30,7 @@ impl ModStore {
         &self,
         curseforge: bool,
         active_only: bool,
+        skip: &[String],
         cancelled: &AtomicBool,
     ) -> Result<Vec<FileFingerprint>, String> {
         // Resolve under the existing path checks, then hash without holding a mutation lock.
@@ -47,6 +48,7 @@ impl ModStore {
             let entry = entry.map_err(|e| e.to_string())?;
             let name = entry.file_name().to_string_lossy().into_owned();
             if !self.kind.accepts(&name)
+                || skip.contains(&name)
                 || (active_only && !is_enabled(&name))
                 || !entry.file_type().map_err(|e| e.to_string())?.is_file()
             {

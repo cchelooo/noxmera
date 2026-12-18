@@ -4,21 +4,33 @@ use futures::{StreamExt, stream};
 use gpui::{App, Context, Div, RenderImage, SharedString, Task, div, prelude::*, px};
 use noxmera_core::{
     mod_catalog::{self, CatalogApi, ChosenMod, Compatibility, InstallPlan, Provider, Release},
-    mods::{InstalledModIds, ModStore, is_enabled, review::fabric_version_matches},
+    mods::{
+        InstalledModIds, Leaving, ModStore, OptimizationChange, is_enabled,
+        review::fabric_version_matches,
+    },
 };
 use std::{collections::HashMap, sync::Arc};
 
 #[derive(Default)]
 pub(super) struct Optimization {
-    hardware: HardwareChoice,
+    /// Read once per launcher run, when the page first opens. `None` until it answers.
+    hardware: Option<Arc<Hardware>>,
+    hardware_task: Option<Task<()>>,
     suggestions: Option<Suggestions>,
     plan: Option<InstallPlan>,
     error: Option<String>,
     icons: HashMap<String, Arc<RenderImage>>,
     icon_task: Option<Task<()>>,
+    copying: Option<changes::Copying>,
 }
 
 impl Optimization {
+    /// What was read, if anything could be.
+    fn detected(&self) -> Option<&Hardware> {
+        self.hardware
+            .as_deref()
+            .filter(|hardware| hardware.has_details())
+    }
     pub(super) fn hide(&mut self, cx: &mut App) {
         self.plan = None;
         self.icon_task = None;
@@ -29,31 +41,32 @@ impl Optimization {
 }
 
 #[derive(Default)]
-enum HardwareChoice {
-    #[default]
-    Initial,
-    General,
-    Detected(Hardware),
-}
-
-impl HardwareChoice {
-    fn detected(&self) -> Option<&Hardware> {
-        match self {
-            Self::Detected(hardware) if hardware.has_details() => Some(hardware),
-            _ => None,
-        }
-    }
-}
-
 struct Suggestions {
     installed: InstalledModIds,
     rows: Vec<Suggestion>,
     unavailable: bool,
+    /// The newest change that can be undone.
+    change: Option<OptimizationChange>,
+    /// Installed from a catalog modpack / linked to a Global instance.
+    modpack: bool,
+    linked: bool,
+}
+
+impl Suggestions {
+    /// The release a row would install, e.g. the Nvidium build found for this version.
+    fn release_of(&self, id: &str) -> Option<&Release> {
+        self.rows
+            .iter()
+            .find(|row| row.candidate.id == id)
+            .and_then(|row| row.release.as_ref())
+    }
 }
 
 struct Suggestion {
     candidate: Candidate,
     release: Option<Release>,
+    /// A newer stable release than the file installed.
+    update: Option<Release>,
     blocked_by: Option<String>,
 }
 
@@ -130,8 +143,10 @@ impl Benefit {
     }
 }
 
+mod changes;
 mod rules;
 mod view;
+use changes::Review;
 use rules::*;
 
 impl InstanceEditor {
@@ -228,6 +243,7 @@ impl InstanceEditor {
     }
 
     pub(super) fn open_optimization(&mut self, cx: &mut Context<Self>) {
+        self.inspect_hardware(cx);
         self.refresh_optimization(cx);
     }
 
@@ -238,7 +254,9 @@ impl InstanceEditor {
         if self.busy || !compatibility.can_install() {
             return;
         }
+        let modpack = mod_catalog::modpack::is_installed(&editor.document.instance);
         let mods = ModStore::new(self.store.clone(), self.name.clone());
+        let (store, name) = (self.store.clone(), self.name.clone());
         let api = CatalogApi::new(self.store.paths());
         self.optimization.error = None;
         self.optimization.suggestions = None;
@@ -248,17 +266,24 @@ impl InstanceEditor {
             let scan = mods.clone();
             let inspect_culling = matches!(compatibility.loader.as_str(), "fabric" | "quilt")
                 && compatibility.minecraft == "26.3";
-            let (installed, more_culling) = tokio::task::spawn_blocking(move || {
-                let installed = scan.installed_mod_ids()?;
-                let more_culling = if inspect_culling {
-                    MoreCullingSetup::from_installed(&scan, &installed)?
-                } else {
-                    MoreCullingSetup::Latest
-                };
-                Ok::<_, String>((installed, more_culling))
-            })
-            .await
-            .map_err(|error| error.to_string())??;
+            let (installed, more_culling, change, linked) =
+                tokio::task::spawn_blocking(move || {
+                    let installed = scan.installed_mod_ids()?;
+                    let more_culling = if inspect_culling {
+                        MoreCullingSetup::from_installed(&scan, &installed)?
+                    } else {
+                        MoreCullingSetup::Latest
+                    };
+                    let change = scan.last_optimization().unwrap_or_else(|error| {
+                        log::warn!("Optimization history: {error}");
+                        None
+                    });
+                    let linked = noxmera_core::global::binding(&store, &name)
+                        .is_ok_and(|binding| binding.is_some());
+                    Ok::<_, String>((installed, more_culling, change, linked))
+                })
+                .await
+                .map_err(|error| error.to_string())??;
             let mut unavailable = false;
             let projects = CANDIDATES.iter().copied().filter(|candidate| {
                 candidate.applies_to(&compatibility, loader_version.as_deref())
@@ -267,25 +292,29 @@ impl InstanceEditor {
                 let (api, compatibility, mods, installed, more_culling) =
                     (&api, &compatibility, &mods, &installed, &more_culling);
                 async move {
-                    (
+                    let release = optimization_release(
                         candidate,
-                        optimization_release(
-                            candidate,
-                            api,
-                            compatibility,
-                            mods,
-                            installed,
-                            more_culling,
-                        )
-                        .await,
+                        api,
+                        compatibility,
+                        mods,
+                        installed,
+                        more_culling,
                     )
+                    .await;
+                    let update =
+                        newer_release(candidate, api, compatibility, mods, installed).await;
+                    (candidate, release, update)
                 }
             }))
             .await;
             let rows = results
                 .into_iter()
-                .map(|(candidate, release)| Suggestion {
+                .map(|(candidate, release, update)| Suggestion {
                     candidate,
+                    update: update.unwrap_or_else(|error| {
+                        log::info!("Newer {}: {error}", candidate.title);
+                        None
+                    }),
                     release: release.unwrap_or_else(|_| {
                         unavailable = true;
                         None
@@ -300,6 +329,9 @@ impl InstanceEditor {
                 installed,
                 rows,
                 unavailable,
+                change,
+                modpack,
+                linked,
             })
         });
         self.task = Some(cx.spawn(async move |this, cx| {
@@ -323,47 +355,72 @@ impl InstanceEditor {
     }
 
     fn inspect_hardware(&mut self, cx: &mut Context<Self>) {
-        self.job(
-            || Ok(Hardware::detect()),
-            |this, hardware, _| this.optimization.hardware = HardwareChoice::Detected(hardware),
-            cx,
-        );
+        if self.optimization.hardware.is_some() || self.optimization.hardware_task.is_some() {
+            return;
+        }
+        if let Some(hardware) = Hardware::remembered().filter(|_| !cfg!(test)) {
+            self.optimization.hardware = Some(hardware);
+            return;
+        }
+        // Not `job`: it must not hold the editor busy nor wait for the catalog. What an
+        // earlier run saved shows at once; the device is read again once per run, so a
+        // new driver or graphics card is noticed.
+        let root = self.store.paths().root().to_path_buf();
+        self.optimization.hardware_task = Some(cx.spawn(async move |this, cx| {
+            if cfg!(test) {
+                let _ = this.update(cx, |this, cx| {
+                    this.optimization.hardware = Some(Arc::new(Hardware::default()));
+                    this.optimization.hardware_task = None;
+                    cx.notify();
+                });
+                return;
+            }
+            let saved_root = root.clone();
+            let saved = cx
+                .background_executor()
+                .spawn(async move { Hardware::load(&saved_root) })
+                .await;
+            if let Some(saved) = saved {
+                let _ = this.update(cx, |this, cx| {
+                    this.optimization
+                        .hardware
+                        .get_or_insert_with(|| Arc::new(saved));
+                    cx.notify();
+                });
+            }
+            let fresh = cx
+                .background_executor()
+                .spawn(async move { Hardware::read_once(&root) })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                if fresh.has_details() || this.optimization.hardware.is_none() {
+                    this.optimization.hardware = Some(fresh);
+                }
+                this.optimization.hardware_task = None;
+                cx.notify();
+            });
+        }));
     }
 
-    fn review_optimization(&mut self, project: Option<&'static str>, cx: &mut Context<Self>) {
-        if self.busy || self.launching || self.game.is_active(&self.name) {
+    fn review_optimization(&mut self, review: Review, cx: &mut Context<Self>) {
+        if self.busy
+            || self.optimization.hardware.is_none()
+            || self.launching
+            || self.game.is_active(&self.name)
+        {
             return;
         }
         let (Some(editor), Some(suggestions)) = (&self.editor, &self.optimization.suggestions)
         else {
             return;
         };
-        let priorities = Priorities::from_hardware(self.optimization.hardware.detected());
-        let choices: Vec<_> = suggestions
-            .rows
-            .iter()
-            .filter_map(|row| {
-                if !project.map_or_else(|| row.candidate.in_batch(), |id| id == row.candidate.id) {
-                    return None;
-                }
-                let Some(Status::Available(release)) =
-                    row.status(&suggestions.installed, &priorities)
-                else {
-                    return None;
-                };
-                Some(ChosenMod {
-                    provider: Provider::Modrinth,
-                    project: release.project.clone(),
-                    version: release.id.clone(),
-                    title: row.candidate.title.to_owned(),
-                    icon: None,
-                })
-            })
-            .collect();
+        let priorities = Priorities::from_hardware(self.optimization.detected());
+        let (choices, leaving) = review.collect(suggestions, &priorities);
         if choices.is_empty() {
             return;
         }
         let snapshot = suggestions.installed.clone();
+        let nvidium = suggestions.release_of("nvidium").cloned();
         let compatibility = Compatibility::from_instance(&editor.document.instance);
         let store = self.store.clone();
         let name = self.name.clone();
@@ -371,11 +428,17 @@ impl InstanceEditor {
         self.busy = true;
         let mut request = self.runtime.spawn(async move {
             let api = CatalogApi::new(store.paths());
-            let mut plan = api.plan(store, name, compatibility, choices).await?;
-            if project == Some("nvidium") && !valid_nvidium_plan(&plan.files, installed_sodium(&snapshot)) {
+            let mut plan = api
+                .plan_optimization(store, name, compatibility, choices, leaving)
+                .await?;
+            if review == Review::One("nvidium")
+                && !nvidium.as_ref().is_some_and(|nvidium| {
+                    valid_nvidium_plan(&plan.files, nvidium, installed_sodium(&snapshot))
+                })
+            {
                 return Err("No se pudo confirmar la pareja de Nvidium y Sodium. Actualiza las recomendaciones.".into());
             }
-            if project == Some("vulkanmod") && plan.files.len() != 1 {
+            if review == Review::One("vulkanmod") && plan.files.len() != 1 {
                 return Err("VulkanMod cambió sus dependencias. Actualiza las recomendaciones.".into());
             }
             plan.guard_mod_snapshot(snapshot);

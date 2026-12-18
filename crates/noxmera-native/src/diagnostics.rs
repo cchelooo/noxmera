@@ -223,8 +223,8 @@ pub fn export(root: &Path, destination: &Path, include_hardware: bool) -> Result
         root,
         destination,
         include_hardware
-            .then(crate::hardware::Hardware::detect)
-            .as_ref(),
+            .then(|| crate::hardware::Hardware::read_once(root))
+            .as_deref(),
     )
 }
 
@@ -250,13 +250,7 @@ fn write_report(
                     sanitizer.clean(&hardware.cpus.join(", "))
                 )
             })
-            .and_then(|_| {
-                writeln!(
-                    output,
-                    "GPU: {}",
-                    sanitizer.clean(&hardware.gpus.join(", "))
-                )
-            })
+            .and_then(|_| writeln!(output, "GPU: {}", sanitizer.clean(&hardware.gpu_names())))
             .and_then(|_| {
                 writeln!(
                     output,
@@ -306,7 +300,7 @@ mod tests {
         fs::write(root.path().join("logs/launcher-1.log"),"Network failed: Bearer test-secret\naccess_token=other-secret\ngithub_pat_example123\nhttps://example.test/?token=secret\neyJhbGciOiJIUzI1NiJ9.eyJ1c2VyIjoiY2MiLCJleHAiOjE3MzAwMDAwMDB9.signature").unwrap();
         let output = root.path().join("report.txt");
         export(root.path(), &output, false).unwrap();
-        let text = fs::read_to_string(output).unwrap();
+        let text = fs::read_to_string(&output).unwrap();
         for secret in [
             "account-secret",
             "test-secret",
@@ -319,6 +313,21 @@ mod tests {
         }
         assert!(text.contains("Network failed"));
         assert!(text.contains("redacted"));
+
+        // The saved device snapshot never goes into a report exported without hardware.
+        crate::hardware::Hardware {
+            cpus: vec!["Saved Fixture CPU".into()],
+            gpus: vec!["Saved Fixture GPU".into()],
+            memory_bytes: Some(16 << 30),
+            ..Default::default()
+        }
+        .save(root.path())
+        .unwrap();
+        export(root.path(), &output, false).unwrap();
+        let text = fs::read_to_string(&output).unwrap();
+        for saved in ["Saved Fixture", "Hardware (current device)", "RAM:"] {
+            assert!(!text.contains(saved), "{saved}");
+        }
     }
     #[test]
     fn logger_rotates_and_masks_home_paths_and_launch_tokens() {
@@ -382,6 +391,7 @@ mod tests {
             fs::write(logs.join(name), concat!(
                 "100.005 INFO noxmera_native::diagnostics: Hardware: logical_threads=8; cpu=OldProcessor\n",
                 "100.010 INFO gpui_renderer_d3d11::directx_devices: Selected GPU: OldAdapter; vendor_id=0x1234; device_id=0x4321\n",
+                "100.011 INFO gpui_renderer_d3d11::directx_devices: Selected GPU: WARP (CPU); automatic, integrated vendor_id=0x8086 with 128 MiB of its own\n",
                 "100.020 INFO noxmera_native::instance_import: Import completed\n",
             )).unwrap();
         }
@@ -392,6 +402,7 @@ mod tests {
         for field in [
             "OldProcessor",
             "OldAdapter",
+            "integrated",
             "vendor_id",
             "logical_threads",
             "Hardware (current device)",

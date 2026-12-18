@@ -1416,3 +1416,39 @@ fn a_changed_default_server_alone_can_be_committed(cx: &mut gpui::TestAppContext
     cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
         .unwrap();
 }
+
+#[gpui::test]
+fn a_newer_loader_is_listed_and_publishable_on_its_own(cx: &mut gpui::TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let view = fixture(cx, temp.path());
+    view.update(cx, |panel, _, cx| {
+        for (manifest, version) in [
+            (
+                &mut panel.data.snapshot.as_mut().unwrap().manifest,
+                "0.20.1",
+            ),
+            (&mut panel.data.details.as_mut().unwrap().manifest, "0.19.5"),
+        ] {
+            manifest.loader = Some("fabric".into());
+            manifest.loader_version = Some(version.into());
+        }
+        panel.data.changes = global::publish_changes(
+            &panel.data.snapshot.as_ref().unwrap().manifest,
+            panel.data.details.as_ref().map(|d| &d.manifest),
+        );
+        assert_eq!(panel.data.changes[0].key, global::LOADER);
+        assert_eq!(
+            panel.loader_change_label().as_deref(),
+            Some("Fabric Loader 0.19.5 → 0.20.1")
+        );
+        // It is not a modpack file: services without those still take it.
+        panel.data.pack_supported = Some(false);
+        assert!(panel.pack_selection_supported());
+        assert!(panel.has_selected_changes());
+        cx.notify();
+    })
+    .unwrap();
+    cx.run_until_parked();
+    let mut visual = gpui::VisualTestContext::from_window(view.into(), cx);
+    assert!(visual.debug_bounds("global-change-0").is_some());
+}

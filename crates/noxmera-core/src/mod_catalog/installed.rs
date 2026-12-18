@@ -23,7 +23,7 @@ impl CatalogApi {
         store: crate::mods::ModStore,
     ) -> Result<HashSet<String>, String> {
         Ok(self
-            .installed_identities(provider, store, false)
+            .installed_identities(provider, store, false, vec![])
             .await?
             .projects)
     }
@@ -34,6 +34,7 @@ impl CatalogApi {
         provider: Provider,
         store: crate::mods::ModStore,
         active_only: bool,
+        skip: Vec<String>,
     ) -> Result<InstalledIdentities, String> {
         if provider == Provider::CurseForge && self.service_store.is_none() {
             let _ = self.key.clone()?;
@@ -41,7 +42,7 @@ impl CatalogApi {
         let cancel = CancelScan(Arc::new(AtomicBool::new(false)));
         let flag = cancel.0.clone();
         let files = tokio::task::spawn_blocking(move || {
-            store.catalog_fingerprints(provider == Provider::CurseForge, active_only, &flag)
+            store.catalog_fingerprints(provider == Provider::CurseForge, active_only, &skip, &flag)
         })
         .await
         .map_err(|_| "No se pudieron identificar los archivos instalados")??;

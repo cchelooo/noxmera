@@ -21,27 +21,44 @@ impl InstanceEditor {
             return self.optimization_plan(plan, cx);
         }
 
-        let blocked = self.busy || self.launching || self.game.is_active(&self.name);
+        // The order and the batch depend on the hardware, read in a moment.
+        let reading = self.optimization.hardware.is_none();
+        let blocked = self.busy || reading || self.launching || self.game.is_active(&self.name);
         let mut body = div()
             .flex()
             .flex_col()
             .gap_3()
-            .child(self.hardware_card(cx));
+            .child(self.hardware_card(cx))
+            .children(self.change_card(blocked, cx));
         if let Some(error) = &self.optimization.error {
             body = body.child(form::note(crate::i18n::catalog_error(cx, error), cx));
+            let together = self.optimization.suggestions.as_ref().is_some_and(|data| {
+                data.rows.iter().filter(|row| row.update.is_some()).count() > 1
+            });
+            if together {
+                body = body.child(form::note(
+                    tr(
+                        cx,
+                        "Some mods only work if they are updated together: try Update all.",
+                        "Algunos mods solo funcionan si se actualizan a la vez: prueba Actualizar todos.",
+                    ),
+                    cx,
+                ));
+            }
         }
         let mut buttons = div().flex().flex_wrap().gap_2().child(button(
             "optimization-refresh",
-            tr(cx, "Refresh", "Actualizar"),
+            tr(cx, "Refresh", "Refrescar"),
             self.busy,
             |this: &mut Self, _, cx| this.refresh_optimization(cx),
             cx,
         ));
-        let priorities = Priorities::from_hardware(self.optimization.hardware.detected());
+        let priorities = Priorities::from_hardware(self.optimization.detected());
         let mut rows: Vec<_> = self
             .optimization
             .suggestions
             .iter()
+            .filter(|_| !reading)
             .flat_map(|data| {
                 data.rows.iter().filter_map(|row| {
                     row.status(&data.installed, &priorities)
@@ -58,13 +75,27 @@ impl InstanceEditor {
                 "optimization-all",
                 tr(cx, "Optimize", "Optimizar"),
                 blocked,
-                |this: &mut Self, _, cx| this.review_optimization(None, cx),
+                |this: &mut Self, _, cx| this.review_optimization(Review::Missing, cx),
+                cx,
+            ));
+        }
+        if rows
+            .iter()
+            .filter(|(_, status)| matches!(status, Status::Outdated(..)))
+            .count()
+            > 1
+        {
+            buttons = buttons.child(button(
+                "optimization-update-all",
+                tr(cx, "Update all", "Actualizar todos"),
+                blocked,
+                |this: &mut Self, _, cx| this.review_optimization(Review::Updates, cx),
                 cx,
             ));
         }
         let mut card = form::card(tr(cx, "Recommended mods", "Mods recomendados"), buttons, cx);
         if rows.is_empty() {
-            let message = if self.busy {
+            let message = if self.busy || reading {
                 tr(
                     cx,
                     "Checking compatible versions…",
@@ -89,7 +120,7 @@ impl InstanceEditor {
                 tr(
                     cx,
                     "Some releases could not be checked. Refresh to try again.",
-                    "Algunas versiones no se pudieron comprobar. Pulsa Actualizar para reintentar.",
+                    "Algunas versiones no se pudieron comprobar. Pulsa Refrescar para reintentar.",
                 ),
                 cx,
             ));
@@ -108,7 +139,17 @@ impl InstanceEditor {
         for (row, status) in rows {
             let id = row.candidate.id;
             let experimental = !row.candidate.in_batch();
-            let details = match status {
+            let details = match &status {
+                Status::Outdated(file, release) => format!(
+                    "{} | {file} → {}",
+                    tr(cx, "Newer version", "Versión más nueva"),
+                    release.name
+                ),
+                Status::Rival(files, _) => format!(
+                    "{} | {}",
+                    tr(cx, "Replaces", "Reemplaza a"),
+                    files.join(", ")
+                ),
                 Status::Installed(file) if is_enabled(file) => {
                     format!("{} | {file}", tr(cx, "Installed", "Instalado"))
                 }
@@ -132,14 +173,6 @@ impl InstanceEditor {
                         "Conflicto con un mod instalado"
                     )
                 ),
-                Status::Available(release) if row.candidate.benefit == Benefit::NvidiaTerrain => {
-                    let sodium = if release.id == NVIDIUM_PAIRS[0].0 {
-                        "0.9.3"
-                    } else {
-                        "0.9.2"
-                    };
-                    format!("{} | Sodium {sodium}", release.name)
-                }
                 Status::Available(release) => release.name.clone(),
             };
             let item = div()
@@ -172,22 +205,31 @@ impl InstanceEditor {
                                 .child(form::note(details, cx)),
                         ),
                 )
-                .when(matches!(status, Status::Available(_)), |row| {
-                    row.child(
-                        button(
-                            SharedString::from(format!("optimization-download-{id}")),
-                            if experimental {
-                                tr(cx, "Review test", "Revisar prueba")
-                            } else {
-                                tr(cx, "Download", "Descargar")
-                            },
-                            blocked,
-                            move |this: &mut Self, _, cx| this.review_optimization(Some(id), cx),
-                            cx,
+                .when(
+                    matches!(
+                        status,
+                        Status::Available(_) | Status::Outdated(..) | Status::Rival(..)
+                    ),
+                    |row| {
+                        row.child(
+                            button(
+                                SharedString::from(format!("optimization-download-{id}")),
+                                match status {
+                                    Status::Outdated(..) => tr(cx, "Update", "Actualizar"),
+                                    Status::Rival(..) => tr(cx, "Replace", "Reemplazar"),
+                                    _ if experimental => tr(cx, "Review test", "Revisar prueba"),
+                                    _ => tr(cx, "Download", "Descargar"),
+                                },
+                                blocked,
+                                move |this: &mut Self, _, cx| {
+                                    this.review_optimization(Review::One(id), cx)
+                                },
+                                cx,
+                            )
+                            .debug_selector(move || format!("optimization-download-{id}")),
                         )
-                        .debug_selector(move || format!("optimization-download-{id}")),
-                    )
-                });
+                    },
+                );
             if experimental {
                 graphics_tests = Some(
                     graphics_tests
@@ -206,36 +248,7 @@ impl InstanceEditor {
     }
 
     fn hardware_card(&self, cx: &mut Context<Self>) -> Div {
-        let hardware = self.optimization.hardware.detected();
-        let mut controls = div().flex().flex_wrap().gap_2();
-        if hardware.is_none() {
-            controls = controls.child(button(
-                "optimization-hardware-allow",
-                tr(cx, "Detect hardware", "Detectar hardware"),
-                self.busy,
-                |this: &mut Self, _, cx| this.inspect_hardware(cx),
-                cx,
-            ));
-        }
-        if !matches!(self.optimization.hardware, HardwareChoice::General) {
-            controls = controls.child(
-                button(
-                    "optimization-hardware-general",
-                    tr(
-                        cx,
-                        "Use general recommendations",
-                        "Usar recomendaciones generales",
-                    ),
-                    self.busy,
-                    |this: &mut Self, _, cx| {
-                        this.optimization.hardware = HardwareChoice::General;
-                        cx.notify();
-                    },
-                    cx,
-                )
-                .debug_selector(|| "optimization-hardware-general".into()),
-            );
-        }
+        let hardware = self.optimization.detected();
         let title = if hardware.is_some() {
             tr(
                 cx,
@@ -245,7 +258,7 @@ impl InstanceEditor {
         } else {
             tr(cx, "General recommendations", "Recomendaciones generales")
         };
-        let card = form::card(title, controls, cx);
+        let card = form::card(title, self.copy_controls(cx), cx);
         if let Some(hardware) = hardware {
             let mut card = card;
             let priorities = Priorities::from_hardware(Some(hardware));
@@ -260,7 +273,7 @@ impl InstanceEditor {
                     format!(
                         "{} | {}",
                         tr(cx, "Graphics adapters", "Adaptadores gráficos"),
-                        hardware.gpus.join(", ")
+                        hardware.gpu_names()
                     ),
                     cx,
                 ));
@@ -288,38 +301,130 @@ impl InstanceEditor {
                     cx,
                 ));
             }
+            let graphics = crate::hardware::gpu::summary(&hardware.gpus, &hardware.cpus);
+            if graphics.driver_refused {
+                card = card.child(form::note(
+                    tr(
+                        cx,
+                        "Sodium does not start with this graphics driver. Update it from the maker's website to use it.",
+                        "Sodium no arranca con este controlador gráfico. Actualízalo desde la web del fabricante para usarlo.",
+                    ),
+                    cx,
+                ));
+            }
+            if graphics.missing_driver {
+                card = card.child(form::note(
+                    tr(
+                        cx,
+                        "Your graphics use Windows' basic driver. Install the maker's driver for Minecraft to run well.",
+                        "Tus gráficos usan el controlador básico de Windows. Instala el del fabricante para que Minecraft funcione bien.",
+                    ),
+                    cx,
+                ));
+            }
             return card;
         }
-        let help = if matches!(self.optimization.hardware, HardwareChoice::Detected(_)) {
+        let help = if self.optimization.hardware.is_some() {
             tr(
                 cx,
-                "Hardware details are unavailable. General recommendations are still available.",
-                "No se pudieron leer tus componentes. Puedes seguir con recomendaciones generales.",
+                "Hardware details are unavailable, so these recommendations work on any computer.",
+                "No se pudieron leer tus componentes: estas recomendaciones sirven para cualquier equipo.",
             )
         } else {
-            tr(
-                cx,
-                "You can let Noxmera read your CPU, GPU and total RAM to prioritize mods. The hardware details stay in this editor.",
-                "Puedes permitir que Noxmera lea tu CPU, GPU y RAM total para priorizar mods. Los datos de hardware se quedan en este editor.",
-            )
+            tr(cx, "Reading your hardware…", "Leyendo tus componentes…")
         };
         card.child(form::note(help, cx))
     }
 
+    /// «Duplicate instance», or the copy's progress with Cancel.
+    fn copy_controls(&self, cx: &mut Context<Self>) -> Div {
+        let Some(copying) = &self.optimization.copying else {
+            return div().child(
+                button(
+                    "optimization-duplicate",
+                    tr(cx, "Duplicate instance", "Duplicar instancia"),
+                    self.busy || self.launching || self.game.is_active(&self.name),
+                    |this: &mut Self, _, cx| this.duplicate_for_testing(cx),
+                    cx,
+                )
+                .debug_selector(|| "optimization-duplicate".into()),
+            );
+        };
+        let fraction = (copying.progress.total_files > 0).then(|| copying.progress.fraction());
+        div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap_2()
+            .child(
+                crate::ui::progress::bar("optimization-copy", fraction, cx)
+                    .w(px(160.))
+                    .flex_shrink_0(),
+            )
+            .child(button(
+                "optimization-copy-cancel",
+                tr(cx, "Cancel", "Cancelar"),
+                false,
+                |this: &mut Self, _, _| {
+                    if let Some(copying) = &this.optimization.copying {
+                        copying.cancel();
+                    }
+                },
+                cx,
+            ))
+    }
+
+    /// What the last change did, with Undo.
+    fn change_card(&self, blocked: bool, cx: &mut Context<Self>) -> Option<Div> {
+        let change = self.optimization.suggestions.as_ref()?.change.as_ref()?;
+        let id = change.id;
+        let controls = div().child(
+            button(
+                "optimization-undo",
+                tr(cx, "Undo", "Deshacer"),
+                blocked,
+                move |this: &mut Self, _, cx| this.undo_optimization(id, cx),
+                cx,
+            )
+            .debug_selector(|| "optimization-undo".into()),
+        );
+        let mut card = form::card(tr(cx, "Last change", "Último cambio"), controls, cx);
+        for (label, files) in [
+            (tr(cx, "Added", "Añadido"), &change.added),
+            (tr(cx, "Replaced", "Reemplazado"), &change.replaced),
+            (tr(cx, "Disabled", "Desactivado"), &change.disabled),
+        ] {
+            if !files.is_empty() {
+                card = card.child(form::note(format!("{label} | {}", files.join(", ")), cx));
+            }
+        }
+        Some(card)
+    }
+
     fn optimization_plan(&self, plan: &InstallPlan, cx: &mut Context<Self>) -> Div {
-        let nvidium = plan.files.iter().any(|file| {
-            NVIDIUM_PAIRS
-                .iter()
-                .any(|(version, _)| *version == file.choice.version)
-        });
-        let vulkan = plan.files.iter().any(|file| {
-            vulkan_mod_release(&plan.compatibility.minecraft)
-                .is_some_and(|(version, _)| version == file.choice.version)
-        });
+        let planned = |id| {
+            self.optimization
+                .suggestions
+                .as_ref()
+                .and_then(|suggestions| suggestions.release_of(id))
+                .is_some_and(|release| {
+                    plan.files
+                        .iter()
+                        .any(|file| file.choice.version == release.id)
+                })
+        };
+        let (nvidium, vulkan) = (planned("nvidium"), planned("vulkanmod"));
+        let leaving = plan.optimization.clone().unwrap_or_default();
+        let (modpack, linked) = self
+            .optimization
+            .suggestions
+            .as_ref()
+            .map_or((false, false), |data| (data.modpack, data.linked));
         let actions = div()
             .flex()
             .flex_wrap()
             .gap_2()
+            .child(self.copy_controls(cx))
             .child(button(
                 "optimization-cancel",
                 tr(cx, "Cancel", "Cancelar"),
@@ -358,10 +463,37 @@ impl InstanceEditor {
             ),
             cx,
         ))
+        .when(!leaving.disabled.is_empty(), |card| card.child(form::note(
+            tr(cx,
+                "The mods it disables stay in the folder. Their own features, such as OptiFine's shaders and zoom, stop working until you undo the change.",
+                "Los mods que desactiva siguen en la carpeta. Sus funciones propias, como los shaders y el zoom de OptiFine, dejan de funcionar hasta que deshagas el cambio.",
+            ),
+            cx,
+        )))
+        .when(!leaving.is_empty() && modpack, |card| card.child(form::note(
+            tr(cx,
+                "This instance comes from a modpack, whose author chose these versions. Changing them can hold back its next update.",
+                "Esta instancia viene de un modpack y su autor eligió estas versiones. Cambiarlas puede frenar su próxima actualización.",
+            ),
+            cx,
+        )))
+        .when(!leaving.is_empty() && linked, |card| card.child(form::note(
+            tr(cx,
+                "This instance is linked to Global. Changing a shared mod counts as your own change and can hold back its updates: try it in a copy first.",
+                "Esta instancia está vinculada a Global. Cambiar un mod compartido cuenta como un cambio tuyo y puede frenar sus actualizaciones: pruébalo antes en una copia.",
+            ),
+            cx,
+        )))
+        .children([
+            (tr(cx, "Replaces", "Reemplaza"), &leaving.replaced),
+            (tr(cx, "Disables", "Desactiva"), &leaving.disabled),
+        ].into_iter().filter(|(_, files)| !files.is_empty()).map(|(label, files)| {
+            form::note(format!("{label} | {}", files.join(", ")), cx)
+        }))
         .when(nvidium, |card| card.child(form::note(
             tr(cx,
-                "Before installing, confirm in Minecraft (F3) that it uses your GeForce GTX 16 or RTX with OpenGL. Turn off active shader packs for the test.",
-                "Antes de instalar, confirma en Minecraft (F3) que usa tu GeForce GTX 16 o RTX con OpenGL. Desactiva los shaders para la prueba.",
+                "Before installing, confirm in Minecraft (F3) that it uses your NVIDIA GPU with OpenGL; from 26.2, choose OpenGL in Video Settings. Turn off active shader packs for the test.",
+                "Antes de instalar, confirma en Minecraft (F3) que usa tu NVIDIA con OpenGL; desde la 26.2, elige OpenGL en los ajustes de vídeo. Desactiva los shaders para la prueba.",
             ),
             cx,
         )))

@@ -627,7 +627,7 @@ impl Launcher {
                 crate::global::launch_gate::launch_label(&name, cx),
                 !blocked && !waiting && self.launching.is_none(),
             ),
-            Entry::item("context-kill", ListAction::Extra(6), "Kill", running),
+            Entry::item("context-kill", ListAction::Extra(6), "Parar", running),
             Entry::item("context-edit", ListAction::Open, "Editar", !self.busy),
             Entry::item("context-rename", ListAction::Rename, "Renombrar", !blocked),
             Entry::item(

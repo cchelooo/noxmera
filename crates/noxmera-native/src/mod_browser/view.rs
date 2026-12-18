@@ -798,7 +798,7 @@ impl Render for ModBrowser {
             return self.render_explorer(window, cx).into_any_element();
         }
         let p = theme::palette(cx);
-        let stacked = f32::from(window.viewport_size().width) < 680.;
+        let stacked = f32::from(window.viewport_size().width) < crate::ui::typography::grow(680.);
         self.sort_select
             .update(cx, |select, cx| select.set_disabled(self.working, cx));
         self.version_select.update(cx, |select, cx| {

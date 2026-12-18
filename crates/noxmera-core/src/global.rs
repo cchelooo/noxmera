@@ -28,8 +28,8 @@ pub use operations::{
 };
 pub use preferences::{hidden_instances, set_instance_hidden};
 pub use selection::{
-    ChangeCategory, ChangeKind, PublishChange, PublishReview, publish_changes,
-    read_publish_exclusions,
+    ChangeCategory, ChangeKind, LOADER, PublishChange, PublishReview, loader_change,
+    publish_changes, read_publish_exclusions,
 };
 pub use share::{
     SHARE_BYTES, ShareLink, SharePreview, ShareStatus, install_share, my_share, preview_share,

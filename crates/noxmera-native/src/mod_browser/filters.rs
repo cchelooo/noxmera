@@ -273,7 +273,11 @@ impl ModBrowser {
             &self.filters.environment_select,
             |this, _, selection: &Selection, cx| this.change_environment(&selection.0, cx),
         ));
-        self.refresh_catalog_versions(cx);
+        // Tests run offline: this starts in the constructor, before a fixture can cancel
+        // it, and a late answer wakes GPUI's test scheduler from the network thread.
+        if !cfg!(test) {
+            self.refresh_catalog_versions(cx);
+        }
     }
     fn refresh_catalog_versions(&mut self, cx: &mut Context<Self>) {
         let filters = &mut self.filters;
@@ -347,7 +351,8 @@ impl ModBrowser {
             }
             row = row.child(
                 div()
-                    .w(px(width.min(preferred)))
+                    // Widths grow with the text size; the row wraps when they do not fit.
+                    .w(px(width.min(crate::ui::typography::grow(preferred))))
                     .min_w_0()
                     .flex()
                     .flex_col()
@@ -368,7 +373,7 @@ impl ModBrowser {
             row = row.child(
                 div()
                     .debug_selector(|| "catalog-environment".into())
-                    .w(px(width.min(150.)))
+                    .w(px(width.min(crate::ui::typography::grow(170.))))
                     .min_w_0()
                     .flex()
                     .flex_col()

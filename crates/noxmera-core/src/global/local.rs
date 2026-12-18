@@ -15,8 +15,10 @@ const JOURNAL: &str = ".noxmera-global-transaction.json";
 const LIMIT: u64 = 16 * 1024 * 1024;
 mod files;
 mod index;
-pub(super) use files::{Change, commit};
+mod loader;
+pub(super) use files::{Change, Outcome, commit};
 pub(super) use index::{HashIndex, learn as learn_index, record as record_index};
+pub(super) use loader::{next as next_loader, record as record_loader};
 #[cfg(test)]
 mod identity_tests;
 #[cfg(test)]

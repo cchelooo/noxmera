@@ -5,6 +5,10 @@ use std::collections::{BTreeMap, BTreeSet};
 const MAX_EXCLUSIONS: usize = 20_000;
 const EXCLUSIONS_BYTES: u64 = 12 * 1024 * 1024;
 
+/// Key of the loader version's change. Shared files always sit in a folder, so no
+/// file can have it.
+pub const LOADER: &str = "loader";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChangeKind {
     Added,
@@ -14,6 +18,7 @@ pub enum ChangeKind {
 /// Groups of the change list, in display order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ChangeCategory {
+    Loader,
     Mods,
     ResourcePacks,
     Shaders,
@@ -28,6 +33,7 @@ impl ChangeCategory {
     /// The category of a `PublishChange::key`.
     pub fn of(key: &str) -> Self {
         match key.split('/').next().unwrap_or_default() {
+            LOADER => Self::Loader,
             "mods" => Self::Mods,
             "resourcepacks" => Self::ResourcePacks,
             "shaderpacks" => Self::Shaders,
@@ -91,8 +97,26 @@ fn entries(manifest: &Manifest) -> BTreeMap<String, serde_json::Value> {
     }
     entries
 }
+/// The published and local loader versions, when only the version differs. Another
+/// Minecraft or loader needs a new Global instance.
+pub fn loader_change<'a>(
+    local: &'a Manifest,
+    baseline: Option<&'a Manifest>,
+) -> Option<(&'a str, &'a str)> {
+    let old = baseline?;
+    let versions = (
+        old.loader_version.as_deref()?,
+        local.loader_version.as_deref()?,
+    );
+    (old.minecraft == local.minecraft && old.loader == local.loader && versions.0 != versions.1)
+        .then_some(versions)
+}
 /// Grouped by `ChangeCategory`, then by key.
 pub fn publish_changes(local: &Manifest, baseline: Option<&Manifest>) -> Vec<PublishChange> {
+    let loader = loader_change(local, baseline).map(|_| PublishChange {
+        key: LOADER.into(),
+        kind: ChangeKind::Modified,
+    });
     let local = entries(local);
     let old = baseline.map(entries).unwrap_or_default();
     let mut changes: Vec<PublishChange> = local
@@ -110,6 +134,7 @@ pub fn publish_changes(local: &Manifest, baseline: Option<&Manifest>) -> Vec<Pub
             };
             Some(PublishChange { key, kind })
         })
+        .chain(loader)
         .collect();
     // Stable: keys stay alphabetical inside each group.
     changes.sort_by_key(|change| ChangeCategory::of(&change.key));
@@ -118,6 +143,12 @@ pub fn publish_changes(local: &Manifest, baseline: Option<&Manifest>) -> Vec<Pub
 impl PublishReview {
     pub(super) fn apply(&self, source: &mut Manifest) {
         let baseline = self.baseline.as_ref();
+        if let Some(old) = baseline
+            && self.excluded.contains(LOADER)
+            && old.loader == source.loader
+        {
+            source.loader_version = old.loader_version.clone();
+        }
         fn files(
             local: &mut Vec<ModFile>,
             old: &[ModFile],
@@ -243,6 +274,7 @@ mod tests {
     #[test]
     fn changes_group_by_category_and_only_config_starts_unchecked() {
         for (key, category) in [
+            (LOADER, ChangeCategory::Loader),
             ("mods/sodium.jar", ChangeCategory::Mods),
             ("resourcepacks/order", ChangeCategory::ResourcePacks),
             ("shaderpacks/complementary.zip", ChangeCategory::Shaders),

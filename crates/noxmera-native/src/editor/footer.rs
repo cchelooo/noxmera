@@ -30,7 +30,7 @@ impl InstanceEditor {
             .child(
                 crate::ui::button::compact_button(
                     "editor-kill",
-                    crate::i18n::text(cx, "Terminar"),
+                    crate::i18n::text(cx, "Parar"),
                     !running || self.killing,
                     |this, _, cx| this.kill(cx),
                     cx,

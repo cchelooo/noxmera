@@ -40,11 +40,16 @@ impl Skins {
             .background_executor()
             .spawn(async move { store.image_path(&id) });
         cx.spawn(async move |this, cx| {
-            let result = task.await;
+            let result = match task.await {
+                Ok(path) => match this.update(cx, |_, cx| crate::platform::open_file(&path, cx)) {
+                    Ok(opening) => opening.await,
+                    Err(_) => return,
+                },
+                Err(error) => Err(error),
+            };
             let _ = this.update(cx, |this, cx| {
-                match result.and_then(|path| crate::platform::open_file(&path, cx)) {
-                    Ok(()) => {}
-                    Err(e) => this.message = Some(e),
+                if let Err(e) = result {
+                    this.message = Some(e);
                 }
                 this.restore_focus = true;
                 cx.notify();

@@ -21,7 +21,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub use copy::{ImportPhase, ImportProgress, import_instance};
+pub use copy::{ImportPhase, ImportProgress, duplicate_instance, import_instance};
 
 const MAX_CANDIDATES: usize = 1_000;
 const MAX_WARNINGS: usize = 20;

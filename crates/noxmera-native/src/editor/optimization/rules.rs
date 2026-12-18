@@ -84,14 +84,14 @@ pub(super) const CANDIDATES: &[Candidate] = &[
 ];
 
 pub(super) const SODIUM_PROJECT: &str = "AANobbMI";
-pub(super) const NVIDIUM_PAIRS: [(&str, &str); 2] =
-    [("acRsteF6", "tFcTKXDx"), ("8mVK1zbk", "bAZQdGpg")];
+/// Nvidium builds newer than this many are not tried for a pair.
+const NVIDIUM_TRIES: usize = 4;
 
-pub(super) fn vulkan_mod_release(minecraft: &str) -> Option<(&'static str, [u32; 3])> {
-    match minecraft {
-        "1.21.1" => Some(("2eqroDKD", [0, 18, 0])),
-        "1.21.11" => Some(("hWKRTXbQ", [0, 14, 14])),
-        "26.1.2" => Some(("CEmnv55N", [0, 18, 6])),
+/// Each Nvidium build names the one Sodium release it works with. A build that
+/// pins nothing, or needs anything else, is not offered.
+pub(super) fn pinned_sodium(nvidium: &Release) -> Option<&str> {
+    match nvidium.required.as_slice() {
+        [sodium] if sodium.project.as_deref() == Some(SODIUM_PROJECT) => sodium.version.as_deref(),
         _ => None,
     }
 }
@@ -120,16 +120,13 @@ impl Candidate {
             "vintagefix" => compatibility.loader == "forge" && compatibility.minecraft == "1.12.2",
             "archaicfix" => compatibility.loader == "forge" && compatibility.minecraft == "1.7.10",
             "embeddium" => compatibility.loader == "forge",
+            // Fabric names any other loader it needs when the game starts.
             "nvidium" => {
                 fabric
-                    && compatibility.minecraft == "26.3"
-                    && loader_at_least(loader_version, [0, 18, 4])
+                    && (compatibility.minecraft != "26.3"
+                        || loader_at_least(loader_version, [0, 18, 4]))
             }
-            "vulkanmod" => {
-                fabric
-                    && vulkan_mod_release(&compatibility.minecraft)
-                        .is_some_and(|(_, minimum)| loader_at_least(loader_version, minimum))
-            }
+            "vulkanmod" => fabric,
             "dynamic_fps"
                 if fabric && matches!(compatibility.minecraft.as_str(), "26.2" | "26.3") =>
             {
@@ -152,6 +149,7 @@ impl Candidate {
         let alternatives: &[&str] = match self.benefit {
             Benefit::Renderer => &[
                 "optifine",
+                "optifabric",
                 "sodium",
                 "embeddium",
                 "rubidium",
@@ -175,6 +173,9 @@ impl Candidate {
         })
     }
 }
+
+/// Renderers with a maintained successor here: they can give way to it, disabled.
+const RETIRED_RENDERERS: [&str; 4] = ["optifine", "optifabric", "rubidium", "magnesium"];
 
 pub(super) fn installed_sodium(installed: &InstalledModIds) -> Option<&str> {
     installed
@@ -247,15 +248,25 @@ pub(super) async fn optimization_release(
             if sodium.is_some_and(|file| !is_enabled(file)) {
                 return Ok(None);
             }
-            for (nvidium_id, sodium_id) in NVIDIUM_PAIRS {
+            // Its builds are betas, one per Minecraft version, each pinned to a Sodium
+            // that must exist for this exact version too.
+            let releases = api.mod_releases(candidate.project, compatibility).await?;
+            for release in releases
+                .iter()
+                .filter(|release| release.file.is_some() && release.channel != "alpha")
+                .take(NVIDIUM_TRIES)
+            {
+                let Some(sodium_id) = pinned_sodium(release) else {
+                    continue;
+                };
+                let Some(file) = api
+                    .exact_mod_release(SODIUM_PROJECT, sodium_id, compatibility)
+                    .await?
+                    .and_then(|release| release.file)
+                else {
+                    continue;
+                };
                 if let Some(sodium) = sodium {
-                    let Some(file) = api
-                        .exact_mod_release(SODIUM_PROJECT, sodium_id, compatibility)
-                        .await?
-                        .and_then(|release| release.file)
-                    else {
-                        continue;
-                    };
                     let mods = mods.clone();
                     let active = tokio::task::spawn_blocking(move || {
                         mods.find_installed(&[(file.sha1, file.size)])
@@ -266,29 +277,15 @@ pub(super) async fn optimization_release(
                         continue;
                     }
                 }
-                let release = api
-                    .exact_mod_release(candidate.project, nvidium_id, compatibility)
-                    .await?;
-                if release.as_ref().is_some_and(|release| {
-                    release.required.iter().any(|dependency| {
-                        dependency.version.as_deref() == Some(sodium_id)
-                            && dependency.project.as_deref() == Some(SODIUM_PROJECT)
-                    })
-                }) {
-                    return Ok(release);
-                }
+                return Ok(Some(release.clone()));
             }
             Ok(None)
         }
-        Benefit::Vulkan => {
-            let Some((version, _)) = vulkan_mod_release(&compatibility.minecraft) else {
-                return Ok(None);
-            };
-            Ok(api
-                .exact_mod_release(candidate.project, version, compatibility)
-                .await?
-                .filter(|release| release.required.is_empty()))
-        }
+        // It replaces the renderer alone: a build that needs other mods is not offered.
+        Benefit::Vulkan => Ok(api
+            .stable_mod_release(candidate.project, compatibility)
+            .await?
+            .filter(|release| release.required.is_empty())),
         Benefit::Culling if matches!(more_culling, MoreCullingSetup::OlderSodium) => {
             api.exact_mod_release(candidate.project, "5jIORlSK", compatibility)
                 .await
@@ -299,6 +296,32 @@ pub(super) async fn optimization_release(
                 .await
         }
     }
+}
+
+/// A newer stable release of the candidate's installed, enabled file. Nvidium and
+/// VulkanMod are each tried on their own, never updated in a batch.
+pub(super) async fn newer_release(
+    candidate: Candidate,
+    api: &CatalogApi,
+    compatibility: &Compatibility,
+    mods: &ModStore,
+    installed: &InstalledModIds,
+) -> Result<Option<Release>, String> {
+    let mut files = installed
+        .iter()
+        .filter(|(file, ids)| candidate.matches(file, ids));
+    let (Some((file, _)), None) = (files.next(), files.next()) else {
+        return Ok(None);
+    };
+    if !candidate.in_batch() || !is_enabled(file) {
+        return Ok(None);
+    }
+    let (mods, file) = (mods.clone(), file.clone());
+    let sha1 = tokio::task::spawn_blocking(move || mods.sha1(&file))
+        .await
+        .map_err(|error| error.to_string())??;
+    api.newer_stable_release(candidate.project, compatibility, &sha1)
+        .await
 }
 
 pub(super) fn identifies(file: &str, ids: &[String], id: &str) -> bool {
@@ -333,30 +356,19 @@ impl Priorities {
         let Some(hardware) = hardware else {
             return Self::default();
         };
+        let graphics = crate::hardware::gpu::summary(&hardware.gpus, &hardware.cpus);
         Self {
-            memory: hardware.memory_gib().is_some_and(|ram| ram <= 8.0),
-            ticks: hardware.cores.is_some_and(|cores| cores <= 4),
-            // An adapter inventory does not tell us which GPU Minecraft uses.
-            // Only offer a renderer when every reported adapter is recognizable.
-            renderer: !hardware.gpus.is_empty()
-                && hardware.gpus.iter().all(|gpu| {
-                    let name = gpu.to_ascii_lowercase();
-                    [
-                        "geforce rtx",
-                        "geforce gtx 10",
-                        "geforce gtx 16",
-                        "radeon rx",
-                        "iris(r) xe",
-                        "arc(tm)",
-                        "intel arc",
-                    ]
-                    .iter()
-                    .any(|model| name.contains(model))
-                }),
-            nvidia_terrain: hardware.gpus.iter().any(|gpu| {
-                let name = gpu.to_ascii_lowercase();
-                name.contains("geforce gtx 16") || name.contains("geforce rtx")
-            }),
+            // Windows reports a little under the installed RAM. Mojang asks for 12 GB
+            // when the graphics take theirs from it.
+            memory: hardware
+                .memory_gib()
+                .is_some_and(|ram| ram < 8.5 || (graphics.shares_memory && ram < 12.5)),
+            ticks: crate::hardware::cpu::weak_for_ticks(&hardware.cpus, hardware.cores),
+            // The adapter list does not say which one Minecraft uses: offer a renderer
+            // only when every dedicated card (or, without one, every integrated chip)
+            // supports it.
+            renderer: graphics.renderer,
+            nvidia_terrain: graphics.mesh_terrain,
         }
     }
 
@@ -372,6 +384,10 @@ impl Priorities {
 
 pub(super) enum Status<'a> {
     Installed(&'a str),
+    /// Installed, with a newer stable release.
+    Outdated(&'a str, &'a Release),
+    /// Files that can be disabled to use this one instead.
+    Rival(Vec<&'a str>, &'a Release),
     Conflict(&'a str),
     Available(&'a Release),
 }
@@ -381,6 +397,28 @@ impl Suggestion {
         self.release
             .as_ref()
             .map_or(self.candidate.project, |release| release.project.as_str())
+    }
+
+    /// Every enabled file in this renderer's way, when all of them are retired ones.
+    fn rivals<'a>(&self, installed: &'a InstalledModIds) -> Vec<&'a str> {
+        if self.candidate.benefit != Benefit::Renderer {
+            return Vec::new();
+        }
+        let mut rivals = Vec::new();
+        for entry in installed {
+            let alone = std::slice::from_ref(entry).to_vec();
+            if self.candidate.conflict(&alone).is_none() {
+                continue;
+            }
+            if !RETIRED_RENDERERS
+                .iter()
+                .any(|id| identifies(&entry.0, &entry.1, id))
+            {
+                return Vec::new();
+            }
+            rivals.push(entry.0.as_str());
+        }
+        rivals
     }
 
     pub(super) fn status<'a>(
@@ -393,14 +431,28 @@ impl Suggestion {
             .filter(|(file, ids)| self.candidate.matches(file, ids))
             .min_by_key(|(file, _)| !is_enabled(file))
         {
-            return Some(Status::Installed(file));
+            return Some(match &self.update {
+                Some(release) if is_enabled(file) => Status::Outdated(file, release),
+                _ => Status::Installed(file),
+            });
         }
         if let Some(file) = self.blocked_by.as_deref() {
             return Some(Status::Conflict(file));
         }
         let release = self.release.as_ref()?;
-        if let Some(conflict) = self.candidate.conflict(installed) {
+        let conflict = self.candidate.conflict(installed);
+        if let Some(conflict) = conflict
+            && !priorities.renderer
+        {
             return Some(Status::Conflict(conflict));
+        }
+        if let Some(conflict) = conflict {
+            let rivals = self.rivals(installed);
+            return Some(if rivals.is_empty() {
+                Status::Conflict(conflict)
+            } else {
+                Status::Rival(rivals, release)
+            });
         }
         let eligible = match self.candidate.benefit {
             Benefit::Renderer => priorities.renderer,
@@ -413,13 +465,14 @@ impl Suggestion {
 
 pub(super) fn valid_nvidium_plan(
     files: &[mod_catalog::PlannedMod],
+    nvidium: &Release,
     existing_sodium: Option<&str>,
 ) -> bool {
-    NVIDIUM_PAIRS.iter().any(|(nvidium, sodium)| {
-        files.iter().any(|file| file.choice.version == *nvidium)
+    pinned_sodium(nvidium).is_some_and(|sodium| {
+        files.iter().any(|file| file.choice.version == nvidium.id)
             && files.iter().any(|file| {
                 file.choice.project == SODIUM_PROJECT
-                    && file.choice.version == *sodium
+                    && file.choice.version == sodium
                     && existing_sodium.is_none_or(|expected| {
                         file.installed
                             .as_ref()

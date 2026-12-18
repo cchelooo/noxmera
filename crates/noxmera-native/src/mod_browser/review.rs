@@ -120,7 +120,8 @@ impl DownloadReview {
 impl Render for DownloadReview {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = theme::palette(cx);
-        let show_version = f32::from(window.viewport_size().width) >= 600.;
+        let show_version =
+            f32::from(window.viewport_size().width) >= crate::ui::typography::grow(600.);
         let browser = self.browser.upgrade();
         let data = browser.as_ref().map(|browser| browser.read(cx));
         let rows = data.map(|browser| self.rows(browser)).unwrap_or_default();

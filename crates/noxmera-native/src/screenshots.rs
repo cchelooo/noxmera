@@ -488,18 +488,23 @@ impl Screenshots {
             }
         });
         cx.spawn(async move |this, cx| {
-            let result = task.await;
-            let _ = this.update(cx, |this, cx| {
-                // A picture opens in its program, or "Open with" without one.
-                let opened = result.and_then(|path| {
-                    if file {
-                        crate::platform::open_file(&path, cx)
-                    } else {
-                        gpui::http_client::Url::from_file_path(path)
-                            .map(|url| cx.open_url(url.as_str()))
-                            .map_err(|_| "Could not open screenshot path".to_owned())
+            // A picture opens in its program, or "Open with" without one.
+            let opened = match task.await {
+                Ok(path) if file => {
+                    match this.update(cx, |_, cx| crate::platform::open_file(&path, cx)) {
+                        Ok(opening) => opening.await,
+                        Err(_) => return,
                     }
-                });
+                }
+                Ok(path) => gpui::http_client::Url::from_file_path(path)
+                    .map_err(|_| "Could not open screenshot path".to_owned())
+                    .and_then(|url| {
+                        this.update(cx, |_, cx| cx.open_url(url.as_str()))
+                            .map_err(|error| error.to_string())
+                    }),
+                Err(error) => Err(error),
+            };
+            let _ = this.update(cx, |this, cx| {
                 if let Err(error) = opened {
                     this.message = Some(error);
                 }

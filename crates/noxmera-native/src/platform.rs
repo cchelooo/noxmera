@@ -12,39 +12,75 @@ pub use single::{Startup, single_instance};
 
 /// Opens a file with its default program. A Windows without one for that type (custom
 /// installs often have no image viewer) shows the "Open with" dialog instead of
-/// silently doing nothing, which is what `App::open_url` does there.
-pub fn open_file(path: &std::path::Path, cx: &mut gpui::App) -> Result<(), String> {
+/// silently doing nothing, which is what `App::open_url` does there. Await the task
+/// outside any `update`: it answers once Windows has.
+pub fn open_file(path: &std::path::Path, cx: &mut gpui::App) -> gpui::Task<Result<(), String>> {
     #[cfg(all(target_os = "windows", not(test)))]
     {
-        let _ = cx;
-        open_file_windows(path)
+        // ShellExecute runs a message loop and expects COM. On the UI thread, inside a
+        // GPUI update, it re-entered GPUI ("RefCell already borrowed") and nothing
+        // opened (17/12): it gets a thread of its own.
+        let path = path.to_path_buf();
+        let (sender, receiver) = futures::channel::oneshot::channel();
+        let spawned = std::thread::Builder::new()
+            .name("open-file".into())
+            .spawn(move || {
+                let _ = sender.send(open_file_windows(&path));
+            });
+        if spawned.is_err() {
+            return gpui::Task::ready(Err("Windows could not open this file".into()));
+        }
+        cx.background_executor().spawn(async move {
+            receiver
+                .await
+                .unwrap_or_else(|_| Err("Windows could not open this file".into()))
+        })
     }
     // Tests read the opened URL from GPUI instead of launching a real program.
     #[cfg(any(not(target_os = "windows"), test))]
     {
-        let url = gpui::http_client::Url::from_file_path(path)
-            .map_err(|_| "Windows could not open this file".to_owned())?;
+        let Ok(url) = gpui::http_client::Url::from_file_path(path) else {
+            return gpui::Task::ready(Err("Windows could not open this file".to_owned()));
+        };
         cx.open_url(url.as_str());
-        Ok(())
+        gpui::Task::ready(Ok(()))
     }
 }
 
 #[cfg(all(target_os = "windows", not(test)))]
 fn open_file_windows(path: &std::path::Path) -> Result<(), String> {
     use std::{ffi::OsStr, os::windows::ffi::OsStrExt};
+    use windows::Win32::System::Com::{
+        COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoUninitialize,
+    };
     use windows_sys::Win32::UI::{
         Shell::{SE_ERR_ASSOCINCOMPLETE, SE_ERR_NOASSOC, ShellExecuteW},
         WindowsAndMessaging::SW_SHOWNORMAL,
     };
+    // SAFETY: this thread is ours and ends after the call; balanced below.
+    let com = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) };
+    struct Com(bool);
+    impl Drop for Com {
+        fn drop(&mut self) {
+            if self.0 {
+                // SAFETY: pairs with the successful CoInitializeEx on this thread.
+                unsafe { CoUninitialize() };
+            }
+        }
+    }
+    let _com = Com(com.is_ok());
     let wide = |value: &OsStr| value.encode_wide().chain(Some(0)).collect::<Vec<u16>>();
     let file = wide(path.as_os_str());
-    let run = |verb: &str| {
-        let verb = wide(OsStr::new(verb));
-        // SAFETY: both strings are NUL-terminated and outlive the call.
+    // The default verb, as Explorer's double-click: some programs register only
+    // "edit" (Paint on Windows LTSC), so asking for "open" failed with NOASSOC (17/12).
+    let run = |verb: Option<&str>| {
+        let verb = verb.map(|verb| wide(OsStr::new(verb)));
+        // SAFETY: the strings are NUL-terminated and outlive the call; a null verb
+        // means the default one.
         let code = unsafe {
             ShellExecuteW(
                 std::ptr::null_mut(),
-                verb.as_ptr(),
+                verb.as_ref().map_or(std::ptr::null(), |verb| verb.as_ptr()),
                 file.as_ptr(),
                 std::ptr::null(),
                 std::ptr::null(),
@@ -54,17 +90,19 @@ fn open_file_windows(path: &std::path::Path) -> Result<(), String> {
         // Codes above 32 mean success (Win32 ShellExecute convention).
         code as isize
     };
-    let code = run("open");
+    let code = run(None);
     if code > 32 {
         return Ok(());
     }
+    // "Open with" in a process of its own: this thread ends at once, and a dialog it
+    // owned would go with it.
     if (code == SE_ERR_NOASSOC as isize || code == SE_ERR_ASSOCINCOMPLETE as isize)
-        && (run("openas") > 32
-            || std::process::Command::new("rundll32.exe")
-                .arg("shell32.dll,OpenAs_RunDLL")
-                .arg(path)
-                .spawn()
-                .is_ok())
+        && (std::process::Command::new("rundll32.exe")
+            .arg("shell32.dll,OpenAs_RunDLL")
+            .arg(path)
+            .spawn()
+            .is_ok()
+            || run(Some("openas")) > 32)
     {
         return Ok(());
     }

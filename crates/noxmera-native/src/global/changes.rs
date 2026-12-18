@@ -14,6 +14,7 @@ enum Row {
 
 fn category_label(category: ChangeCategory, cx: &gpui::App) -> String {
     let (english, spanish) = match category {
+        ChangeCategory::Loader => ("Loader", "Loader"),
         ChangeCategory::Mods => ("Mods", "Mods"),
         ChangeCategory::ResourcePacks => ("Resource packs", "Packs de recursos"),
         ChangeCategory::Shaders => ("Shaders", "Shaders"),
@@ -51,6 +52,20 @@ impl GlobalPanel {
             self.publish_opted_in.remove(key);
         }
     }
+    /// "Fabric Loader 0.19.5 → 0.20.1": from the published version to the local one.
+    pub(super) fn loader_change_label(&self) -> Option<String> {
+        let local = &self.data.snapshot.as_ref()?.manifest;
+        let published = self.data.details.as_ref().map(|d| &d.manifest);
+        let (from, to) = global::loader_change(local, published)?;
+        let name = match local.loader.as_deref()? {
+            "fabric" => "Fabric Loader",
+            "quilt" => "Quilt Loader",
+            "forge" => "Forge",
+            "neoforge" => "NeoForge",
+            other => other,
+        };
+        Some(format!("{name} {from} → {to}"))
+    }
     /// Group headers followed by their changes (hidden when collapsed).
     fn change_rows(&self) -> Vec<Row> {
         let mut rows = Vec::new();
@@ -70,7 +85,8 @@ impl GlobalPanel {
     pub(super) fn pack_selection_supported(&self) -> bool {
         self.data.pack_supported == Some(true)
             || !self.data.changes.iter().any(|change| {
-                !change.key.starts_with("mods/")
+                change.key != global::LOADER
+                    && !change.key.starts_with("mods/")
                     && !change.key.starts_with("resourcepacks/")
                     && !change.key.starts_with("servers/")
                     && !self
@@ -353,6 +369,8 @@ impl GlobalPanel {
                                     "Resource pack activation and order",
                                     "Activación y orden de packs",
                                 )
+                            } else if key == global::LOADER {
+                                this.loader_change_label().unwrap_or_else(|| key.clone())
                             } else {
                                 key.clone()
                             };

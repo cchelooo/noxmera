@@ -1430,3 +1430,127 @@ async fn worker_default_server_goes_first_in_new_copies() {
         .collect();
     assert_eq!(names, ["Our server", "Other"]);
 }
+
+fn set_loader(store: &InstanceStore, name: &str, version: &str) {
+    let _lock = store.lock_mutations().unwrap();
+    store
+        .set_loader_version_locked(name, Some(version))
+        .unwrap();
+}
+fn loader_of(store: &InstanceStore, name: &str) -> Option<String> {
+    store.load(name).unwrap().instance.loader_version
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "isolated cross-language fixture; requires NOXMERA_GLOBAL_TEST_NODE"]
+async fn worker_loader_version_travels_with_a_revision_but_minecraft_and_loader_do_not() {
+    let (_server, fixture) = server();
+    let (_owner_root, owner, owner_client) = store(&fixture, 0).await;
+    let (_friend_root, friend, friend_client) = store(&fixture, 1).await;
+    let mut summer = Instance::new("Summer".into(), "1.21.1".into());
+    summer.loader = Some("fabric".into());
+    summer.loader_version = Some("0.19.5".into());
+    owner.create(&summer).unwrap();
+    let source = owner.directory("Summer").unwrap();
+    jar(&source.join("mods/base.jar"), "base", "1");
+    let first = publish_instance(&owner, "Summer").await;
+    let id = first.manifest.instance_id.clone();
+    let name = install(
+        friend.clone(),
+        id.clone(),
+        DownloadControl::default(),
+        progress(),
+    )
+    .await
+    .unwrap()
+    .name;
+    assert_eq!(loader_of(&friend, &name).as_deref(), Some("0.19.5"));
+
+    // The loader alone is a change, and it reaches the follower.
+    set_loader(&owner, "Summer", "0.20.1");
+    let second = publish_instance(&owner, "Summer").await;
+    assert_eq!(second.manifest.loader_version.as_deref(), Some("0.20.1"));
+    assert!(update_instance(&friend, &name).await.unwrap());
+    assert_eq!(loader_of(&friend, &name).as_deref(), Some("0.20.1"));
+    assert_eq!(binding(&friend, &name).unwrap().unwrap().revision, 2);
+    assert!(!update_instance(&friend, &name).await.unwrap());
+
+    // Back down together with a mod change.
+    set_loader(&owner, "Summer", "0.19.5");
+    jar(&source.join("mods/extra.jar"), "extra", "1");
+    publish_instance(&owner, "Summer").await;
+    assert!(update_instance(&friend, &name).await.unwrap());
+    assert_eq!(loader_of(&friend, &name).as_deref(), Some("0.19.5"));
+
+    // The friend's own newer loader survives an update that does not touch it.
+    set_loader(&friend, &name, "0.21.0");
+    jar(&source.join("mods/extra.jar"), "extra", "2");
+    publish_instance(&owner, "Summer").await;
+    assert!(update_instance(&friend, &name).await.unwrap());
+    assert_eq!(loader_of(&friend, &name).as_deref(), Some("0.21.0"));
+
+    // An editor who is behind cannot take the pack back to the old loader.
+    owner_client
+        .set_role(
+            &id,
+            &friend_client.identity,
+            Role::Editor,
+            owner_client.details(&id).await.unwrap().access.revision,
+        )
+        .await
+        .unwrap();
+    set_loader(&friend, &name, "0.19.5");
+    set_loader(&owner, "Summer", "0.20.1");
+    publish_instance(&owner, "Summer").await;
+    let publish_behind = |excluded: &[&str]| {
+        let (friend, name) = (friend.clone(), name.clone());
+        let excluded = excluded.iter().map(|key| key.to_string()).collect();
+        let client = &owner_client;
+        let id = id.clone();
+        async move {
+            let baseline = Some(client.details(&id).await.unwrap().manifest);
+            publish_selected(
+                friend,
+                name,
+                GameLauncher::default(),
+                DownloadControl::default(),
+                progress(),
+                None,
+                Some(PublishReview {
+                    baseline,
+                    excluded,
+                    default_server: None,
+                }),
+            )
+            .await
+        }
+    };
+    jar(
+        &friend.directory(&name).unwrap().join("mods/mine.jar"),
+        "mine",
+        "1",
+    );
+    let error = publish_behind(&[]).await.unwrap_err();
+    assert!(error.contains("another loader version"), "{error}");
+    let kept = publish_behind(&[LOADER]).await.unwrap();
+    assert_eq!(kept.manifest.loader_version.as_deref(), Some("0.20.1"));
+
+    // Another loader still needs a new Global instance.
+    let mut document = owner.load("Summer").unwrap().instance;
+    document.loader = Some("quilt".into());
+    fs::write(
+        source.join("instance.json"),
+        serde_json::to_vec(&document).unwrap(),
+    )
+    .unwrap();
+    let error = publish(
+        owner.clone(),
+        "Summer".into(),
+        GameLauncher::default(),
+        DownloadControl::default(),
+        progress(),
+    )
+    .await
+    .unwrap_err();
+    assert!(error.contains("Create a new Global instance"), "{error}");
+}

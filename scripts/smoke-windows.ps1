@@ -67,7 +67,8 @@ try {
     $null = [S]::SetWindowPos($m, [IntPtr]::Zero, 40, 40, 1100, 760, 0x14); Start-Sleep 1
     $r = New-Object S+R; $null = [S]::GetClientRect($m, [ref]$r)
     # Settings, and the windows reached from it.
-    $s = Expect-One 'Settings (2 clicks)' { [S]::Click($m, 182, $r.B - 38, $false); [S]::Click($m, 182, $r.B - 38, $false) }
+    # By name: a fixed pixel lands on the account button at other display scales.
+    $s = Expect-One 'Settings (2 clicks)' { $null = Press $m 'Settings' 2 }
     if ($s -ne [IntPtr]::Zero) {
         $k = Expect-One 'Keyboard shortcuts' { $null = Press $s 'Keyboard shortcuts' 2 }; if ($k -ne [IntPtr]::Zero) { Close $k }
         $null = Press $s 'Java'; Start-Sleep 1; $null = Press $s 'Installations'; Start-Sleep 1
@@ -100,7 +101,7 @@ try {
     $p = Start-Process (Resolve-Path $Exe).Path -PassThru -RedirectStandardError "$root/err2.txt"
     $m = Wait-Title 'Noxmera Launcher'; Start-Sleep 3
     $null = Find $m "Instances" 50; $names = Names $m
-    if ($names -match 'Import from link|From link|Paste') { $script:good++; Write-Host 'ok  share link before opening -> Import' } else { $script:bad += "share link did not reach Import: $names" }
+    if ($names -match 'Import from link|From link|Paste|https://…/s/') { $script:good++; Write-Host 'ok  share link before opening -> Import' } else { $script:bad += "share link did not reach Import: $names" }
     if (Test-Path "$root/pending-share.txt") { $script:bad += 'pending link not consumed' }
     Close $m; $null = $p.WaitForExit(10000)
     foreach ($f in 'err.txt', 'err2.txt') { $t = [IO.File]::ReadAllText("$root/$f"); if ($t) { $script:bad += "stderr ${f}: $t" } }

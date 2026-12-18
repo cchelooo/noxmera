@@ -19,8 +19,8 @@ impl ContentKind {
     pub fn label(self) -> &'static str {
         match self {
             Self::Mod => "Mods",
-            Self::ResourcePack => "Paquetes de recursos",
-            Self::Shader => "Paquetes de shaders",
+            Self::ResourcePack => "Packs de recursos",
+            Self::Shader => "Packs de shaders",
             Self::DataPack => "Data Packs",
         }
     }

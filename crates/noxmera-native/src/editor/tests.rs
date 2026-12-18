@@ -1118,3 +1118,105 @@ fn tab_goes_sections_list_search_buttons_and_game_controls(cx: &mut gpui::TestAp
     assert_eq!(press(cx, "shift-tab"), "game");
     assert_eq!(press(cx, "shift-tab"), "buttons");
 }
+
+#[gpui::test]
+fn an_open_editor_takes_a_new_loader_without_losing_its_draft(cx: &mut gpui::TestAppContext) {
+    let root = tempfile::tempdir().unwrap();
+    let window = fixture(cx, root.path(), Some("fabric"));
+    cx.run_until_parked();
+    let path = root.path().join("instances/Fixture/instance.json");
+    let mut stored: noxmera_core::Instance =
+        serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    stored.loader_version = Some("0.20.1".into());
+    std::fs::write(&path, serde_json::to_vec(&stored).unwrap()).unwrap();
+    window
+        .update(cx, |this, _, cx| {
+            this.editor.as_mut().unwrap().draft.max_memory = Some(3072);
+            this.adopt_document(cx);
+        })
+        .unwrap();
+    cx.run_until_parked();
+    window
+        .read_with(cx, |this, _| {
+            let editor = this.editor.as_ref().unwrap();
+            assert_eq!(
+                editor.document.instance.loader_version.as_deref(),
+                Some("0.20.1")
+            );
+            assert_eq!(editor.draft.max_memory, Some(3072));
+        })
+        .unwrap();
+}
+
+#[gpui::test]
+fn the_loader_version_is_chosen_saved_and_never_shown_for_vanilla(cx: &mut gpui::TestAppContext) {
+    let root = tempfile::tempdir().unwrap();
+    let window = fixture(cx, root.path(), Some("fabric"));
+    let store = InstanceStore::new(noxmera_core::LauncherPaths::new(root.path()));
+    cx.run_until_parked();
+    window
+        .update(cx, |this, _, cx| {
+            this.section = Section::Settings;
+            this.settings_page = SettingsPage::General;
+            this.set_loader_versions(vec!["0.20.1".into(), "0.19.5".into()], cx);
+            cx.notify();
+        })
+        .unwrap();
+    cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
+        .unwrap();
+    let mut visual = gpui::VisualTestContext::from_window(window.into(), cx);
+    let field = visual.debug_bounds("editor-loader-version").unwrap();
+    assert!(field.left() >= px(0.) && field.right() <= px(720.));
+    // Open the list (it starts at the newest, as nothing is saved) and take it.
+    visual.simulate_click(field.center(), Default::default());
+    cx.run_until_parked();
+    cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
+        .unwrap();
+    gpui::VisualTestContext::from_window(window.into(), cx).simulate_keystrokes("enter");
+    cx.run_until_parked();
+    window
+        .update(cx, |this, _, cx| {
+            assert_eq!(
+                this.editor
+                    .as_ref()
+                    .unwrap()
+                    .draft
+                    .loader_version
+                    .as_deref(),
+                Some("0.20.1")
+            );
+            assert!(this.settings_dirty(cx));
+            this.save(cx);
+        })
+        .unwrap();
+    cx.run_until_parked();
+    assert_eq!(
+        store
+            .load("Fixture")
+            .unwrap()
+            .instance
+            .loader_version
+            .as_deref(),
+        Some("0.20.1")
+    );
+    window
+        .update(cx, |this, _, cx| assert!(!this.settings_dirty(cx)))
+        .unwrap();
+
+    let root = tempfile::tempdir().unwrap();
+    let window = fixture(cx, root.path(), None);
+    cx.run_until_parked();
+    window
+        .update(cx, |this, _, cx| {
+            this.section = Section::Settings;
+            cx.notify();
+        })
+        .unwrap();
+    cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
+        .unwrap();
+    assert!(
+        gpui::VisualTestContext::from_window(window.into(), cx)
+            .debug_bounds("editor-loader-version")
+            .is_none()
+    );
+}

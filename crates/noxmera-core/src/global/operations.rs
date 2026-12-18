@@ -179,7 +179,6 @@ pub async fn publish_selected(
             .can_publish(&bound.instance_id, &client.identity.uuid)?;
         if current.manifest.minecraft != source.manifest.minecraft
             || current.manifest.loader != source.manifest.loader
-            || current.manifest.loader_version != source.manifest.loader_version
         {
             return Err("Create a new Global instance when Minecraft or its loader changes".into());
         }
@@ -199,7 +198,17 @@ pub async fn publish_selected(
             default_server: current.manifest.content.default_server.clone(),
         });
         review.apply(&mut source.manifest);
-        if current.manifest.mods == source.manifest.mods
+        let loader_changed = current.manifest.loader_version != source.manifest.loader_version;
+        // A copy that is behind still has the previous loader: publishing it would
+        // undo the pack's change without anyone asking for it.
+        if loader_changed && bound.revision < current.manifest.revision {
+            return Err(
+                "Update this instance before publishing another loader version, or uncheck it"
+                    .into(),
+            );
+        }
+        if !loader_changed
+            && current.manifest.mods == source.manifest.mods
             && current.manifest.content == source.manifest.content
             && current.manifest.name == source.manifest.name
             && (!extensions
@@ -449,12 +458,19 @@ pub async fn publish_selected(
             .await?;
     }
     let bound = Binding::from_details(client.endpoint(), &details);
+    let published_loader = details.manifest.loader_version.clone();
     let target = store.clone();
     let expected = checked_source;
     tokio::task::spawn_blocking(move || {
         let _lock = target.lock_mutations().map_err(|e| e.to_string())?;
         local::check_snapshot(&target, &name, &expected, &DownloadControl::default())?;
-        local::save_binding(&source.root, &bound)
+        local::save_binding(&source.root, &bound)?;
+        local::record_loader(
+            &source.root,
+            &bound.instance_id,
+            published_loader.as_deref(),
+        );
+        Ok::<_, String>(())
     })
     .await
     .map_err(|_| "Global revision published; could not link the local instance")??;
@@ -1243,6 +1259,11 @@ pub async fn install(
             };
         }
         local::save_binding(&target, &bound)?;
+        local::record_loader(
+            &target,
+            &bound.instance_id,
+            manifest.loader_version.as_deref(),
+        );
         // Verified downloads enter the hash index before Sync may rewrite a
         // config, so the first update does not read the whole pack again.
         let files = manifest_files(&manifest);
@@ -1333,6 +1354,19 @@ pub async fn update(
     };
     check_owner(&first, &details)?;
     if details.manifest.revision == first.revision {
+        // Copies installed by 1.3.0 or older learn the pack's loader here.
+        let read = store.clone();
+        let n = name.clone();
+        let (id, version) = (
+            first.instance_id.clone(),
+            details.manifest.loader_version.clone(),
+        );
+        let _ = tokio::task::spawn_blocking(move || {
+            if let Ok(root) = read.directory(&n) {
+                local::record_loader(&root, &id, version.as_deref());
+            }
+        })
+        .await;
         guard.finish();
         let _ = client.report(&first.instance_id, first.revision).await;
         return Ok(false);
@@ -1356,10 +1390,15 @@ pub async fn update(
     }
     if details.manifest.minecraft != source.manifest.minecraft
         || details.manifest.loader != source.manifest.loader
-        || details.manifest.loader_version != source.manifest.loader_version
     {
         return Err("Minecraft or loader differs from this Global instance".into());
     }
+    let loader_version = local::next_loader(
+        &source.root,
+        &first.instance_id,
+        source.manifest.loader_version.as_deref(),
+        details.manifest.loader_version.as_deref(),
+    );
     let snapshot_ms = started.elapsed().as_millis();
     let staging = tempfile::Builder::new()
         .prefix(".noxmera-global-stage-")
@@ -1395,7 +1434,7 @@ pub async fn update(
     }
     // A pack update can add or remove mods a world depends on: back worlds up
     // first (unchanged worlds are skipped). Without a backup, do not update.
-    if !changes.is_empty() {
+    if !changes.is_empty() || loader_version.is_some() {
         progress("Backing up worlds…".into());
         let root = source.root.clone();
         tokio::task::spawn_blocking(move || {
@@ -1411,6 +1450,8 @@ pub async fn update(
     let id = bound.instance_id.clone();
     let cancel = control.clone();
     let known = manifest_files(&details.manifest);
+    let published_loader = details.manifest.loader_version.clone();
+    let loader_log = loader_version.clone().unwrap_or_else(|| "unchanged".into());
     let (puts, removals) = changes.iter().partition::<Vec<_>, _>(|change| change.put);
     let (puts, removals) = (puts.len(), removals.len());
     tokio::task::spawn_blocking(move || {
@@ -1429,14 +1470,27 @@ pub async fn update(
             .filter(|change| !change.put)
             .map(|change| change.path.clone())
             .collect();
-        local::commit(&store, &name, &source, staging, changes, next, &cancel)?;
+        let id = next.instance_id.clone();
+        local::commit(
+            &store,
+            &name,
+            &source,
+            staging,
+            changes,
+            local::Outcome {
+                binding: next,
+                loader_version,
+            },
+            &cancel,
+        )?;
+        local::record_loader(&root, &id, published_loader.as_deref());
         local::record_index(&root, &placed, &removed);
         Ok::<_, String>(())
     })
     .await
     .map_err(|_| "Could not commit Global update")??;
     log::info!(
-        "Global: update applied in {} ms; snapshot_ms={snapshot_ms}, staged_ms={staged_ms}, put={puts}, removed={removals}",
+        "Global: update applied in {} ms; snapshot_ms={snapshot_ms}, staged_ms={staged_ms}, put={puts}, removed={removals}, loader={loader_log}",
         started.elapsed().as_millis()
     );
     let _ = client.report(&id, details.manifest.revision).await;

@@ -133,6 +133,43 @@ fn import_inner(
     for relative in &plan.directories {
         fs::create_dir(staged.join(relative)).map_err(|e| e.to_string())?;
     }
+    let mut state = copy_files(&source, &staged, &plan, cancel, trace_id, &progress)?;
+    state.phase = ImportPhase::Publishing;
+    progress(state.clone());
+    log::info!(
+        "Instance import: folder data copied in {} ms; files={}, bytes={}",
+        started.elapsed().as_millis(),
+        state.copied_files,
+        state.copied_bytes
+    );
+    // Revalidate metadata after copying too, before publishing a potentially stale profile.
+    let latest = read_instance(candidate.source, &candidate.directory)?;
+    if latest.instance != current.instance
+        || latest.game_dir != current.game_dir
+        || latest.game_dir.is_dir() != source_exists
+    {
+        return Err("La configuración de origen cambió durante la importación".into());
+    }
+    cancelled(cancel)?;
+    let imported = store
+        .publish_import(&staged, &super::origin::stamp(&current))
+        .map_err(|e| e.to_string())?;
+    log::info!(
+        "Instance import: folder finished in {} ms",
+        started.elapsed().as_millis()
+    );
+    Ok(imported)
+}
+
+/// Copies every file of `plan` into `staged`, whose folders already exist.
+fn copy_files(
+    source: &Path,
+    staged: &Path,
+    plan: &Plan,
+    cancel: &AtomicBool,
+    trace_id: u64,
+    progress: &impl Fn(ImportProgress),
+) -> Result<ImportProgress, String> {
     let mut state = ImportProgress {
         phase: ImportPhase::Copying,
         total_bytes: plan.bytes,
@@ -161,7 +198,6 @@ fn import_inner(
             let events = events.clone();
             let (large, small, next_large, next_small, stop) =
                 (&large, &small, &next_large, &next_small, &stop);
-            let (source, staged) = (&source, &staged);
             scope.spawn(move || {
                 // Bounded heap buffer per worker: fewer read/write calls.
                 let mut buffer = vec![0u8; 1024 * 1024];
@@ -244,31 +280,48 @@ fn import_inner(
     }
     io.report(&state, copying.elapsed());
     cancelled(cancel)?;
+    Ok(state)
+}
+
+/// An independent copy of one of the launcher's own instances, named «Name(2)». Same
+/// rules as an import: no Global link, played time, logs, backups or pending Sync.
+pub fn duplicate_instance(
+    store: &InstanceStore,
+    name: &str,
+    cancel: &AtomicBool,
+    progress: impl Fn(ImportProgress),
+) -> Result<Instance, String> {
+    progress(ImportProgress::default());
+    #[cfg(feature = "network")]
+    crate::global::recover_instance(store, name)?;
+    let document = store.load(name).map_err(|e| e.to_string())?;
+    let source = fs::canonicalize(store.directory(name).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())?;
+    let mut plan = Plan::default();
+    walk(&source, Path::new(""), 0, &mut plan, cancel)?;
+    let root = resolve_destination(&store.paths().instances())?;
+    let parent = root
+        .parent()
+        .ok_or("La carpeta de instancias necesita un directorio padre")?;
+    let temporary = tempfile::Builder::new()
+        .prefix(".noxmera-import-")
+        .tempdir_in(parent)
+        .map_err(|e| e.to_string())?;
+    let staged = temporary.path().join("data");
+    fs::create_dir(&staged).map_err(|e| e.to_string())?;
+    for relative in &plan.directories {
+        fs::create_dir(staged.join(relative)).map_err(|e| e.to_string())?;
+    }
+    let mut state = copy_files(&source, &staged, &plan, cancel, 0, &progress)?;
     state.phase = ImportPhase::Publishing;
-    progress(state.clone());
-    log::info!(
-        "Instance import: folder data copied in {} ms; files={}, bytes={}",
-        started.elapsed().as_millis(),
-        state.copied_files,
-        state.copied_bytes
-    );
-    // Revalidate metadata after copying too, before publishing a potentially stale profile.
-    let latest = read_instance(candidate.source, &candidate.directory)?;
-    if latest.instance != current.instance
-        || latest.game_dir != current.game_dir
-        || latest.game_dir.is_dir() != source_exists
-    {
-        return Err("La configuración de origen cambió durante la importación".into());
+    progress(state);
+    if store.load(name).map_err(|e| e.to_string())?.revision() != document.revision() {
+        return Err("La instancia cambió mientras se copiaba".into());
     }
     cancelled(cancel)?;
-    let imported = store
-        .publish_import(&staged, &super::origin::stamp(&current))
-        .map_err(|e| e.to_string())?;
-    log::info!(
-        "Instance import: folder finished in {} ms",
-        started.elapsed().as_millis()
-    );
-    Ok(imported)
+    store
+        .publish_import(&staged, &document.instance)
+        .map_err(|e| e.to_string())
 }
 
 /// Next file of a shared queue; each index is handed out once.
@@ -527,6 +580,7 @@ pub(super) fn excluded_root(name: &str) -> bool {
             | ".noxmera-xaero-worldmap-settings.json"
             | "noxmera-launch.log"
             | ".noxmera-backups"
+            | ".noxmera-optimization"
             | "noxmera-playtime.json"
             | "noxmera-activity.json"
             | "libraries"
@@ -565,4 +619,56 @@ fn global_binding_and_journal_are_excluded_from_import_and_export() {
         // Directory imports and ZIP exports use this same filter.
         assert!(excluded_root(name));
     }
+}
+
+#[cfg(test)]
+#[test]
+fn a_duplicate_is_independent_and_leaves_private_state_behind() {
+    let root = tempfile::tempdir().unwrap();
+    let store = InstanceStore::new(crate::LauncherPaths::new(root.path()));
+    let mut instance = Instance::new("Pack".into(), "1.21.1".into());
+    instance.loader = Some("fabric".into());
+    instance.loader_version = Some("0.20.1".into());
+    instance.max_memory = Some(4096);
+    store.create(&instance).unwrap();
+    let source = store.directory("Pack").unwrap();
+    for (path, bytes) in [
+        ("mods/a.jar", "mod"),
+        ("saves/World/level.dat", "world"),
+        ("options.txt", "fov:0.5"),
+        (".noxmera-pack-files.json", "{}"),
+        (".noxmera-optimization/1/change.json", "{}"),
+        (".noxmera-global-loader.json", "{}"),
+        ("logs/latest.log", "log"),
+    ] {
+        let path = source.join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, bytes).unwrap();
+    }
+    let copy = duplicate_instance(&store, "Pack", &AtomicBool::new(false), |_| {}).unwrap();
+    assert_eq!(copy.name, "Pack(2)");
+    let saved = store.load("Pack(2)").unwrap().instance;
+    assert_eq!(saved.loader_version, instance.loader_version);
+    assert_eq!(saved.max_memory, Some(4096));
+    let target = store.directory("Pack(2)").unwrap();
+    for kept in [
+        "mods/a.jar",
+        "saves/World/level.dat",
+        "options.txt",
+        ".noxmera-pack-files.json",
+    ] {
+        assert!(target.join(kept).is_file(), "{kept}");
+    }
+    for left in [
+        ".noxmera-optimization",
+        ".noxmera-global-loader.json",
+        "logs/latest.log",
+    ] {
+        assert!(!target.join(left).exists(), "{left}");
+    }
+    fs::write(target.join("mods/a.jar"), "changed").unwrap();
+    assert_eq!(fs::read(source.join("mods/a.jar")).unwrap(), b"mod");
+    let cancelled = AtomicBool::new(true);
+    assert!(duplicate_instance(&store, "Pack", &cancelled, |_| {}).is_err());
+    assert!(store.load("Pack(3)").is_err());
 }

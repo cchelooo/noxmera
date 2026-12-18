@@ -176,6 +176,7 @@ impl InstanceEditor {
             self.open_optimization(cx);
         } else {
             self.optimization.hide(cx);
+            self.load_loader_versions(cx);
         }
         cx.notify();
     }
@@ -514,6 +515,7 @@ impl InstanceEditor {
             .flex()
             .flex_col()
             .gap_4()
+            .children(self.loader_card(cx))
             .child(game_window)
             .child(console_window)
             .child(game_time)

@@ -1191,7 +1191,13 @@ impl Settings {
     fn advanced(&self, compact: bool, cx: &mut Context<Self>) -> Div {
         let p = theme::palette(cx);
         let mut folders = section(cx, tr(cx, "Folders", "Carpetas"));
-        for (index, path) in self.draft.folders.values().into_iter().enumerate() {
+        let values = self.draft.folders.values();
+        let names: Vec<_> = (0..values.len())
+            .map(|index| folder_label(index, cx))
+            .collect();
+        let column =
+            crate::ui::typography::label_column(cx, names.iter().map(|l| l.as_ref()), 140.);
+        for (index, path) in values.into_iter().enumerate() {
             let path = crate::ui::path_display::display(&Folders::resolve(&self.root, path));
             folders = folders.child(
                 div()
@@ -1199,12 +1205,7 @@ impl Settings {
                     .gap_2()
                     .when(compact, |row| row.flex_col())
                     .when(!compact, |row| row.items_center())
-                    .child(
-                        div()
-                            .w(px(140.))
-                            .flex_shrink_0()
-                            .child(folder_label(index, cx)),
-                    )
+                    .child(div().w(column).flex_shrink_0().child(names[index].clone()))
                     .child(
                         div()
                             .flex()
@@ -1281,18 +1282,21 @@ impl Settings {
     /// same label + dropdown rows as the instance library.
     fn renderer_options(&self, compact: bool, cx: &mut Context<Self>) -> Div {
         let mut drawing = section(cx, tr(cx, "Drawing", "Dibujo de las ventanas"));
+        let labels = [
+            tr(cx, "Draw with", "Dibujar con"),
+            tr(cx, "Frames", "Fotogramas"),
+        ];
+        let column =
+            crate::ui::typography::label_column(cx, labels.iter().map(|l| l.as_ref()), 100.);
         for (index, select) in self.drawing_selects.iter().enumerate() {
-            let label = match index {
-                0 => tr(cx, "Draw with", "Dibujar con"),
-                _ => tr(cx, "Frames", "Fotogramas"),
-            };
+            let label = labels[index.min(1)].clone();
             drawing = drawing.child(
                 div()
                     .flex()
                     .gap_2()
                     .when(compact, |row| row.flex_col())
                     .when(!compact, |row| row.items_center())
-                    .child(div().w(px(100.)).flex_shrink_0().child(label))
+                    .child(div().w(column).flex_shrink_0().child(label))
                     .child(
                         div()
                             .flex_1()

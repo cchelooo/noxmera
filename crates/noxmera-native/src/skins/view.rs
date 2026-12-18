@@ -56,8 +56,12 @@ impl Layout {
             stacked,
             preview_width,
             pane_width,
-            cape_columns: ((pane_width + 8.) / (CAPE_MIN_WIDTH + 8.)).floor().max(1.) as usize,
-            skin_columns: ((pane_width + 8.) / (SKIN_MIN_WIDTH + 8.)).floor().max(1.) as usize,
+            cape_columns: ((pane_width + 8.) / (crate::ui::typography::grow(CAPE_MIN_WIDTH) + 8.))
+                .floor()
+                .max(1.) as usize,
+            skin_columns: ((pane_width + 8.) / (crate::ui::typography::grow(SKIN_MIN_WIDTH) + 8.))
+                .floor()
+                .max(1.) as usize,
             tool_columns: if pane_width >= 540. {
                 3
             } else if pane_width >= 340. {
@@ -636,7 +640,7 @@ impl Skins {
                                 width: card_width(
                                     this.pane_width,
                                     this.cape_columns,
-                                    CAPE_MIN_WIDTH,
+                                    crate::ui::typography::grow(CAPE_MIN_WIDTH),
                                 ),
                                 height: 128.,
                                 include_gaps: true,
@@ -868,7 +872,7 @@ impl Skins {
                     if card_scroll(&this.scroll, event, window, CardGrid {
                         columns: this.skin_columns,
                         items: this.rows.len(),
-                        width: card_width(this.pane_width, this.skin_columns, SKIN_MIN_WIDTH),
+                        width: card_width(this.pane_width, this.skin_columns, crate::ui::typography::grow(SKIN_MIN_WIDTH)),
                         height: 148.,
                         include_gaps: false,
                     }) == GridScroll::Moved {
@@ -1672,8 +1676,14 @@ mod tests {
         for width in [200., 300., 425., 550., 699., 700., 900., 1200., 1600.] {
             let layout = Layout::new(width);
             for (columns, tile) in [
-                (layout.cape_columns, CAPE_MIN_WIDTH),
-                (layout.skin_columns, SKIN_MIN_WIDTH),
+                (
+                    layout.cape_columns,
+                    crate::ui::typography::grow(CAPE_MIN_WIDTH),
+                ),
+                (
+                    layout.skin_columns,
+                    crate::ui::typography::grow(SKIN_MIN_WIDTH),
+                ),
             ] {
                 assert!(
                     columns as f32 * tile + (columns - 1) as f32 * 8. <= layout.pane_width,

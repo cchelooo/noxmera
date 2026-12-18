@@ -113,7 +113,7 @@ impl Settings {
                     .gap_2()
                     .when(compact, |row| row.flex_col())
                     .when(!compact, |row| row.items_center())
-                    .child(div().w(px(100.)).flex_shrink_0().child(label))
+                    .child(div().w(appearance_column(cx)).flex_shrink_0().child(label))
                     .child(
                         div()
                             .flex()
@@ -190,7 +190,7 @@ impl Settings {
                     .gap_2()
                     .when(compact, |row| row.flex_col())
                     .when(!compact, |row| row.items_center())
-                    .child(div().w(px(100.)).flex_shrink_0().child(label))
+                    .child(div().w(appearance_column(cx)).flex_shrink_0().child(label))
                     .child(div().flex_1().min_w_0().child(select.clone()))
                     .child(self.interface_size(index, cx)),
             );
@@ -256,7 +256,7 @@ impl Settings {
                     .gap_2()
                     .when(compact, |row| row.flex_col())
                     .when(!compact, |row| row.items_center())
-                    .child(div().w(px(100.)).flex_shrink_0().child(label))
+                    .child(div().w(appearance_column(cx)).flex_shrink_0().child(label))
                     .child(
                         div()
                             .flex_1()
@@ -638,4 +638,21 @@ pub(super) fn interface_font_items(
             .map(|name| OptionItem::new(name.clone(), name.clone())),
     );
     items
+}
+
+/// One label column for the three cards of Appearance, so their controls line up.
+fn appearance_column(cx: &gpui::App) -> gpui::Pixels {
+    let labels = [
+        tr(cx, "Theme", "Tema"),
+        tr(cx, "Icons", "Iconos"),
+        "Logo".into(),
+        "Cat Pack".into(),
+        tr(cx, "Text", "Texto"),
+        tr(cx, "Titles", "Títulos"),
+        tr(cx, "Card size", "Tamaño"),
+        tr(cx, "View as", "Ver como"),
+        tr(cx, "Card text", "Texto"),
+        tr(cx, "Order", "Orden"),
+    ];
+    crate::ui::typography::label_column(cx, labels.iter().map(|label| label.as_ref()), 100.)
 }

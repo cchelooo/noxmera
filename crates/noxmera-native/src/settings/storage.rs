@@ -147,13 +147,21 @@ impl Settings {
         } else {
             storage_size(limit * 1024 * 1024)
         };
+        let column = crate::ui::typography::label_column(
+            cx,
+            [
+                tr(cx, "Download cache", "Caché de descargas").as_ref(),
+                tr(cx, "Cache limit", "Límite de la caché").as_ref(),
+            ],
+            140.,
+        );
         let line = |label: SharedString, control: gpui::AnyElement| {
             div()
                 .flex()
                 .gap_3()
                 .when(compact, |row| row.flex_col())
                 .when(!compact, |row| row.items_center())
-                .child(div().w(px(140.)).flex_shrink_0().child(label))
+                .child(div().w(column).flex_shrink_0().child(label))
                 .child(control)
         };
         section(cx, tr(cx, "Storage", "Almacenamiento"))
@@ -220,7 +228,14 @@ impl Settings {
         }
         let total: u64 = usage.iter().map(|u| u.total()).sum();
         let old_logs: u64 = usage.iter().map(|u| u.old_logs).sum();
-        list = list.child(muted(
+        let summary = if usage.len() == 1 {
+            crate::i18n::localized_format!(
+                cx,
+                "{} in 1 instance",
+                "{} en 1 instancia",
+                storage_size(total)
+            )
+        } else {
             crate::i18n::localized_format!(
                 cx,
                 "{} in {} instances",
@@ -228,8 +243,8 @@ impl Settings {
                 storage_size(total),
                 usage.len()
             )
-            .into(),
-        ));
+        };
+        list = list.child(muted(summary.into()));
         for (index, instance) in usage.iter().enumerate() {
             let parts = [
                 (instance.worlds, tr(cx, "Worlds", "Mundos")),

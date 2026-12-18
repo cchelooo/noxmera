@@ -168,7 +168,14 @@ pub fn row(label: impl Into<SharedString>, control: impl IntoElement) -> Div {
         .items_center()
         .gap_3()
         .min_w_0()
-        .child(div().w(px(180.)).flex_shrink_0().child(label.into()))
+        // One line, at least 180 px at 100 %: a longer label pushes the control along.
+        .child(
+            div()
+                .min_w(px(crate::ui::typography::grow(180.)))
+                .flex_shrink_0()
+                .whitespace_nowrap()
+                .child(label.into()),
+        )
         .child(control)
 }
 pub fn field(input: &Entity<TextInput>, enabled: bool, cx: &App) -> Div {

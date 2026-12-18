@@ -46,7 +46,7 @@ impl EditorColumns {
             + 52.)
             .ceil();
         // Footer: compact button padding/borders, two 4 px gaps and rounding slack.
-        let actions = ([launch, "Terminar", "Cerrar"]
+        let actions = ([launch, "Parar", "Cerrar"]
             .into_iter()
             .map(|label| text_width(crate::i18n::text(cx, label), 13.) + 18.)
             .sum::<f32>()

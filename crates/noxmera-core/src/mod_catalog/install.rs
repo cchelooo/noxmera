@@ -14,7 +14,19 @@ impl CatalogApi {
         expected: Compatibility,
         choices: Vec<ChosenMod>,
     ) -> Result<InstallPlan, String> {
-        self.plan_with_dependencies(store, name, expected, choices, true)
+        self.plan_with_dependencies(store, name, expected, choices, true, None)
+            .await
+    }
+    /// A plan of Optimizar instancia: `leaving` is judged as already out of the way.
+    pub async fn plan_optimization(
+        &self,
+        store: InstanceStore,
+        name: String,
+        expected: Compatibility,
+        choices: Vec<ChosenMod>,
+        leaving: crate::mods::Leaving,
+    ) -> Result<InstallPlan, String> {
+        self.plan_with_dependencies(store, name, expected, choices, true, Some(leaving))
             .await
     }
     /// Explicit opt-out: validate selected releases without resolving their requirements.
@@ -25,7 +37,7 @@ impl CatalogApi {
         expected: Compatibility,
         choices: Vec<ChosenMod>,
     ) -> Result<InstallPlan, String> {
-        self.plan_with_dependencies(store, name, expected, choices, false)
+        self.plan_with_dependencies(store, name, expected, choices, false, None)
             .await
     }
     async fn plan_with_dependencies(
@@ -35,6 +47,7 @@ impl CatalogApi {
         expected: Compatibility,
         choices: Vec<ChosenMod>,
         include_dependencies: bool,
+        optimization: Option<crate::mods::Leaving>,
     ) -> Result<InstallPlan, String> {
         if choices.is_empty() || choices.len() > MAX_MODS {
             return Err(format!("Selecciona entre 1 y {MAX_MODS} mods"));
@@ -175,7 +188,12 @@ impl CatalogApi {
         }
         for provider in providers {
             let installed = self
-                .installed_identities(provider, mods.clone(), true)
+                .installed_identities(
+                    provider,
+                    mods.clone(),
+                    true,
+                    optimization.as_ref().map(|l| l.files()).unwrap_or_default(),
+                )
                 .await
                 .map_err(|e| format!("No se pudieron comprobar los mods instalados: {e}"))?;
             for (_, title, dep) in constraints.iter().filter(|(p, _, _)| *p == provider) {
@@ -203,6 +221,7 @@ impl CatalogApi {
             name,
             revision: document.revision().to_vec(),
             mod_snapshot: None,
+            optimization,
         })
     }
     async fn dependency(
@@ -443,12 +462,21 @@ pub async fn install_controlled(
             .then(|| game.reserve_file_change(&plan.name, true))
             .transpose()?;
         let mods = ModStore::for_content(store, plan.name, plan.compatibility.kind);
-        mods.add_downloads(
-            &paths,
-            &plan.revision,
-            &existing,
-            plan.mod_snapshot.as_ref(),
-        )
+        match &plan.optimization {
+            Some(leaving) => mods.apply_optimization(crate::mods::Incoming {
+                sources: &paths,
+                revision: &plan.revision,
+                existing: &existing,
+                snapshot: plan.mod_snapshot.as_ref(),
+                leaving,
+            }),
+            None => mods.add_downloads(
+                &paths,
+                &plan.revision,
+                &existing,
+                plan.mod_snapshot.as_ref(),
+            ),
+        }
     })
     .await
     .map_err(|_| "No se pudo publicar la descarga")??;

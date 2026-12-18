@@ -393,7 +393,7 @@ impl Launcher {
         self.reload_library(cx);
     }
 
-    fn reload_library(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn reload_library(&mut self, cx: &mut Context<Self>) {
         if self.busy {
             self.library_dirty = true;
             return;

@@ -96,6 +96,8 @@ pub struct InstanceSettings {
     pub min_memory: Option<u32>,
     pub max_memory: Option<u32>,
     pub override_mod_loader: Option<bool>,
+    /// Version of the loader the instance already has; its Minecraft and loader are fixed.
+    pub loader_version: Option<String>,
     pub launch_settings: crate::instance_options::LaunchSettings,
 }
 
@@ -106,6 +108,7 @@ impl From<&Instance> for InstanceSettings {
             min_memory: instance.min_memory,
             max_memory: instance.max_memory,
             override_mod_loader: instance.override_mod_loader,
+            loader_version: instance.loader_version.clone(),
             launch_settings: instance.launch_settings.clone(),
         }
     }
@@ -520,6 +523,21 @@ impl InstanceStore {
         if expected.is_some_and(|expected| expected != document.revision) {
             return Err(InstanceError::Conflict);
         }
+        if settings.loader_version != document.instance.loader_version {
+            let modded = document
+                .instance
+                .loader
+                .as_deref()
+                .is_some_and(|loader| loader != "vanilla");
+            let valid = settings
+                .loader_version
+                .as_deref()
+                .is_some_and(|version| crate::storage::validate_portable_name(version).is_ok());
+            if !modded || !valid {
+                return Err(InstanceError::Invalid("Versión del loader inválida".into()));
+            }
+            document.instance.loader_version = settings.loader_version.clone();
+        }
         document.instance.java_bin = settings
             .java_bin
             .clone()
@@ -551,6 +569,19 @@ impl InstanceStore {
             .instance
             .extra
             .insert(memory::ADVICE_KEY.into(), recommended.into());
+        write_config(&directory.join("instance.json"), &document.instance)
+    }
+
+    /// For callers already holding `lock_mutations` (a Global update's commit).
+    #[cfg(feature = "network")]
+    pub(crate) fn set_loader_version_locked(
+        &self,
+        name: &str,
+        version: Option<&str>,
+    ) -> Result<(), InstanceError> {
+        let directory = self.directory(name)?;
+        let mut document = self.load(name)?;
+        document.instance.loader_version = version.map(str::to_owned);
         write_config(&directory.join("instance.json"), &document.instance)
     }
 
@@ -860,6 +891,40 @@ mod tests {
         assert!(numbered.ends_with("(9999)"));
         assert!(numbered.len() <= 255);
         assert!(crate::storage::validate_portable_name(&numbered).is_ok());
+    }
+
+    #[test]
+    fn the_loader_version_is_a_setting_only_where_there_is_a_loader() {
+        let root = tempfile::tempdir().unwrap();
+        let store = store(&root);
+        store
+            .create(&Instance::new("Plain".into(), "1.21.1".into()))
+            .unwrap();
+        let mut modded = Instance::new("Modded".into(), "1.21.1".into());
+        modded.loader = Some("fabric".into());
+        modded.loader_version = Some("0.19.5".into());
+        store.create(&modded).unwrap();
+        let save = |name: &str, version: Option<&str>| {
+            let before = store.load(name).unwrap();
+            let mut settings = InstanceSettings::from(&before.instance);
+            settings.loader_version = version.map(str::to_owned);
+            store.save_settings(name, &settings, Some(before.revision()))
+        };
+        let saved = save("Modded", Some("0.20.1")).unwrap().instance;
+        assert_eq!(saved.loader_version.as_deref(), Some("0.20.1"));
+        assert_eq!(saved.loader.as_deref(), Some("fabric"));
+        assert_eq!(saved.version, "1.21.1");
+        for (name, version) in [
+            ("Modded", None),
+            ("Modded", Some("../0.20.1")),
+            ("Plain", Some("0.20.1")),
+        ] {
+            assert!(save(name, version).is_err(), "{name} {version:?}");
+        }
+        assert_eq!(
+            store.load("Modded").unwrap().instance.loader_version,
+            saved.loader_version
+        );
     }
 
     #[test]

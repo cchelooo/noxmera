@@ -471,9 +471,14 @@ impl InstanceEditor {
                 tr(cx, "Open crash report", "Abrir informe de error"),
                 false,
                 move |_: &mut Self, _, cx| {
-                    if let Err(error) = crate::platform::open_file(&report, cx) {
-                        log::warn!("Crash report: {error}");
-                    }
+                    let opening = crate::platform::open_file(&report, cx);
+                    cx.background_executor()
+                        .spawn(async move {
+                            if let Err(error) = opening.await {
+                                log::warn!("Crash report: {error}");
+                            }
+                        })
+                        .detach();
                 },
                 cx,
             ));

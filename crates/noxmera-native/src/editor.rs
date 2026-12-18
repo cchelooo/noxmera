@@ -47,8 +47,8 @@ impl Section {
         match self {
             Self::Console => "Consola",
             Self::Mods => "Mods",
-            Self::Resources => "Paquetes de recursos",
-            Self::Shaders => "Paquetes de shaders",
+            Self::Resources => "Packs de recursos",
+            Self::Shaders => "Packs de shaders",
             Self::Worlds => "Mundos",
             Self::Schematics => "Schematics",
             Self::Servers => "Servidores",
@@ -67,6 +67,7 @@ enum SettingsPage {
 mod footer;
 mod java_picker;
 mod launch;
+mod loader_version;
 mod optimization;
 mod settings_view;
 #[cfg(test)]
@@ -120,6 +121,7 @@ pub struct InstanceEditor {
     settings_scroll: gpui::ScrollHandle,
     settings_page: SettingsPage,
     optimization: optimization::Optimization,
+    loader_versions: loader_version::LoaderVersions,
     pack_update_window: Option<gpui::WindowHandle<pack_update::PackUpdateWindow>>,
     sync_prompt: bool,
     sync_report: Option<String>,
@@ -238,7 +240,7 @@ impl InstanceEditor {
                 if let Some(panel) = &self.global {
                     panel.update(cx, |panel, cx| panel.visible(true, cx));
                 } else {
-                    self.global = Some(cx.new(|cx| {
+                    let panel = cx.new(|cx| {
                         crate::global::GlobalPanel::new(
                             self.store.clone(),
                             self.game.clone(),
@@ -247,7 +249,12 @@ impl InstanceEditor {
                             Some(self.name.clone()),
                             cx,
                         )
-                    }));
+                    });
+                    cx.subscribe(&panel, |this, _, _: &crate::global::GlobalEvent, cx| {
+                        this.adopt_document(cx)
+                    })
+                    .detach();
+                    self.global = Some(panel);
                 }
             }
             Section::Mods => {
@@ -258,6 +265,7 @@ impl InstanceEditor {
             Section::Settings if self.settings_page == SettingsPage::Optimization => {
                 self.open_optimization(cx);
             }
+            Section::Settings => self.load_loader_versions(cx),
             Section::Resources | Section::Shaders => {
                 let (manager, created) = self.content_pane(section, cx);
                 manager.update(cx, |manager, cx| {
@@ -566,6 +574,7 @@ impl InstanceEditor {
             settings_scroll: gpui::ScrollHandle::new(),
             settings_page: SettingsPage::General,
             optimization: optimization::Optimization::default(),
+            loader_versions: loader_version::LoaderVersions::new(cx),
             pack_update_window: None,
             sync_prompt: false,
             sync_report: None,
@@ -705,12 +714,46 @@ impl InstanceEditor {
         );
     }
 
+    /// A Global update may change the loader version under an open editor. Take the
+    /// new file without touching the draft, unless the settings it edits changed too.
+    fn adopt_document(&mut self, cx: &mut Context<Self>) {
+        let store = self.store.clone();
+        let name = self.name.clone();
+        let read = cx
+            .background_executor()
+            .spawn(async move { store.load(&name).ok() });
+        cx.spawn(async move |this, cx| {
+            let Some(document) = read.await else { return };
+            let _ = this.update(cx, |this, cx| {
+                let Some(editor) = &mut this.editor else {
+                    return;
+                };
+                let old = InstanceSettings::from(&editor.document.instance);
+                let mut new = InstanceSettings::from(&document.instance);
+                let version =
+                    std::mem::replace(&mut new.loader_version, old.loader_version.clone());
+                if editor.document.revision() == document.revision() || old != new {
+                    return;
+                }
+                // A version being chosen in the form stays; otherwise show the new one.
+                if editor.draft.loader_version == old.loader_version {
+                    editor.draft.loader_version = version;
+                }
+                editor.document = document;
+                this.show_loader_version(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     fn save(&mut self, cx: &mut Context<Self>) {
         let Some(editor) = &self.editor else {
             return;
         };
         let name = editor.document.instance.name.clone();
         let revision = editor.document.revision().to_vec();
+        let loader_version = editor.document.instance.loader_version.clone();
         let settings = match self.collected_settings(cx) {
             Ok(settings) => settings,
             Err(error) => {
@@ -726,7 +769,13 @@ impl InstanceEditor {
                     .save_settings(&name, &settings, Some(&revision))
                     .map_err(|error| error.to_string())
             },
-            |this, document, cx| {
+            move |this, document, cx| {
+                // The Global tab lists the loader among its changes: reload it next time.
+                if document.instance.loader_version != loader_version
+                    && let Some(panel) = &this.global
+                {
+                    panel.update(cx, |panel, _| panel.invalidate_catalog());
+                }
                 this.set_document(document, cx);
                 this.message = Some("Configuración guardada".into());
             },
@@ -770,6 +819,8 @@ impl InstanceEditor {
             draft,
             inherited_memory,
         });
+        self.show_loader_version(cx);
+        self.load_loader_versions(cx);
     }
 
     fn refresh_defaults(&mut self, cx: &mut Context<Self>) {

@@ -377,3 +377,20 @@ test('expired writer leases recover after Worker termination and creation bursts
   assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM instances').get().n,12);
   f.db.close();
 });
+
+test('a revision may change the loader version, never Minecraft or the loader itself', async () => {
+  const f=await fixture(),owner=await f.login(OWNER);
+  const id=await f.create(owner);
+  const first=(await f.publish(id,owner)).value.manifest;
+  const send=change=>f.request(`instances/${id}/publish`,owner,{...first,revision:2,...change});
+  assert.equal((await send({minecraft:'1.21.4'})).status,409);
+  assert.equal((await send({loader:'quilt'})).status,409);
+  assert.equal((await send({loader:null,loader_version:null})).status,409);
+  const result=await send({loader_version:'0.20.1'});
+  assert.equal(result.status,200);
+  assert.equal(result.value.manifest.loader_version,'0.20.1');
+  assert.equal(f.db.prepare('SELECT loader_version FROM instances WHERE id=?').get(id).loader_version,'0.20.1');
+  // Launchers up to 1.3.0 always send the version they have: the next plain revision still works.
+  assert.equal((await f.request(`instances/${id}/publish`,owner,{...first,loader_version:'0.20.1',revision:3})).status,200);
+  f.db.close();
+});

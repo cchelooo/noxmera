@@ -117,7 +117,8 @@ async function publish(env, request, item, account, extended = false, pack = fal
   if (!pack && previous?.content?.pack_files?.length) fail(409,'Update the launcher before publishing modpack configuration');
   if (!extended && previous?.content) fail(409,'Update the launcher before publishing shared servers and resource packs');
   if (value.instance_id !== item.id || value.revision !== item.revision + 1) fail(409,'Global instance changed; reload before publishing');
-  if (value.minecraft !== item.minecraft || (value.loader ?? null) !== item.loader || (value.loader_version ?? null) !== item.loader_version) fail(409,'Create a new Global instance when Minecraft or its loader changes');
+  // The loader's version may move with a revision; Minecraft and the loader itself may not.
+  if (value.minecraft !== item.minecraft || (value.loader ?? null) !== item.loader) fail(409,'Create a new Global instance when Minecraft or its loader changes');
   const wanted = new Map();
   for (const file of [...value.mods,...(value.content?.resource_packs ?? []),...(value.content?.pack_files ?? [])]) for (const chunk of file.chunks) {
     if (wanted.has(chunk.sha256) && wanted.get(chunk.sha256) !== chunk.size) fail(400,'Conflicting chunk sizes');
@@ -140,8 +141,8 @@ async function publish(env, request, item, account, extended = false, pack = fal
   // Re-read permissions after the remote write. Revocation can win while a
   // GitHub upload is in flight; an orphan file must not become the active head.
   const current = await instance(env,item.id); await requireRole(env,current,account,true);
-  const head = env.DB.prepare("UPDATE instances SET revision=?,name=?,mod_count=?,manifest=?,github_path=? WHERE id=? AND revision=? AND published=1 AND (owner_uuid=? OR EXISTS(SELECT 1 FROM members WHERE instance_id=instances.id AND uuid=? AND role='editor'))")
-    .bind(value.revision,value.name,value.mods.length,manifestColumn,githubPath,item.id,item.revision,account.uuid,account.uuid);
+  const head = env.DB.prepare("UPDATE instances SET revision=?,name=?,loader_version=?,mod_count=?,manifest=?,github_path=? WHERE id=? AND revision=? AND published=1 AND (owner_uuid=? OR EXISTS(SELECT 1 FROM members WHERE instance_id=instances.id AND uuid=? AND role='editor'))")
+    .bind(value.revision,value.name,value.loader_version ?? null,value.mods.length,manifestColumn,githubPath,item.id,item.revision,account.uuid,account.uuid);
   const result = await env.DB.batch([
     head,
     ...groups.map(hashes => env.DB.prepare('UPDATE chunks SET published=1 WHERE instance_id=? AND sha256 IN(SELECT value FROM json_each(?)) AND EXISTS(SELECT 1 FROM instances WHERE id=? AND github_path=?)').bind(item.id,hashes,item.id,githubPath)),

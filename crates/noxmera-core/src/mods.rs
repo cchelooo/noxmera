@@ -24,6 +24,9 @@ const JAR_LIMIT: u64 = 512 * 1024 * 1024;
 // The index is validated by streaming; reading metadata keeps a temporary map.
 const JAR_ENTRIES_LIMIT: u64 = 262_144;
 const JAR_CENTRAL_LIMIT: u64 = 32 * 1024 * 1024;
+#[cfg(feature = "network")]
+#[path = "mods/changes.rs"]
+mod changes;
 #[path = "mods/fabric_json.rs"]
 pub(crate) mod fabric_json;
 #[path = "mods/fingerprints.rs"]
@@ -42,6 +45,10 @@ mod replace;
 pub mod review;
 mod sharing;
 mod unpack;
+#[cfg(feature = "network")]
+pub(crate) use changes::Incoming;
+#[cfg(feature = "network")]
+pub use changes::{Leaving, OptimizationChange};
 pub use order::{compare_entries, natural_cmp, sort_entries};
 #[derive(Clone, Debug)]
 pub struct ModEntry {
@@ -396,17 +403,38 @@ impl ModStore {
         existing: &[ExistingFile],
         mod_snapshot: Option<&InstalledModIds>,
     ) -> Result<usize, String> {
-        self.add_checked(sources, revision, |this|{
-            if let Some(expected) = mod_snapshot
-                && &this.installed_mod_ids()? != expected
-            {
-                return Err("Los mods de la instancia cambiaron. Revisa la optimización de nuevo.".into());
-            }
-            for expected in existing {
-                let path=this.file(&expected.file_name).map_err(|_|"Una dependencia instalada cambió o fue retirada; revisa la selección de nuevo")?;
-                if fs::metadata(&path).map_err(|e|e.to_string())?.len()!=expected.size || !file_sha1(&path)?.eq_ignore_ascii_case(&expected.sha1){return Err("Un mod instalado cambió durante la descarga; revisa la selección de nuevo".into());}
-            }Ok(())
+        self.add_checked(sources, revision, |this| {
+            this.check_reviewed(mod_snapshot, existing)
         })
+    }
+    /// The instance still has the mods that the plan was reviewed against.
+    #[cfg(feature = "network")]
+    fn check_reviewed(
+        &self,
+        snapshot: Option<&InstalledModIds>,
+        existing: &[ExistingFile],
+    ) -> Result<(), String> {
+        if let Some(expected) = snapshot
+            && &self.installed_mod_ids()? != expected
+        {
+            return Err(
+                "Los mods de la instancia cambiaron. Revisa la optimización de nuevo.".into(),
+            );
+        }
+        for expected in existing {
+            let path = self.file(&expected.file_name).map_err(
+                |_| "Una dependencia instalada cambió o fue retirada; revisa la selección de nuevo",
+            )?;
+            if fs::metadata(&path).map_err(|e| e.to_string())?.len() != expected.size
+                || !file_sha1(&path)?.eq_ignore_ascii_case(&expected.sha1)
+            {
+                return Err(
+                    "Un mod instalado cambió durante la descarga; revisa la selección de nuevo"
+                        .into(),
+                );
+            }
+        }
+        Ok(())
     }
 
     #[cfg(feature = "network")]
@@ -851,6 +879,14 @@ struct ModSet {
 }
 impl ModSet {
     fn active(folder: &Path, flavor: Option<review::Flavor>) -> Result<Self, String> {
+        Self::active_except(folder, flavor, &[])
+    }
+    /// As if the files in `leaving` were already gone.
+    fn active_except(
+        folder: &Path,
+        flavor: Option<review::Flavor>,
+        leaving: &[String],
+    ) -> Result<Self, String> {
         let mut set = Self {
             flavor,
             active: Default::default(),
@@ -867,7 +903,7 @@ impl ModSet {
             let Some(name) = name.to_str() else {
                 continue;
             };
-            if !is_mod(name) || !is_enabled(name) {
+            if !is_mod(name) || !is_enabled(name) || leaving.iter().any(|file| file == name) {
                 continue;
             }
             count += 1;

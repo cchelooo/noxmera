@@ -202,6 +202,7 @@ impl InstanceEditor {
                     crate::launch_ui::failed(lifecycle_name, launch_policy, error.clone(), cx);
                     let _ = this.update(cx, |this, cx| {
                         this.launching = false;
+                        this.adopt_document(cx);
                         this.message =
                             (this.section != Section::Console).then(|| error.to_string());
                         this.console_status(error.to_string(), true, cx);
@@ -215,6 +216,8 @@ impl InstanceEditor {
             accounts.update(cx, |accounts, cx| accounts.reload(cx));
             let _ = this.update(cx, |this, cx| {
                 this.launching = false;
+                // "Update & launch" may have changed the loader version.
+                this.adopt_document(cx);
                 this.console_started(cx);
                 this.console_status(
                     crate::i18n::localized_format!(
