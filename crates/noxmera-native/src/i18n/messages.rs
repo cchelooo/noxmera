@@ -50,6 +50,10 @@ pub(super) const MESSAGES: &[(&str, &str)] = &[
     ("No se pudo guardar el icono", "Could not save the icon"),
     ("No se pudo guardar el modpack", "Could not save the modpack"),
     ("No se pudo iniciar Java: {}", "Could not start Java: {}"),
+    (
+        "Esta versión necesita Rosetta. Instálala con «softwareupdate --install-rosetta» en Terminal y vuelve a jugar.",
+        "This version needs Rosetta. Install it with \"softwareupdate --install-rosetta\" in Terminal and play again.",
+    ),
     ("No se pudo revertir el cambio: {}", "Could not undo the change: {}"),
     ("No se pudo revertir la importación: {}", "Could not undo the import: {}"),
     ("CurseForge no permite excluir categorías", "CurseForge does not allow excluding categories"),

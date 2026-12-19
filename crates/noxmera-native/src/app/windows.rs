@@ -106,7 +106,7 @@ impl Launcher {
                 window_bounds: Some(gpui::WindowBounds::Windowed(bounds)),
                 window_min_size: Some(gpui::size(px(640.), px(440.))),
                 titlebar: Some(gpui::TitlebarOptions {
-                    appears_transparent: cfg!(target_os = "windows"),
+                    appears_transparent: crate::platform::OWN_TITLEBAR,
                     title: Some(title),
                     ..Default::default()
                 }),
@@ -217,7 +217,7 @@ impl Launcher {
                 window_bounds: Some(gpui::WindowBounds::Windowed(bounds)),
                 window_min_size: Some(gpui::size(px(720.0), px(440.0))),
                 titlebar: Some(gpui::TitlebarOptions {
-                    appears_transparent: cfg!(target_os = "windows"),
+                    appears_transparent: crate::platform::OWN_TITLEBAR,
                     title: Some(title.into()),
                     ..Default::default()
                 }),

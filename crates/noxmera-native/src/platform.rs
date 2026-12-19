@@ -5,6 +5,43 @@ mod icon;
 #[cfg(target_os = "windows")]
 pub use icon::WindowIcon;
 pub mod display;
+
+/// The launcher draws its own 48 px title bar (`ui::titlebar`) over a transparent
+/// native one: caption buttons on Windows, the traffic lights on macOS. Elsewhere the
+/// native title bar stays, and screens show their own title inside instead.
+pub const OWN_TITLEBAR: bool = cfg!(any(target_os = "windows", target_os = "macos"));
+
+/// Width of the main window's sidebar before text scaling. macOS adds room for the
+/// traffic lights, which share the title bar's sidebar part with the app's name.
+pub const SIDEBAR_WIDTH: f32 = if cfg!(target_os = "macos") {
+    248.
+} else {
+    220.
+};
+/// What the traffic lights take from the title bar's left edge, with a gap after them.
+pub const TRAFFIC_LIGHTS_ROOM: f32 = 92.;
+
+/// Where GPUI places the traffic lights, centred in the 48 px title bar.
+#[cfg(target_os = "macos")]
+pub const TRAFFIC_LIGHTS: gpui::Point<gpui::Pixels> = gpui::Point {
+    x: gpui::px(18.),
+    y: gpui::px(17.),
+};
+
+/// macOS: a transparent title bar puts the traffic lights over the launcher's own
+/// bar, which then moves the window itself (`ui::titlebar`). AppKit would otherwise
+/// drag only its 28 px strip and delay clicks there.
+pub fn titlebar_options(options: &mut gpui::WindowOptions) {
+    #[cfg(target_os = "macos")]
+    if let Some(titlebar) = options.titlebar.as_mut()
+        && titlebar.appears_transparent
+    {
+        titlebar.traffic_light_position = Some(TRAFFIC_LIGHTS);
+        options.app_owns_titlebar_drag = true;
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = options;
+}
 #[cfg(target_os = "windows")]
 mod single;
 #[cfg(target_os = "windows")]
@@ -150,6 +187,12 @@ pub fn request_window_close(window: &mut gpui::Window) {
     window.remove_window();
 }
 
+/// Without Windows' WM_CLOSE, the caption's close drops the window directly.
+#[cfg(not(target_os = "windows"))]
+pub fn request_window_close(window: &mut gpui::Window) {
+    window.remove_window();
+}
+
 /// Wrap only standalone views. Embedded managers keep their parent's chrome.
 pub fn window_frame<T: 'static>(
     title: gpui::SharedString,
@@ -158,9 +201,9 @@ pub fn window_frame<T: 'static>(
     window: &gpui::Window,
     cx: &mut gpui::Context<T>,
 ) -> gpui::AnyElement {
-    #[cfg(target_os = "windows")]
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
     use gpui::prelude::*;
-    #[cfg(target_os = "windows")]
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
     {
         let p = crate::theme::palette(cx);
         gpui::div()
@@ -184,7 +227,7 @@ pub fn window_frame<T: 'static>(
             )
             .into_any_element()
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {
         let _ = (title, sidebar, window, cx);
         body.into_any_element()

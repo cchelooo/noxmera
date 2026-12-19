@@ -17,6 +17,10 @@ fn slow_thread(name: &str) -> Option<bool> {
     if name.contains("snapdragon") || name.contains("microsoft sq") {
         return Some(true);
     }
+    // Every Apple M chip, efficiency cores aside, runs one thread fast.
+    if name.starts_with("apple m") {
+        return Some(false);
+    }
     if ["intel", "pentium", "celeron"]
         .iter()
         .any(|brand| name.contains(brand))
@@ -180,6 +184,12 @@ mod tests {
             ("AMD Ryzen Z1 Extreme", 8, false),
             ("AMD Eng Sample: 100-000000061-07_40/30_N", 8, false),
         ]);
+    }
+
+    #[test]
+    fn apple_m_chips_run_one_thread_fast() {
+        // A base M1 has four performance cores; the name decides, not the count.
+        check(&[("Apple M1", 8, false), ("Apple M5", 10, false)]);
     }
 
     #[test]

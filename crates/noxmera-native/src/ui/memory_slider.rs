@@ -21,7 +21,25 @@ fn read_total() -> Option<u64> {
     (unsafe { GlobalMemoryStatusEx(&mut status) } != 0)
         .then_some(status.ullTotalPhys / (1024 * 1024))
 }
-#[cfg(not(target_os = "windows"))]
+#[cfg(target_os = "macos")]
+fn read_total() -> Option<u64> {
+    let mut bytes: u64 = 0;
+    let mut length = std::mem::size_of::<u64>();
+    // SAFETY: a NUL-terminated name and an output buffer of the size passed; hw.memsize
+    // is a 64-bit integer on every macOS the launcher builds for.
+    let status = unsafe {
+        libc::sysctlbyname(
+            c"hw.memsize".as_ptr(),
+            (&raw mut bytes).cast(),
+            &mut length,
+            std::ptr::null_mut(),
+            0,
+        )
+    };
+    (status == 0 && length == std::mem::size_of::<u64>() && bytes > 0)
+        .then_some(bytes / (1024 * 1024))
+}
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
 fn read_total() -> Option<u64> {
     None
 }

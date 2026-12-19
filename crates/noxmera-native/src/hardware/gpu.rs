@@ -156,6 +156,10 @@ pub(crate) fn classify(adapter: &Adapter, cpus: &[String]) -> Option<Class> {
             )
         });
     }
+    // Apple silicon: Sodium draws on it (OpenGL over Metal); its memory is the system's.
+    if name.starts_with("apple m") {
+        return Some(Class::new(Support::Yes, true));
+    }
     if name.contains("intel") || name.contains("express chipset") {
         return Some(intel(&name, driver, cpus));
     }
@@ -537,6 +541,16 @@ mod tests {
                 "{name} + {cpu}"
             );
         }
+    }
+
+    #[test]
+    fn apple_silicon_draws_and_shares_memory() {
+        check(&[
+            ("Apple M1", "Apple M1", Support::Yes, true),
+            ("Apple M5 Max", "Apple M5 Max", Support::Yes, true),
+        ]);
+        let graphics = summary(&["Apple M2".into()], &["Apple M2".into()]);
+        assert!(graphics.renderer && graphics.shares_memory && !graphics.mesh_terrain);
     }
 
     #[test]

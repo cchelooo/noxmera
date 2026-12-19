@@ -97,7 +97,7 @@ pub fn open(store: InstanceStore, runtime: NetworkRuntime, name: String, cx: &mu
             window_min_size: Some(gpui::size(px(440.), px(300.))),
             titlebar: Some(gpui::TitlebarOptions {
                 title: Some(title),
-                appears_transparent: cfg!(target_os = "windows"),
+                appears_transparent: crate::platform::OWN_TITLEBAR,
                 ..Default::default()
             }),
             app_id: Some("com.noxmera.native".into()),

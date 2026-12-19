@@ -71,7 +71,7 @@ fn nav_child(item: NavItem) -> Option<usize> {
         NavItem::Sync => 10,
         NavItem::Recent(_) | NavItem::Account | NavItem::Settings => return None,
     };
-    Some(index + usize::from(!cfg!(target_os = "windows")))
+    Some(index + usize::from(!crate::platform::OWN_TITLEBAR))
 }
 
 impl Launcher {

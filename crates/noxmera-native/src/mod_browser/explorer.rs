@@ -762,7 +762,7 @@ impl ModBrowser {
             }))
             .font_family(crate::ui::typography::body(cx))
             .text_color(rgb(p.text))
-            .when(!cfg!(target_os = "windows"), |root| {
+            .when(!crate::platform::OWN_TITLEBAR, |root| {
                 root.child(
                     div()
                         .text_size(crate::ui::typography::xl())

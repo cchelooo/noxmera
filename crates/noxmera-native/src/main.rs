@@ -289,7 +289,7 @@ fn open_main_window(cx: &mut App, opened: impl FnOnce(Result<(), String>, &mut A
             window_min_size: Some(size(px(720.0), px(480.0))),
             titlebar: Some(TitlebarOptions {
                 title: Some("Noxmera Launcher".into()),
-                appears_transparent: cfg!(target_os = "windows"),
+                appears_transparent: crate::platform::OWN_TITLEBAR,
                 ..Default::default()
             }),
             app_id: Some(application_lifecycle::APP_ID.into()),

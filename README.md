@@ -1,21 +1,33 @@
 # Noxmera Launcher
 
-Noxmera es un launcher de Minecraft Java para Windows. Tienes todas tus instancias en un solo lugar, cada una con su versión de Minecraft, sus mods y sus mundos. Instala mods y modpacks sin salir del launcher, trae lo que ya usas en otros launchers y lleva tus teclas y ajustes a todas tus instancias.
+Noxmera es un launcher de Minecraft Java para Windows y macOS. Tienes todas tus instancias en un solo lugar, cada una con su versión de Minecraft, sus mods y sus mundos. Instala mods y modpacks sin salir del launcher, trae lo que ya usas en otros launchers y lleva tus teclas y ajustes a todas tus instancias.
 
 ## Descarga
 
+### Windows
+
 1. Abre la [última versión para Windows x64](https://github.com/cchelooo/noxmera/releases/latest) y descarga el instalador `Noxmera-Setup`. Si prefieres no instalar nada, usa el [ZIP portable](https://github.com/cchelooo/noxmera/releases/latest/download/Noxmera-windows-x64.zip) y abre `Noxmera.exe`.
 2. Si Windows muestra «Windows protegió su PC», pulsa **Más información → Ejecutar de todas formas**. Solo pasa la primera vez.
-3. En **Ajustes → Cuentas**, inicia sesión con tu cuenta de Microsoft que tiene Minecraft Java. Puedes añadir varias y elegir con cuál jugar.
 
 Noxmera se actualiza solo: cuando hay una versión nueva, te avisa y la instalas desde **Ajustes → General → Actualizador**.
+
+### macOS (Apple Silicon: M1 o posterior)
+
+1. Abre la [versión para macOS](https://github.com/cchelooo/noxmera/releases/tag/v1.3.2), descarga `Noxmera-1.3.2-macos-arm64.dmg`, ábrelo y arrastra **Noxmera** a **Aplicaciones**.
+2. La primera vez, macOS dice que no puede comprobar la app. Cierra el aviso, ve a **Ajustes del Sistema → Privacidad y seguridad** y pulsa **Abrir igualmente**. Solo pasa la primera vez.
+
+En Mac todavía no se actualiza solo: cuando haya una versión nueva, descarga el DMG nuevo y reemplaza la app. Tus instancias y cuentas se conservan.
+
+### Primeros pasos
+
+En **Ajustes → Cuentas**, inicia sesión con tu cuenta de Microsoft que tiene Minecraft Java. Puedes añadir varias y elegir con cuál jugar.
 
 ## Tus instancias
 
 - **Nueva instancia** crea una instancia con la versión de Minecraft y el modloader que elijas: Vanilla, Fabric, Forge o NeoForge. Noxmera descarga el Java que necesita cada versión.
 - Ordena la biblioteca en grupos y elige cómo se ve: tamaño de las tarjetas, filas o cuadrícula y orden por nombre o por última partida.
 - Pulsa una instancia para jugar. Con clic derecho tienes todo lo demás: editar, renombrar, cambiar el icono o el grupo, exportar, compartir o eliminar.
-- Lo eliminado va a la Papelera de Windows, así que puedes recuperarlo.
+- Lo eliminado va a la Papelera, así que puedes recuperarlo.
 
 ## Mods y modpacks
 
@@ -79,6 +91,14 @@ Para compilarlo en Windows necesitas [Rust](https://rustup.rs) (la versión exac
 ./scripts/doctor-windows.ps1                 # comprueba los requisitos
 cargo build --release -p noxmera-native      # target/release/noxmera-native.exe
 ./scripts/verify-windows.ps1                 # formato, Clippy y pruebas
+```
+
+En macOS necesitas Rust y las herramientas de línea de comandos de Xcode (`xcode-select --install`):
+
+```sh
+bash scripts/doctor.sh                       # comprueba los requisitos
+python3 scripts/bundle-macos.py --dmg        # target/release/bundle/Noxmera.app y el DMG
+bash scripts/verify.sh                       # formato, Clippy y pruebas
 ```
 
 `services/global/` tiene el servicio de Global y Compartir enlace (Cloudflare Worker); el launcher compilado por tu cuenta usa el mismo servicio de Noxmera.

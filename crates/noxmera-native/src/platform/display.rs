@@ -43,6 +43,7 @@ pub fn modes() -> Vec<DisplayMode> {
     vec![]
 }
 
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 fn sort(modes: &mut [DisplayMode]) {
     modes.sort_by_key(|m| (u64::from(m.width) * u64::from(m.height), m.width, m.refresh));
 }

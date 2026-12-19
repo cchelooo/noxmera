@@ -839,7 +839,7 @@ impl Render for ModBrowser {
                     cx.stop_propagation();
                 }
             }))
-            .when(!cfg!(target_os = "windows"), |view| {
+            .when(!crate::platform::OWN_TITLEBAR, |view| {
                 view.child(
                     div()
                         .flex()

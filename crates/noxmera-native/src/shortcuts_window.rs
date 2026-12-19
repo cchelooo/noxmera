@@ -41,7 +41,7 @@ pub fn open(cx: &mut App) {
             window_min_size: Some(gpui::size(px(460.), px(360.))),
             titlebar: Some(gpui::TitlebarOptions {
                 title: Some(title),
-                appears_transparent: cfg!(target_os = "windows"),
+                appears_transparent: crate::platform::OWN_TITLEBAR,
                 ..Default::default()
             }),
             app_id: Some("com.noxmera.native".into()),
@@ -314,17 +314,24 @@ mod tests {
         window
             .update(cx, |this, window, cx| {
                 this.record("open_spotlight", window, cx);
-                this.captured(&gpui::Keystroke::parse("ctrl-c").unwrap(), cx);
+                // Copy is Cmd+C on macOS and Ctrl+C elsewhere.
+                let os = cx.platform_info().os;
+                let key = |source| gpui::Keystroke::parse_with_os(source, os).unwrap();
+                this.captured(&key("secondary-c"), cx);
                 assert!(this.message.is_some(), "copy is taken");
                 assert_eq!(this.recording, Some("open_spotlight"));
-                this.captured(&gpui::Keystroke::parse("ctrl-j").unwrap(), cx);
+                this.captured(&key("secondary-j"), cx);
                 assert!(this.recording.is_none());
             })
             .unwrap();
         cx.update(|cx| {
             assert_eq!(
                 cx.global::<shortcuts::ShortcutState>().changes["open_spotlight"],
-                "ctrl-j"
+                if cfg!(target_os = "macos") {
+                    "cmd-j"
+                } else {
+                    "ctrl-j"
+                }
             );
         });
     }

@@ -845,7 +845,7 @@ impl WorldManager {
                 window_bounds: Some(gpui::WindowBounds::Windowed(bounds)),
                 window_min_size: Some(gpui::size(px(620.), px(440.))),
                 titlebar: Some(gpui::TitlebarOptions {
-                    appears_transparent: cfg!(target_os = "windows"),
+                    appears_transparent: crate::platform::OWN_TITLEBAR,
                     title: Some(title.clone().into()),
                     ..Default::default()
                 }),
@@ -1336,7 +1336,7 @@ impl Render for WorldManager {
                 .absolute()
                 .size_full(),
             )
-            .when(!cfg!(target_os = "windows"), |view| {
+            .when(!crate::platform::OWN_TITLEBAR, |view| {
                 view.child(
                     div()
                         .text_size(crate::ui::typography::xl())

@@ -577,7 +577,7 @@ impl Render for ImportPanel {
             .absolute()
             .inset_0(),
         );
-        if !cfg!(target_os = "windows") {
+        if !crate::platform::OWN_TITLEBAR {
             root = root.child(
                 div()
                     .text_size(crate::ui::typography::xl())
@@ -1150,7 +1150,15 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         init(root.path(), cx);
         let candidate = fixture(root.path(), "Fixture");
-        let window = cx.open_window(gpui::size(px(452.), px(384.)), |_, cx| {
+        // The panel at the main window's minimum. The launcher's own 48 px title bar
+        // (Windows, macOS) is inside that minimum; a native one stays outside, and the
+        // panel shows its own "Import" title in that room instead.
+        let extra = if crate::platform::OWN_TITLEBAR {
+            0.
+        } else {
+            48.
+        };
+        let window = cx.open_window(gpui::size(px(452.), px(384. + extra)), |_, cx| {
             let mut panel = ImportPanel::empty(
                 InstanceStore::new(LauncherPaths::new(root.path().join("Noxmera"))),
                 cx,
@@ -1185,7 +1193,7 @@ mod tests {
                 .read_with(cx, |this, _| {
                     let bounds = this.scroll.0.borrow().base_handle.bounds();
                     assert!(bounds.size.height > px(60.), "{bounds:?}");
-                    assert!(bounds.bottom() < px(355.), "{bounds:?}");
+                    assert!(bounds.bottom() < px(355. + extra), "{bounds:?}");
                 })
                 .unwrap();
         }

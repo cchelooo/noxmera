@@ -1175,14 +1175,36 @@ impl Settings {
     /// Settings → General: what people change, the rest is in Advanced.
     fn general(&self, cx: &mut Context<Self>) -> Div {
         div().flex().flex_col().gap_4()
-            .child(section(cx, tr(cx, "Updater", "Actualizador"))
-                .child(checkbox("settings-updates", tr(cx, "Check for updates", "Buscar actualizaciones"), self.draft.check_updates, self.busy,
-                    |this, _, cx| { this.draft.check_updates = !this.draft.check_updates; this.changed(cx); }, cx))
-                .child(crate::updater::panel(cx)))
+            .child(if cfg!(target_os = "windows") {
+                section(cx, tr(cx, "Updater", "Actualizador"))
+                    .child(checkbox("settings-updates", tr(cx, "Check for updates", "Buscar actualizaciones"), self.draft.check_updates, self.busy,
+                        |this, _, cx| { this.draft.check_updates = !this.draft.check_updates; this.changed(cx); }, cx))
+                    .child(crate::updater::panel(cx))
+            } else {
+                // Only Windows updates itself; elsewhere a new version is downloaded by hand.
+                let version = noxmera_core::updater::CURRENT_VERSION;
+                section(cx, tr(cx, "Updates", "Actualizaciones"))
+                    .child(note(
+                        cx,
+                        &format!("Noxmera {version}. New versions are downloaded by hand from GitHub."),
+                        &format!("Noxmera {version}. Las versiones nuevas se descargan a mano desde GitHub."),
+                    ))
+                    .child(button("settings-downloads", tr(cx, "Open downloads", "Abrir descargas"), false,
+                        |_: &mut Self, _, cx| cx.open_url(noxmera_core::updater::RELEASES_URL), cx))
+            })
             .child(section(cx, tr(cx, "Language", "Idioma")).child(self.language_select.clone()))
             .child(section(cx, tr(cx, "Keyboard shortcuts", "Atajos de teclado"))
-                .child(note(cx, "See and change the shortcuts. Ctrl+Enter opens this list from anywhere.",
-                    "Mira y cambia los atajos. Ctrl+Enter abre esta lista desde cualquier lugar."))
+                .child({
+                    // The real key: Cmd on macOS, and it can be changed.
+                    let english = crate::i18n::is_english(cx);
+                    let key = crate::shortcuts::shown("show_shortcuts", english, cx)
+                        .unwrap_or_default();
+                    note(
+                        cx,
+                        &format!("See and change the shortcuts. {key} opens this list from anywhere."),
+                        &format!("Mira y cambia los atajos. {key} abre esta lista desde cualquier lugar."),
+                    )
+                })
                 .child(button("settings-shortcuts", tr(cx, "Keyboard shortcuts", "Atajos de teclado"), false,
                     |_: &mut Self, _, cx| crate::shortcuts_window::open(cx), cx)))
             .child(self.warnings(cx))
@@ -1390,7 +1412,7 @@ impl Render for Settings {
             .bg(rgb(p.panel))
             .border_r_1()
             .border_color(rgb(p.border))
-            .when(!cfg!(target_os = "windows"), |sidebar| {
+            .when(!crate::platform::OWN_TITLEBAR, |sidebar| {
                 sidebar.child(
                     div()
                         .px_3()
@@ -1568,7 +1590,7 @@ impl Render for Settings {
                     .h_full()
                     .flex()
                     .flex_col()
-                    .when(!cfg!(target_os = "windows"), |view| {
+                    .when(!crate::platform::OWN_TITLEBAR, |view| {
                         view.child(
                             div()
                                 .flex_shrink_0()
@@ -1655,7 +1677,7 @@ impl Render for Settings {
                                 .flex_col()
                                 .px_5()
                                 .pb_5()
-                                .when(cfg!(target_os = "windows"), |view| view.pt_5())
+                                .when(crate::platform::OWN_TITLEBAR, |view| view.pt_5())
                                 .child(tabs)
                                 .child(
                                     crate::ui::panels::tab_panel(cx)
@@ -1668,7 +1690,7 @@ impl Render for Settings {
                             scroll
                                 .px_5()
                                 .pb_5()
-                                .when(cfg!(target_os = "windows"), |body| body.pt_5())
+                                .when(crate::platform::OWN_TITLEBAR, |body| body.pt_5())
                                 .into_any_element()
                         }
                     })

@@ -4,7 +4,7 @@ mod assets;
 mod classpath;
 pub mod console;
 mod install;
-#[cfg(all(test, windows))]
+#[cfg(all(test, any(windows, target_os = "macos")))]
 mod launch_matrix;
 mod legacy;
 mod models;
@@ -731,9 +731,7 @@ impl GameLauncher {
                 .stdout(log.try_clone().map_err(|e| e.to_string())?)
                 .stderr(log)
                 .stdin(Stdio::null());
-            let child = command
-                .spawn()
-                .map_err(|e| format!("No se pudo iniciar Java: {e}"))?;
+            let child = command.spawn().map_err(|e| java_start_error(&e))?;
             launch_self.track_session(
                 process_name,
                 child,
@@ -925,6 +923,17 @@ fn extract_natives(
     }
     Ok(())
 }
+/// macOS without Rosetta cannot run the Intel Java of versions older than Apple
+/// silicon support (EBADARCH, "Bad CPU type in executable").
+const ROSETTA_MISSING: &str = "Esta versión necesita Rosetta. Instálala con «softwareupdate --install-rosetta» en Terminal y vuelve a jugar.";
+
+fn java_start_error(error: &std::io::Error) -> String {
+    if cfg!(target_os = "macos") && error.raw_os_error() == Some(86) {
+        return ROSETTA_MISSING.to_owned();
+    }
+    format!("No se pudo iniciar Java: {error}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1463,6 +1472,18 @@ mod tests {
         assert!(args.contains(&"-Dloader=0.16.10".into()));
         #[cfg(target_os = "macos")]
         assert!(args.contains(&"-XstartOnFirstThread".into()));
+    }
+    #[test]
+    fn java_that_cannot_start_says_why() {
+        let missing = std::io::Error::from_raw_os_error(86);
+        let message = java_start_error(&missing);
+        if cfg!(target_os = "macos") {
+            assert_eq!(message, ROSETTA_MISSING);
+        } else {
+            assert!(message.starts_with("No se pudo iniciar Java: "));
+        }
+        let other = std::io::Error::from(std::io::ErrorKind::NotFound);
+        assert!(java_start_error(&other).starts_with("No se pudo iniciar Java: "));
     }
     #[test]
     fn legacy_forge_arguments_replace_vanilla_and_lwjgl2_avoids_first_thread() {

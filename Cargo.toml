@@ -2,10 +2,10 @@
 resolver = "3"
 members = ["crates/noxmera-core", "crates/noxmera-native"]
 default-members = ["crates/noxmera-native"]
-exclude = ["vendor/gpui_platform_windows", "vendor/gpui_renderer_d3d11"]
+exclude = ["vendor/gpui_platform_windows", "vendor/gpui_renderer_d3d11", "vendor/gpui_platform_apple"]
 
 [workspace.package]
-version = "1.3.1"
+version = "1.3.2"
 edition = "2024"
 license = "GPL-3.0-only"
 
@@ -25,7 +25,9 @@ strip = "debuginfo"
 [profile.dev]
 debug = 1
 
-# Window lifetime and atlas budget on Windows; see each vendor crate's NOXMERA_PATCH.md.
+# Window lifetime and atlas budget on Windows, Metal budgets on macOS; see each vendor
+# crate's NOXMERA_PATCH.md.
 [patch.crates-io]
 gpui_platform_windows = { path = "vendor/gpui_platform_windows" }
 gpui_renderer_d3d11 = { path = "vendor/gpui_renderer_d3d11" }
+gpui_platform_apple = { path = "vendor/gpui_platform_apple" }

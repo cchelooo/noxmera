@@ -521,15 +521,21 @@ impl Launcher {
             .h_full()
             .p_6()
             // Instances: the first group title lines up with the sidebar's MINECRAFT.
+            // Without the launcher's title bar, the sidebar starts with the app's name
+            // and the label sits 16 px lower.
             .when(matches!(self.screen, Screen::Instances), |content| {
-                content.pt(px(12.))
+                content.pt(px(if crate::platform::OWN_TITLEBAR {
+                    12.
+                } else {
+                    28.
+                }))
             })
             // Skins: its scroll bar goes by the window edge, not 24 px inside it.
             .when(matches!(self.screen, Screen::Skins(_)), |content| {
                 content.pr(px(24. - crate::skins::RIGHT_BLEED))
             })
             .gap_5();
-        if matches!(self.screen, Screen::Instances) && !cfg!(target_os = "windows") {
+        if matches!(self.screen, Screen::Instances) && !crate::platform::OWN_TITLEBAR {
             content = content.child(
                 div()
                     .map(crate::ui::typography::title(
@@ -723,7 +729,7 @@ impl Render for Launcher {
             ));
         self.with_actions(root, cx)
             .map(|root| {
-                #[cfg(target_os = "windows")]
+                #[cfg(any(target_os = "windows", target_os = "macos"))]
                 {
                     let title = match &self.screen {
                         Screen::Instances => crate::i18n::text(cx, "Instancias"),
@@ -737,7 +743,7 @@ impl Render for Launcher {
                     };
                     root.child(crate::ui::titlebar::render(title, _window, cx))
                 }
-                #[cfg(not(target_os = "windows"))]
+                #[cfg(not(any(target_os = "windows", target_os = "macos")))]
                 {
                     root
                 }

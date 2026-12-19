@@ -749,9 +749,7 @@ async fn live_sync_first_launch() {
     }
     tokio::time::sleep(Duration::from_secs(8)).await;
     // A normal close (WM_CLOSE) lets Minecraft save options.txt.
-    let _ = std::process::Command::new("taskkill")
-        .args(["/PID", &started.pid.to_string()])
-        .status();
+    close_normally(started.pid);
     let _ = tokio::time::timeout(Duration::from_secs(60), started.exit).await;
     show("after first session");
 }
@@ -829,9 +827,7 @@ async fn live_sync_first_launch_mods() {
     }
     println!("game ready: {:?}", outcome(&directory, since));
     tokio::time::sleep(Duration::from_secs(10)).await;
-    let _ = std::process::Command::new("taskkill")
-        .args(["/PID", &started.pid.to_string()])
-        .status();
+    close_normally(started.pid);
     let _ = tokio::time::timeout(Duration::from_secs(60), started.exit).await;
     list("after first session");
     if !mod_keys.is_empty() {
@@ -1131,9 +1127,7 @@ async fn live_sync_carries_in_game_changes() {
     )
     .unwrap();
     tokio::time::sleep(Duration::from_secs(5)).await;
-    let _ = std::process::Command::new("taskkill")
-        .args(["/PID", &started.pid.to_string()])
-        .status();
+    close_normally(started.pid);
     let _ = tokio::time::timeout(Duration::from_secs(60), started.exit).await;
     let saved = crate::minecraft_settings::SettingsStore::new(paths.clone())
         .load()
@@ -1170,4 +1164,17 @@ async fn live_sync_carries_in_game_changes() {
         std::fs::read_to_string(b.join("command_history.txt")).ok()
     );
     assert_eq!(saved.values["renderDistance"], "7");
+}
+
+/// Asks the game to close the way its window's close button does, so Minecraft
+/// saves options.txt: WM_CLOSE on Windows, SIGTERM (its shutdown hook) on macOS.
+fn close_normally(pid: u32) {
+    #[cfg(windows)]
+    let _ = std::process::Command::new("taskkill")
+        .args(["/PID", &pid.to_string()])
+        .status();
+    #[cfg(unix)]
+    let _ = std::process::Command::new("kill")
+        .args(["-TERM", &pid.to_string()])
+        .status();
 }

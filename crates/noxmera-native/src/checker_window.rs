@@ -93,7 +93,7 @@ pub fn open(
             window_min_size: Some(gpui::size(px(460.), px(360.))),
             titlebar: Some(gpui::TitlebarOptions {
                 title: Some(title),
-                appears_transparent: cfg!(target_os = "windows"),
+                appears_transparent: crate::platform::OWN_TITLEBAR,
                 ..Default::default()
             }),
             app_id: Some("com.noxmera.native".into()),

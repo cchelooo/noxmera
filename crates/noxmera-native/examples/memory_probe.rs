@@ -2,6 +2,8 @@
 //! cargo run --release -p noxmera-native --example memory_probe -- /tmp/probe 20
 //! The optional final argument is `paths` to exercise MSAA path rendering.
 //! Measurements describe this fixture, not the full AppKit launcher.
+// It borrows the app's source files and uses a small part of each.
+#![cfg_attr(target_os = "macos", allow(dead_code))]
 #[cfg(target_os = "macos")]
 #[path = "../src/appearance_packs.rs"]
 mod appearance_packs;
@@ -15,8 +17,36 @@ mod cat_background;
 #[path = "../src/instance_icons.rs"]
 mod instance_icons;
 #[cfg(target_os = "macos")]
+#[path = "../src/logo_art.rs"]
+mod logo_art;
+#[cfg(target_os = "macos")]
 #[path = "../src/ui/typography.rs"]
 mod typography;
+
+// The shared files above read these app globals; the probe never sets them, so
+// minimal stand-ins keep it free of settings, themes and the logo loader.
+#[cfg(target_os = "macos")]
+mod theme {
+    #[derive(Clone, Copy, Default, PartialEq, Eq)]
+    pub enum LogoMode {
+        #[default]
+        Color,
+    }
+    pub struct Theme {
+        pub logo: LogoMode,
+    }
+    impl gpui::Global for Theme {}
+}
+#[cfg(target_os = "macos")]
+mod logo {
+    pub struct Artwork(pub Option<std::sync::Arc<super::logo_art::Artwork>>);
+    impl gpui::Global for Artwork {}
+}
+#[cfg(target_os = "macos")]
+mod settings {
+    pub struct Preferences(pub noxmera_core::launcher_settings::LauncherSettings);
+    impl gpui::Global for Preferences {}
+}
 
 #[cfg(target_os = "macos")]
 mod probe {

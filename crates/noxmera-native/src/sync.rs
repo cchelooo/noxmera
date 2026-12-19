@@ -76,7 +76,7 @@ fn options(title: &str, width: f32, height: f32, cx: &gpui::App) -> gpui::Window
         ))),
         window_min_size: Some(gpui::size(px(width.min(560.0)), px(height.min(400.0)))),
         titlebar: Some(gpui::TitlebarOptions {
-            appears_transparent: cfg!(target_os = "windows"),
+            appears_transparent: crate::platform::OWN_TITLEBAR,
             title: Some(title.to_owned().into()),
             ..Default::default()
         }),
@@ -109,7 +109,7 @@ impl Render for SyncPanel {
                 window.remove_window();
                 cx.stop_propagation();
             })
-            .when(!cfg!(target_os = "windows"), |body| {
+            .when(!crate::platform::OWN_TITLEBAR, |body| {
                 body.child(
                     div()
                         .text_size(crate::ui::typography::xl())
@@ -1267,7 +1267,7 @@ impl Render for MinecraftSettings {
                 },
             ));
         root = root
-            .when(!cfg!(target_os = "windows"), |root| root.child(
+            .when(!crate::platform::OWN_TITLEBAR, |root| root.child(
                 div().text_size(crate::ui::typography::xl()).child(crate::i18n::text(cx, "Minecraft Settings")),
             ))
             .child(crate::sync::layout::header(cx))

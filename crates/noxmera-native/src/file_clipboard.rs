@@ -126,6 +126,39 @@ pub fn copy(paths: &[std::path::PathBuf], picture: Option<&Picture>) -> Result<(
     result
 }
 
+/// Files on the clipboard, copied in the launcher or in the file manager.
+pub fn read_paths(cx: &gpui::App) -> Vec<std::path::PathBuf> {
+    cx.read_from_clipboard()
+        .into_iter()
+        .flat_map(|item| item.into_entries())
+        .filter_map(|entry| match entry {
+            gpui::ClipboardEntry::ExternalPaths(paths) => Some(paths.paths().to_vec()),
+            _ => None,
+        })
+        .flatten()
+        .take(256)
+        .collect()
+}
+
+/// Puts real files on the clipboard, to paste in another list or in Explorer.
+pub fn write_paths(paths: Vec<std::path::PathBuf>, cx: &mut gpui::App) -> Result<(), String> {
+    // GPUI's Windows clipboard drops file lists; Explorer needs CF_HDROP.
+    #[cfg(all(target_os = "windows", not(test)))]
+    {
+        let _ = cx;
+        copy(&paths, None)
+    }
+    #[cfg(any(not(target_os = "windows"), test))]
+    {
+        cx.write_to_clipboard(gpui::ClipboardItem {
+            entries: vec![gpui::ClipboardEntry::ExternalPaths(gpui::ExternalPaths(
+                paths.into(),
+            ))],
+        });
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -179,38 +212,5 @@ mod live {
             rgba: image.into_raw(),
         };
         super::copy(&[path], Some(&picture)).unwrap();
-    }
-}
-
-/// Files on the clipboard, copied in the launcher or in the file manager.
-pub fn read_paths(cx: &gpui::App) -> Vec<std::path::PathBuf> {
-    cx.read_from_clipboard()
-        .into_iter()
-        .flat_map(|item| item.into_entries())
-        .filter_map(|entry| match entry {
-            gpui::ClipboardEntry::ExternalPaths(paths) => Some(paths.paths().to_vec()),
-            _ => None,
-        })
-        .flatten()
-        .take(256)
-        .collect()
-}
-
-/// Puts real files on the clipboard, to paste in another list or in Explorer.
-pub fn write_paths(paths: Vec<std::path::PathBuf>, cx: &mut gpui::App) -> Result<(), String> {
-    // GPUI's Windows clipboard drops file lists; Explorer needs CF_HDROP.
-    #[cfg(all(target_os = "windows", not(test)))]
-    {
-        let _ = cx;
-        copy(&paths, None)
-    }
-    #[cfg(any(not(target_os = "windows"), test))]
-    {
-        cx.write_to_clipboard(gpui::ClipboardItem {
-            entries: vec![gpui::ClipboardEntry::ExternalPaths(gpui::ExternalPaths(
-                paths.into(),
-            ))],
-        });
-        Ok(())
     }
 }

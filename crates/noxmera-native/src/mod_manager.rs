@@ -284,7 +284,7 @@ impl ModManager {
                 window_bounds: Some(gpui::WindowBounds::Windowed(bounds)),
                 window_min_size: Some(gpui::size(px(780.), px(530.))),
                 titlebar: Some(gpui::TitlebarOptions {
-                    appears_transparent: cfg!(target_os = "windows"),
+                    appears_transparent: crate::platform::OWN_TITLEBAR,
                     title: Some(title.into()),
                     ..Default::default()
                 }),
@@ -1587,7 +1587,7 @@ impl Render for ModManager {
                 .absolute()
                 .size_full(),
             )
-            .when(!cfg!(target_os = "windows"), |view| {
+            .when(!crate::platform::OWN_TITLEBAR, |view| {
                 view.child(
                     div()
                         .flex()

@@ -1,4 +1,6 @@
-//! Windows custom chrome uses GPUI's native hit testing for drag, snap and controls.
+//! The launcher's own title bar. Windows: GPUI's native hit testing for drag, snap
+//! and the caption buttons drawn here. macOS: the system traffic lights sit at its
+//! left (`platform::TRAFFIC_LIGHTS`) and the bar moves the window itself.
 use gpui::{
     AccessibleAction, Context, Div, Role, SharedString, Window, WindowControlArea, div, prelude::*,
     px, rgb,
@@ -7,7 +9,10 @@ use gpui::{
 pub fn render<T: 'static>(title: SharedString, window: &Window, cx: &mut Context<T>) -> Div {
     render_inner(
         title,
-        Some(("Noxmera".into(), crate::ui::typography::grow(220.))),
+        Some((
+            "Noxmera".into(),
+            crate::ui::typography::grow(crate::platform::SIDEBAR_WIDTH),
+        )),
         true,
         window,
         cx,
@@ -32,8 +37,16 @@ fn render_inner<T: 'static>(
 ) -> Div {
     let p = crate::theme::palette(cx);
     let maximized = window.is_maximized();
+    let has_sidebar = sidebar.is_some();
+    // Room for the traffic lights; they hide in full screen.
+    let lights = if cfg!(target_os = "macos") && !window.is_fullscreen() {
+        crate::platform::TRAFFIC_LIGHTS_ROOM
+    } else {
+        0_f32
+    };
     div()
         .window_control_area(WindowControlArea::Drag)
+        .map(moves_window)
         .flex()
         .items_center()
         .w_full()
@@ -53,7 +66,8 @@ fn render_inner<T: 'static>(
                     .flex_shrink_0()
                     .flex()
                     .items_center()
-                    .px_4()
+                    .pl(px(lights.max(16.)))
+                    .pr_4()
                     .border_r_1()
                     .border_color(rgb(p.border))
                     .bg(rgb(p.panel))
@@ -74,97 +88,126 @@ fn render_inner<T: 'static>(
             div()
                 .flex_1()
                 .min_w_0()
-                .px_6()
+                .pl(px(if !has_sidebar { lights.max(24.) } else { 24. }))
+                .pr_6()
                 .truncate()
                 .text_size(crate::ui::typography::lg())
                 .child(title),
         )
-        .children(
-            [
-                (
-                    "window-minimize",
-                    "Minimize",
-                    WindowControlArea::Min,
-                    "icons/window-minimize.svg",
-                ),
-                (
-                    "window-maximize",
-                    if maximized { "Restore" } else { "Maximize" },
-                    WindowControlArea::Max,
-                    if maximized {
-                        "icons/window-restore.svg"
-                    } else {
-                        "icons/window-maximize.svg"
-                    },
-                ),
-                (
-                    "window-close",
-                    "Close",
-                    WindowControlArea::Close,
-                    "icons/window-close.svg",
-                ),
-            ]
-            .into_iter()
-            .map(|(id, label, area, icon)| {
-                // Mouse actions are owned by Windows non-client handling. Do not also
-                // attach on_click: that can toggle maximize twice or bypass WM_CLOSE.
-                div()
-                    .id(id)
-                    .group(id)
-                    .role(Role::Button)
-                    .aria_label(crate::i18n::text(cx, label))
-                    .tab_index(0)
-                    // Out of the Tab order: mouse and Alt+Space reach the window controls.
-                    .tab_stop(false)
-                    .window_control_area(area)
-                    .occlude()
-                    .w(px(40.))
-                    .h_full()
-                    .flex_shrink_0()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .hover(move |style| {
-                        if area == WindowControlArea::Close {
-                            style.bg(rgb(0xe81123)).text_color(rgb(0xffffff))
+        .when(cfg!(target_os = "windows"), |bar| {
+            bar.children(
+                [
+                    (
+                        "window-minimize",
+                        "Minimize",
+                        WindowControlArea::Min,
+                        "icons/window-minimize.svg",
+                    ),
+                    (
+                        "window-maximize",
+                        if maximized { "Restore" } else { "Maximize" },
+                        WindowControlArea::Max,
+                        if maximized {
+                            "icons/window-restore.svg"
                         } else {
-                            style.bg(rgb(p.hover))
-                        }
-                    })
-                    .focus_visible(|style| style.border_1().border_color(rgb(p.focus)))
-                    .on_action(|_: &crate::CloseWindow, window, cx| {
-                        crate::platform::request_window_close(window);
-                        cx.stop_propagation();
-                    })
-                    .on_action(|_: &crate::FocusNext, window, cx| {
-                        crate::ui::zone::focus_next(window, cx);
-                        cx.stop_propagation();
-                    })
-                    .on_action(|_: &crate::FocusPrevious, window, cx| {
-                        crate::ui::zone::focus_previous(window, cx);
-                        cx.stop_propagation();
-                    })
-                    .on_key_down(move |event, window, cx| {
-                        if matches!(event.keystroke.key.as_str(), "enter" | "space") {
-                            activate(area, window);
-                            cx.stop_propagation();
-                        }
-                    })
-                    .on_a11y_action(AccessibleAction::Click, move |_, window, _| {
-                        activate(area, window)
-                    })
-                    .child(crate::assets::icon(icon, 16., p.text, cx).group_hover(
-                        id,
-                        move |style| {
-                            if area == WindowControlArea::Close {
-                                style.text_color(rgb(0xffffff))
-                            } else {
-                                style
-                            }
+                            "icons/window-maximize.svg"
                         },
-                    ))
-            }),
-        )
+                    ),
+                    (
+                        "window-close",
+                        "Close",
+                        WindowControlArea::Close,
+                        "icons/window-close.svg",
+                    ),
+                ]
+                .into_iter()
+                .map(|(id, label, area, icon)| {
+                    // Mouse actions are owned by Windows non-client handling. Do not also
+                    // attach on_click: that can toggle maximize twice or bypass WM_CLOSE.
+                    div()
+                        .id(id)
+                        .group(id)
+                        .role(Role::Button)
+                        .aria_label(crate::i18n::text(cx, label))
+                        .tab_index(0)
+                        // Out of the Tab order: mouse and Alt+Space reach the window controls.
+                        .tab_stop(false)
+                        .window_control_area(area)
+                        .occlude()
+                        .w(px(40.))
+                        .h_full()
+                        .flex_shrink_0()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .hover(move |style| {
+                            if area == WindowControlArea::Close {
+                                style.bg(rgb(0xe81123)).text_color(rgb(0xffffff))
+                            } else {
+                                style.bg(rgb(p.hover))
+                            }
+                        })
+                        .focus_visible(|style| style.border_1().border_color(rgb(p.focus)))
+                        .on_action(|_: &crate::CloseWindow, window, cx| {
+                            crate::platform::request_window_close(window);
+                            cx.stop_propagation();
+                        })
+                        .on_action(|_: &crate::FocusNext, window, cx| {
+                            crate::ui::zone::focus_next(window, cx);
+                            cx.stop_propagation();
+                        })
+                        .on_action(|_: &crate::FocusPrevious, window, cx| {
+                            crate::ui::zone::focus_previous(window, cx);
+                            cx.stop_propagation();
+                        })
+                        .on_key_down(move |event, window, cx| {
+                            if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                                activate(area, window);
+                                cx.stop_propagation();
+                            }
+                        })
+                        .on_a11y_action(AccessibleAction::Click, move |_, window, _| {
+                            activate(area, window)
+                        })
+                        .child(crate::assets::icon(icon, 16., p.text, cx).group_hover(
+                            id,
+                            move |style| {
+                                if area == WindowControlArea::Close {
+                                    style.text_color(rgb(0xffffff))
+                                } else {
+                                    style
+                                }
+                            },
+                        ))
+                }),
+            )
+        })
+}
+
+/// macOS: a press on the bar moves the window once the pointer drags, and a double
+/// click does what System Settings says (zoom or minimize). Starting the move on the
+/// press itself would swallow the second click of a double click.
+fn moves_window(bar: Div) -> Div {
+    #[cfg(target_os = "macos")]
+    {
+        use std::cell::Cell;
+        // One pointer: one press at a time, in whichever window's bar.
+        thread_local!(static PRESSED: Cell<bool> = const { Cell::new(false) });
+        bar.on_mouse_down(gpui::MouseButton::Left, |event, window, _| {
+            if event.click_count == 2 {
+                window.titlebar_double_click();
+            }
+            PRESSED.set(event.click_count == 1);
+        })
+        .on_mouse_move(|event, window, _| {
+            if event.dragging() && PRESSED.replace(false) {
+                window.start_window_move();
+            }
+        })
+        .on_mouse_up(gpui::MouseButton::Left, |_, _, _| PRESSED.set(false))
+    }
+    #[cfg(not(target_os = "macos"))]
+    bar
 }
 
 fn activate(area: WindowControlArea, window: &mut Window) {

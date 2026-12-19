@@ -17,8 +17,8 @@ def main():
     # The vendor crate is excluded from the app workspace. Test an exact source
     # copy with the app's lockfile, sharing build artifacts but no Cargo edits.
     with tempfile.TemporaryDirectory(prefix="noxmera-metal-tests-") as temporary:
-        crate = Path(temporary) / "gpui_apple"
-        shutil.copytree(root / "vendor/gpui_apple", crate)
+        crate = Path(temporary) / "gpui_platform_apple"
+        shutil.copytree(root / "vendor/gpui_platform_apple", crate)
         # Cargo resolves every *root* feature into a lockfile, even disabled
         # benchmarks. This test root exposes only the features used by the app
         # tests, so the app lockfile suffices without adding Criterion et al.

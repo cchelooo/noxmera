@@ -1076,7 +1076,7 @@ impl Render for InstanceEditor {
             .bg(rgb(palette.panel))
             .border_r_1()
             .border_color(rgb(palette.border))
-            .when(!cfg!(target_os = "windows"), |view| {
+            .when(!crate::platform::OWN_TITLEBAR, |view| {
                 view.child(
                     div()
                         .text_size(crate::ui::typography::sm())

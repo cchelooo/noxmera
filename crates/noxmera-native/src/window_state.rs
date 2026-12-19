@@ -323,6 +323,7 @@ fn request<T: Render + 'static>(
     build: impl FnOnce(&mut Window, &mut App) -> Entity<T> + 'static,
 ) -> gpui::Task<gpui::Result<WindowHandle<T>>> {
     restore(key, &mut options, cx);
+    crate::platform::titlebar_options(&mut options);
     if !cx.has_global::<WindowLocations>() {
         cx.set_global(WindowLocations::default());
     }

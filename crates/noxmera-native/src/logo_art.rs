@@ -18,9 +18,12 @@ const UI_SIZES: [u32; 17] = [
     18, 23, 27, 32, 36, 40, 41, 45, 48, 54, 56, 64, 72, 80, 96, 112, 128,
 ];
 pub struct Artwork {
+    // Colors and icons feed the Windows shell icons only.
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     pub colors: Colors,
     pub header: Arc<RenderImage>,
     pub ui: BTreeMap<u32, Arc<RenderImage>>,
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     pub icons: BTreeMap<u32, Arc<[u8]>>,
 }
 fn svg(template: &str, colors: Colors) -> String {

@@ -916,7 +916,7 @@ impl Render for Screenshots {
             .flex()
             .flex_col()
             .gap_3()
-            .when(!cfg!(target_os = "windows"), |root| {
+            .when(!crate::platform::OWN_TITLEBAR, |root| {
                 root.child(
                     div()
                         .text_size(crate::ui::typography::xl())

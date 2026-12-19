@@ -193,7 +193,7 @@ impl Render for DownloadReview {
                     cx.stop_propagation();
                 }
             })
-            .when(!cfg!(target_os = "windows"), |root| {
+            .when(!crate::platform::OWN_TITLEBAR, |root| {
                 root.child(
                     div()
                         .text_size(crate::ui::typography::lg())

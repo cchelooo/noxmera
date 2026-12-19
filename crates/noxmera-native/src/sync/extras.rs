@@ -852,7 +852,7 @@ impl Render for ExtrasSettings {
                 },
             ));
         root = root
-            .when(!cfg!(target_os = "windows"), |root| {
+            .when(!crate::platform::OWN_TITLEBAR, |root| {
                 root.child(div().text_size(crate::ui::typography::xl()).child(crate::i18n::text(cx, "Extras Settings")))
             })
             .child(crate::sync::layout::header(cx))

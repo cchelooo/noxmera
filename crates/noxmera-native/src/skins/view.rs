@@ -676,7 +676,7 @@ impl Skins {
             .flex_col()
             .gap_2()
             .flex_shrink_0()
-            .when(!cfg!(target_os = "windows"), |el| {
+            .when(!crate::platform::OWN_TITLEBAR, |el| {
                 el.child(div().text_size(crate::ui::typography::lg()).flex_shrink_0().child(text(cx, "Skins")))
             })
             .child({
@@ -1082,7 +1082,7 @@ impl Render for Skins {
                     .w_full()
                     .min_w_0()
                     .pr(px(RIGHT_BLEED))
-                    .when(!cfg!(target_os = "windows"), |header| {
+                    .when(!crate::platform::OWN_TITLEBAR, |header| {
                         header.child(
                             div()
                                 .text_size(crate::ui::typography::lg())

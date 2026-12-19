@@ -129,7 +129,7 @@ pub fn open(store: InstanceStore, advice: Advice, launch: Launch, cx: &mut App) 
             window_min_size: Some(gpui::size(px(400.), px(280.))),
             titlebar: Some(gpui::TitlebarOptions {
                 title: Some(title),
-                appears_transparent: cfg!(target_os = "windows"),
+                appears_transparent: crate::platform::OWN_TITLEBAR,
                 ..Default::default()
             }),
             app_id: Some("com.noxmera.native".into()),

@@ -871,7 +871,7 @@ impl Render for LitematicaSettings {
                     cx.stop_propagation();
                 }
             }))
-            .when(!cfg!(target_os = "windows"), |root| {
+            .when(!crate::platform::OWN_TITLEBAR, |root| {
                 root.child(div().text_size(crate::ui::typography::xl()).child(crate::i18n::text(cx, "Litematica Settings")))
             })
             .child(crate::sync::layout::header(cx))

@@ -801,7 +801,7 @@ impl Render for SodiumModsSettings {
                 cx.stop_propagation();
             })
             .on_key_down(crate::shortcuts::close_on_escape)
-            .when(!cfg!(target_os = "windows"), |root| {
+            .when(!crate::platform::OWN_TITLEBAR, |root| {
                 root.child(div().text_size(crate::ui::typography::xl()).child(title.clone()))
             })
             .child(crate::sync::layout::header(cx))

@@ -1,6 +1,7 @@
 //! Let the launcher decide when it is safe to exit after its windows close.
 // Must match AppUserModelID on both installer shortcuts. WindowOptions.app_id
 // is not implemented by GPUI's Windows window backend.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub(crate) const APP_ID: &str = "com.noxmera.native";
 
 pub(crate) fn configure(cx: &mut gpui::App) {

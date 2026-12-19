@@ -97,6 +97,12 @@ impl Server {
                         socket
                             .set_read_timeout(Some(std::time::Duration::from_secs(2)))
                             .unwrap();
+                        // A client that stops reading at its budget leaves the rest of a
+                        // large body unsent. macOS's smaller socket buffer then blocked
+                        // this write, and dropping the server waited for it forever.
+                        socket
+                            .set_write_timeout(Some(std::time::Duration::from_secs(2)))
+                            .unwrap();
                         let mut request = vec![];
                         let mut buffer = [0; 4096];
                         while let Ok(len) = socket.read(&mut buffer) {

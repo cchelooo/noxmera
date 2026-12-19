@@ -233,7 +233,7 @@ impl Launcher {
             // Re-render so the "more options" hint follows the scroll position.
             .on_scroll(cx.listener(|_, _, _, cx| cx.notify()))
             .gap_1()
-            .when(!cfg!(target_os = "windows"), |navigation| navigation.child(
+            .when(!crate::platform::OWN_TITLEBAR, |navigation| navigation.child(
                 div()
                     .flex()
                     .items_center()
@@ -369,7 +369,9 @@ impl Launcher {
             }))
             .flex()
             .flex_col()
-            .w(px(crate::ui::typography::grow(220.)))
+            .w(px(crate::ui::typography::grow(
+                crate::platform::SIDEBAR_WIDTH,
+            )))
             .h_full()
             .flex_shrink_0()
             .bg(rgb(palette.panel))

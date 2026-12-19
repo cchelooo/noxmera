@@ -566,7 +566,7 @@ impl Render for XaeroSettings {
                 },
             ));
         root = root
-            .when(!cfg!(target_os = "windows"), |root| root.child(div().text_size(crate::ui::typography::xl()).child(crate::i18n::text(cx, "Xaero's Settings"))))
+            .when(!crate::platform::OWN_TITLEBAR, |root| root.child(div().text_size(crate::ui::typography::xl()).child(crate::i18n::text(cx, "Xaero's Settings"))))
             .child(crate::sync::layout::header(cx))
             .child(self.zones.options(crate::sync::live::options(crate::sync::live::hinted(checkbox("xaero-future", crate::i18n::text(cx, "Apply to new instances"), self.profile.enabled, self.busy,
                 |this, _, cx| { this.profile.enabled = !this.profile.enabled; cx.notify(); }, cx), crate::sync::live::new_hint(cx)), crate::sync::live::hinted(checkbox("xaero-existing", crate::i18n::text(cx, "Apply to already created instances"), self.apply_existing, self.busy,

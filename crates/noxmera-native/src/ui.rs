@@ -20,7 +20,7 @@ pub(crate) mod progress;
 pub(crate) mod scrollbars;
 pub(crate) mod select;
 pub(crate) mod step_slider;
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 pub(crate) mod titlebar;
 pub(crate) mod tooltip;
 pub(crate) mod typography;

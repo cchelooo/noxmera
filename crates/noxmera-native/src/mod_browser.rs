@@ -988,7 +988,7 @@ impl ModBrowser {
                 window_min_size: Some(gpui::size(gpui::px(480.), gpui::px(300.))),
                 window_bounds: Some(gpui::WindowBounds::Windowed(bounds)),
                 titlebar: Some(gpui::TitlebarOptions {
-                    appears_transparent: cfg!(target_os = "windows"),
+                    appears_transparent: crate::platform::OWN_TITLEBAR,
                     title: Some(crate::i18n::text(cx, "Confirmar descarga")),
                     ..Default::default()
                 }),

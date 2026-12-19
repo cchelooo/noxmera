@@ -223,6 +223,18 @@ fn apply(cx: &mut App) {
     cx.global_mut::<ShortcutState>().bound = used;
 }
 
+/// The key a configurable shortcut has now, as the person reads it ("Cmd+Enter").
+pub fn shown(id: &str, english: bool, cx: &App) -> Option<String> {
+    let changes = cx
+        .try_global::<ShortcutState>()
+        .map(|state| state.changes.clone())
+        .unwrap_or_default();
+    shortcuts::effective(&changes)
+        .into_iter()
+        .find(|(definition, _)| definition.id == id)
+        .map(|(_, key)| display(&key, english))
+}
+
 /// Load the saved shortcuts and bind them (startup).
 pub fn init(paths: &noxmera_core::LauncherPaths, cx: &mut App) {
     let store = ShortcutStore::new(paths);

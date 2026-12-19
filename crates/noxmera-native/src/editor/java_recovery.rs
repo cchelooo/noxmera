@@ -151,7 +151,7 @@ impl InstanceEditor {
                 window_min_size: Some(gpui::size(px(640.), px(440.))),
                 titlebar: Some(gpui::TitlebarOptions {
                     title: Some(title.into()),
-                    appears_transparent: cfg!(target_os = "windows"),
+                    appears_transparent: crate::platform::OWN_TITLEBAR,
                     ..Default::default()
                 }),
                 ..Default::default()

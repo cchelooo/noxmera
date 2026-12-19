@@ -448,7 +448,7 @@ impl JavaManager {
                 window_min_size: Some(gpui::size(px(640.), px(440.))),
                 titlebar: Some(gpui::TitlebarOptions {
                     title: Some(title),
-                    appears_transparent: cfg!(target_os = "windows"),
+                    appears_transparent: crate::platform::OWN_TITLEBAR,
                     ..Default::default()
                 }),
                 ..Default::default()
@@ -1087,7 +1087,7 @@ impl Render for JavaManager {
             });
         if self.page == Page::Download {
             root = root
-                .when(!cfg!(target_os = "windows"), |root| {
+                .when(!crate::platform::OWN_TITLEBAR, |root| {
                     root.child(div().text_size(crate::ui::typography::xl()).child(tr(
                         cx,
                         "Download Java",

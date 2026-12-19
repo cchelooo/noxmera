@@ -535,25 +535,26 @@ fn main_window_shortcuts_switch_sections_and_respect_open_dialogs(cx: &mut gpui:
         .unwrap()
     };
     // Not Ctrl+5: opening Global refreshes it over the network runtime, whose
-    // wake-up from another thread trips GPUI's test scheduler.
+    // wake-up from another thread trips GPUI's test scheduler. "secondary" is Ctrl,
+    // or Cmd on macOS, as the launcher binds them.
     for (keys, expected) in [
-        ("ctrl-7", "sync"),
-        ("ctrl-6", "import"),
-        ("ctrl-1", "instances"),
-        ("ctrl-i", "import"),
+        ("secondary-7", "sync"),
+        ("secondary-6", "import"),
+        ("secondary-1", "instances"),
+        ("secondary-i", "import"),
     ] {
         cx.simulate_keystrokes(view.into(), keys);
         cx.run_until_parked();
         assert_eq!(screen(cx), expected, "{keys}");
     }
     // Ctrl+N opens creation; while it is open, other shortcuts do nothing.
-    cx.simulate_keystrokes(view.into(), "ctrl-n");
+    cx.simulate_keystrokes(view.into(), "secondary-n");
     cx.run_until_parked();
     assert!(
         view.read_with(cx, |this, _| this.creation.is_some())
             .unwrap()
     );
-    cx.simulate_keystrokes(view.into(), "ctrl-7");
+    cx.simulate_keystrokes(view.into(), "secondary-7");
     cx.run_until_parked();
     assert_eq!(screen(cx), "import");
     // No instances: Ctrl+L / Ctrl+E have nothing to act on.
@@ -563,7 +564,7 @@ fn main_window_shortcuts_switch_sections_and_respect_open_dialogs(cx: &mut gpui:
         cx.notify();
     })
     .unwrap();
-    cx.simulate_keystrokes(view.into(), "ctrl-l ctrl-e f5");
+    cx.simulate_keystrokes(view.into(), "secondary-l secondary-e f5");
     cx.run_until_parked();
 }
 #[gpui::test]

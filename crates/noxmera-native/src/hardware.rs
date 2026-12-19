@@ -72,7 +72,11 @@ impl Hardware {
         {
             windows_impl::detect()
         }
-        #[cfg(not(target_os = "windows"))]
+        #[cfg(target_os = "macos")]
+        {
+            mac_impl::detect()
+        }
+        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
         Self::default()
     }
 
@@ -143,6 +147,134 @@ impl Hardware {
 
     pub fn has_details(&self) -> bool {
         !self.cpus.is_empty() || !self.gpus.is_empty() || self.memory_bytes.is_some()
+    }
+}
+
+/// macOS: the processor, cores and memory from `sysctl`; the graphics from
+/// `system_profiler` (only each adapter's model and memory are read from it).
+#[cfg(target_os = "macos")]
+mod mac_impl {
+    use super::{Adapter, Hardware};
+
+    pub(super) fn detect() -> Hardware {
+        let cpus: Vec<String> = text(c"machdep.cpu.brand_string").into_iter().collect();
+        let mut gpus = graphics();
+        // Apple silicon draws with the chip itself, named like the processor.
+        if gpus.is_empty()
+            && let Some(chip) = cpus.first().filter(|name| name.starts_with("Apple"))
+        {
+            gpus.push(Adapter {
+                name: chip.clone(),
+                ..Default::default()
+            });
+        }
+        Hardware {
+            cpus,
+            cores: number(c"hw.physicalcpu")
+                .and_then(|cores| u32::try_from(cores).ok())
+                .filter(|cores| *cores > 0),
+            gpus,
+            memory_bytes: number(c"hw.memsize").filter(|bytes| *bytes > 0),
+        }
+    }
+
+    fn number(name: &std::ffi::CStr) -> Option<u64> {
+        let mut value: u64 = 0;
+        let mut length = std::mem::size_of::<u64>();
+        // SAFETY: a NUL-terminated name and an output buffer of the size passed.
+        let status = unsafe {
+            libc::sysctlbyname(
+                name.as_ptr(),
+                (&raw mut value).cast(),
+                &mut length,
+                std::ptr::null_mut(),
+                0,
+            )
+        };
+        // Some values are 32-bit; the buffer starts zeroed and is little-endian.
+        (status == 0 && (length == 4 || length == 8)).then_some(value)
+    }
+
+    fn text(name: &std::ffi::CStr) -> Option<String> {
+        let mut length = 0;
+        // SAFETY: a null buffer asks only for the length.
+        let status = unsafe {
+            libc::sysctlbyname(
+                name.as_ptr(),
+                std::ptr::null_mut(),
+                &mut length,
+                std::ptr::null_mut(),
+                0,
+            )
+        };
+        if status != 0 || length == 0 || length > 1024 {
+            return None;
+        }
+        let mut buffer = vec![0u8; length];
+        // SAFETY: the buffer is as long as the length passed.
+        let status = unsafe {
+            libc::sysctlbyname(
+                name.as_ptr(),
+                buffer.as_mut_ptr().cast(),
+                &mut length,
+                std::ptr::null_mut(),
+                0,
+            )
+        };
+        if status != 0 {
+            return None;
+        }
+        buffer.truncate(length);
+        let text = String::from_utf8_lossy(&buffer)
+            .trim_end_matches('\0')
+            .trim()
+            .to_owned();
+        (!text.is_empty()).then_some(text)
+    }
+
+    fn graphics() -> Vec<Adapter> {
+        let Ok(output) = std::process::Command::new("/usr/sbin/system_profiler")
+            .args(["SPDisplaysDataType", "-json"])
+            .output()
+        else {
+            return vec![];
+        };
+        if !output.status.success() {
+            return vec![];
+        }
+        adapters(&output.stdout)
+    }
+
+    pub(super) fn adapters(json: &[u8]) -> Vec<Adapter> {
+        let Ok(value) = serde_json::from_slice::<serde_json::Value>(json) else {
+            return vec![];
+        };
+        value["SPDisplaysDataType"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|entry| {
+                let name = entry["sppci_model"].as_str()?.trim();
+                // "1536 MB" or "8 GB" on Intel and AMD Macs; Apple silicon has none.
+                let memory_bytes = ["spdisplays_vram", "spdisplays_vram_shared"]
+                    .iter()
+                    .find_map(|key| entry[*key].as_str())
+                    .and_then(|text| {
+                        let (amount, unit) = text.trim().split_once(' ')?;
+                        let amount: u64 = amount.parse().ok()?;
+                        match unit {
+                            "MB" => Some(amount << 20),
+                            "GB" => Some(amount << 30),
+                            _ => None,
+                        }
+                    });
+                (!name.is_empty()).then(|| Adapter {
+                    name: name.to_owned(),
+                    memory_bytes,
+                    ..Default::default()
+                })
+            })
+            .collect()
     }
 }
 
@@ -291,8 +423,29 @@ mod tests {
         assert!(Hardware::load(root.path()).is_none());
     }
 
+    #[cfg(target_os = "macos")]
     #[test]
-    #[ignore = "reads this computer through WMI"]
+    fn mac_graphics_keep_model_and_memory_only() {
+        let json = br#"{"SPDisplaysDataType":[
+            {"_name":"Apple M5","sppci_model":"Apple M5","sppci_cores":"8",
+             "spdisplays_ndrvs":[{"_name":"Color LCD","_spdisplays_display-serial-number":"x"}]},
+            {"sppci_model":"AMD Radeon Pro 5500M","spdisplays_vram":"8 GB"},
+            {"sppci_model":"Intel UHD Graphics 630","spdisplays_vram_shared":"1536 MB"},
+            {"_name":"no model"}]}"#;
+        let adapters = mac_impl::adapters(json);
+        let names: Vec<_> = adapters.iter().map(|a| a.name.as_str()).collect();
+        assert_eq!(
+            names,
+            ["Apple M5", "AMD Radeon Pro 5500M", "Intel UHD Graphics 630"]
+        );
+        assert_eq!(adapters[0].memory_bytes, None);
+        assert_eq!(adapters[1].memory_bytes, Some(8 << 30));
+        assert_eq!(adapters[2].memory_bytes, Some(1536 << 20));
+        assert!(mac_impl::adapters(b"not json").is_empty());
+    }
+
+    #[test]
+    #[ignore = "reads this computer (WMI on Windows, sysctl and system_profiler on macOS)"]
     fn live_reads_this_device_once_and_saves_it() {
         let root = tempfile::tempdir().unwrap();
         let read = Hardware::read_once(root.path());

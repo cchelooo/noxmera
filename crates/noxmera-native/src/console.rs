@@ -340,7 +340,7 @@ impl Render for Console {
             .flex()
             .flex_col()
             .gap_3()
-            .when(!cfg!(target_os = "windows"), |view| {
+            .when(!crate::platform::OWN_TITLEBAR, |view| {
                 view.child(
                     div()
                         .min_w_0()
