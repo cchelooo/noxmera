@@ -6,12 +6,12 @@ use crate::{
     network,
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
-use image::{ImageReader, Limits, RgbaImage};
+use image::RgbaImage;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File},
-    io::{Cursor, Read, Write},
+    io::{Read, Write},
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -299,14 +299,7 @@ fn decode_png(bytes: &[u8]) -> Result<RgbaImage, String> {
     if bytes.len() > MAX_PNG {
         return Err("Skin PNG exceeds 128 KiB".into());
     }
-    let mut reader = ImageReader::with_format(Cursor::new(bytes), image::ImageFormat::Png);
-    let mut limits = Limits::default();
-    limits.max_image_width = Some(64);
-    limits.max_image_height = Some(64);
-    limits.max_alloc = Some(64 * 64 * 16);
-    reader.limits(limits);
-    reader
-        .decode()
+    crate::png::decode(bytes, 64, 64, 64 * 64 * 16)
         .map(|i| i.into_rgba8())
         .map_err(|_| "Invalid skin PNG (expected 64×64 or 64×32)".to_string())
 }
@@ -612,7 +605,7 @@ async fn apply_changes(
 mod tests {
     use super::*;
     fn png(w: u32, h: u32) -> Vec<u8> {
-        let mut out = Cursor::new(Vec::new());
+        let mut out = std::io::Cursor::new(Vec::new());
         RgbaImage::new(w, h)
             .write_to(&mut out, image::ImageFormat::Png)
             .unwrap();

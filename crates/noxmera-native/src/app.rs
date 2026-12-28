@@ -1,3 +1,4 @@
+//! The main window: the instance library and the screens opened from its sidebar.
 use crate::editor::InstanceEditor;
 use crate::ui::scrollbars::ScrollbarExt as _;
 use crate::{

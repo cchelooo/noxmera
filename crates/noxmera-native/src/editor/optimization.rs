@@ -1,3 +1,4 @@
+//! The Optimization page: suggests performance mods for this computer and installs them.
 use super::{InstanceEditor, settings_view::tr};
 use crate::{hardware::Hardware, images, ui::button::button, ui::panels as form};
 use futures::{StreamExt, stream};
@@ -5,8 +6,7 @@ use gpui::{App, Context, Div, RenderImage, SharedString, Task, div, prelude::*, 
 use noxmera_core::{
     mod_catalog::{self, CatalogApi, ChosenMod, Compatibility, InstallPlan, Provider, Release},
     mods::{
-        InstalledModIds, Leaving, ModStore, OptimizationChange, is_enabled,
-        review::fabric_version_matches,
+        InstalledModIds, Leaving, ModChange, ModStore, is_enabled, review::fabric_version_matches,
     },
 };
 use std::{collections::HashMap, sync::Arc};
@@ -46,7 +46,7 @@ struct Suggestions {
     rows: Vec<Suggestion>,
     unavailable: bool,
     /// The newest change that can be undone.
-    change: Option<OptimizationChange>,
+    change: Option<ModChange>,
     /// Installed from a catalog modpack / linked to a Global instance.
     modpack: bool,
     linked: bool,
@@ -274,7 +274,7 @@ impl InstanceEditor {
                     } else {
                         MoreCullingSetup::Latest
                     };
-                    let change = scan.last_optimization().unwrap_or_else(|error| {
+                    let change = scan.last_change().unwrap_or_else(|error| {
                         log::warn!("Optimization history: {error}");
                         None
                     });

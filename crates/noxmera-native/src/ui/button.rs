@@ -29,6 +29,15 @@ pub fn compact_button<T: 'static>(
 ) -> Stateful<Div> {
     compact(button(id, label, disabled, action, cx))
 }
+pub fn compact_accent_button<T: 'static>(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    disabled: bool,
+    action: impl Fn(&mut T, &mut Window, &mut Context<T>) + 'static,
+    cx: &mut Context<T>,
+) -> Stateful<Div> {
+    compact(accent_button(id, label, disabled, action, cx))
+}
 fn compact(button: Stateful<Div>) -> Stateful<Div> {
     button
         .h(px(COMPACT_HEIGHT))
@@ -213,8 +222,21 @@ pub fn checkbox<T: 'static>(
     action: impl Fn(&mut T, &mut Window, &mut Context<T>) + 'static,
     cx: &mut Context<T>,
 ) -> Stateful<Div> {
-    let palette = crate::theme::palette(cx);
     let label = label.into();
+    checkbox_with(id, label.clone(), label, checked, disabled, action, cx)
+}
+
+/// A checkbox that shows `content`, such as an icon and a name; `label` is what it is called.
+pub fn checkbox_with<T: 'static>(
+    id: impl Into<ElementId>,
+    label: SharedString,
+    content: impl IntoElement,
+    checked: bool,
+    disabled: bool,
+    action: impl Fn(&mut T, &mut Window, &mut Context<T>) + 'static,
+    cx: &mut Context<T>,
+) -> Stateful<Div> {
+    let palette = crate::theme::palette(cx);
     control(id, label.clone(), disabled, action, cx)
         .role(Role::CheckBox)
         .aria_label(label.clone())
@@ -257,5 +279,5 @@ pub fn checkbox<T: 'static>(
                 .line_height(crate::ui::typography::text(18.))
                 .child(if checked { "✓" } else { "" }),
         )
-        .child(label)
+        .child(content)
 }

@@ -1,5 +1,6 @@
 //! Instance-specific native download dialog. Holds one page, one description and a small queue.
 mod curseforge;
+mod decision;
 mod details;
 mod explorer;
 mod filters;
@@ -19,6 +20,7 @@ use crate::{
     ui::input::TextInput,
     ui::select::{Marks, OptionItem, Select, Selection},
 };
+pub(crate) use decision::{change_line, sections_panel};
 use explorer::Explorer;
 use filters::CatalogFilters;
 use futures::{StreamExt, stream};
@@ -31,17 +33,20 @@ use noxmera_core::{
     content::ContentKind,
     game::GameLauncher,
     mod_catalog::{
-        self, BrowseCompatibility, BrowseType, CatalogApi, ChosenMod, Compatibility, Details,
-        DownloadControl, DownloadProgress, InstallPlan, MAX_MODS, ModKey, PAGE_SIZE, Project,
-        Provider, Release, SortOrder,
+        self, BrowseCompatibility, BrowseType, CatalogApi, ChosenMod, Compatibility, Decision,
+        Details, DownloadControl, DownloadProgress, InstallPlan, MAX_MODS, ModKey, Outcome,
+        PAGE_SIZE, Project, Provider, Release, SortOrder,
     },
 };
+pub(crate) use review::replacement_notes;
 use std::{collections::HashMap, future::Future, sync::Arc};
+pub(crate) use view::progress_label;
 mod review;
 use review::DownloadReview;
 pub enum BrowserEvent {
     Cancelled,
-    Installed(usize),
+    /// Files installed, and the change of the mods that can be undone.
+    Installed(usize, Option<u32>),
 }
 struct Row {
     project: Project,
@@ -128,6 +133,10 @@ pub struct ModBrowser {
     plan_icon_task: Option<Task<()>>,
     version_names: HashMap<ModKey, String>,
     plan: Option<InstallPlan>,
+    /// The downloaded plan would break something: what to do is up to the player.
+    decision: Option<Box<Decision>>,
+    /// Explore: the instance and the change its last install can undo.
+    undo: Option<(String, u32)>,
     status: Option<String>,
     pack_success: Option<String>,
     search_task: Option<Task<()>>,
@@ -335,6 +344,8 @@ impl ModBrowser {
             plan_icon_task: None,
             version_names: HashMap::new(),
             plan: None,
+            decision: None,
+            undo: None,
             status: None,
             pack_success: None,
             search_task: None,
@@ -863,6 +874,7 @@ impl ModBrowser {
     fn prepare_plan(&mut self, clear: bool, cx: &mut Context<Self>) {
         self.planning_task = None;
         self.plan_icon_task = None;
+        self.decision = None;
         if clear {
             self.plan = None;
         }
@@ -1029,27 +1041,46 @@ impl ModBrowser {
         else {
             return;
         };
-        if plan.files.is_empty() {
+        self.install_plan(plan, cx);
+    }
+    fn install_plan(&mut self, plan: InstallPlan, cx: &mut Context<Self>) {
+        let Some(api) = self.api.clone().filter(|_| !plan.files.is_empty()) else {
             return;
-        }
+        };
         let store = self.store.clone();
         let game = self.game.clone();
+        let mods = (plan.compatibility.kind == ContentKind::Mod)
+            .then(|| noxmera_core::mods::ModStore::new(store.clone(), self.name.clone()));
+        self.decision = None;
+        self.undo = None;
         self.start_download(
-            move |control, progress| {
-                mod_catalog::install_controlled(plan, store, game, control, progress)
+            move |control, progress| async move {
+                let outcome =
+                    mod_catalog::install_reviewed(api, plan, store, game, control, progress)
+                        .await?;
+                let changed = matches!(outcome, Outcome::Installed(count, _) if count > 0);
+                let undo = match mods.filter(|_| changed) {
+                    Some(mods) => tokio::task::spawn_blocking(move || mods.last_change())
+                        .await
+                        .ok()
+                        .and_then(|change| change.ok().flatten())
+                        .map(|change| change.id),
+                    None => None,
+                };
+                Ok((outcome, undo))
             },
             |this, result, cx| match result {
-                Ok(count) => {
-                    cx.emit(BrowserEvent::Installed(count));
+                Ok((Outcome::Decide(decision), _)) => {
+                    this.status = None;
+                    this.decision = Some(decision);
+                }
+                Ok((Outcome::Installed(count, already), undo)) => {
+                    cx.emit(BrowserEvent::Installed(count, undo));
                     if this.explorer.is_some() {
+                        this.undo = undo.map(|id| (this.name.clone(), id));
                         this.reset_selection(cx);
                         this.refresh_installed(cx);
-                        this.status = Some(crate::i18n::localized_format!(
-                            cx,
-                            "Installed {count} files.",
-                            "Se instalaron {count} archivos.",
-                            count = count
-                        ));
+                        this.status = Some(decision::installed_text(count, &already, cx));
                     } else {
                         this.close_windows(cx);
                     }
@@ -1202,7 +1233,7 @@ impl ModBrowser {
             |this, result, cx| {
                 assert_eq!(this.explorer.as_ref().unwrap().kind, BrowseType::Modpack);
                 let count = result.unwrap();
-                cx.emit(BrowserEvent::Installed(count));
+                cx.emit(BrowserEvent::Installed(count, None));
             },
             cx,
         );

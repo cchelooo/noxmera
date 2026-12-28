@@ -30,6 +30,7 @@ mod java_manager;
 mod launch_ui;
 mod logo;
 mod logo_art;
+mod low_memory;
 mod memory_advice;
 mod mod_browser;
 mod mod_manager;

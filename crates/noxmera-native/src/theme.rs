@@ -1,4 +1,5 @@
-//! Semantic design tokens. Neutral surfaces; color reserved for actions and feedback.
+//! The colors of the interface, named by what they are for. Surfaces are neutral; color is
+//! kept for actions and feedback. Also the choices saved in `native-theme.json`.
 use crate::assets::IconPack;
 use gpui::{App, Global};
 use serde::{Deserialize, Serialize};
@@ -48,6 +49,7 @@ impl Language {
             Self::English => true,
             Self::Spanish => false,
             Self::System => {
+                // Asked once: this runs for every text drawn.
                 static SYSTEM: std::sync::OnceLock<Language> = std::sync::OnceLock::new();
                 *SYSTEM.get_or_init(|| Self::from_locale(sys_locale::get_locale().as_deref()))
                     == Self::English
@@ -74,7 +76,7 @@ impl Language {
         }
     }
 }
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 struct Preferences {
     mode: ThemeMode,
     #[serde(default)]
@@ -90,6 +92,7 @@ struct Preferences {
 #[serde(untagged)]
 enum SavedPreferences {
     Current(Preferences),
+    /// The first versions saved only `"dark"` or `"light"`.
     Legacy(ThemeMode),
 }
 
@@ -105,6 +108,7 @@ pub struct Palette {
     pub disabled: u32,
     pub focus: u32,
     pub selection: u32,
+    /// Catalog results already in the instance.
     pub installed_result: u32,
     pub queued_result_hover: u32,
     pub action: u32,
@@ -143,20 +147,11 @@ impl Theme {
                     SavedPreferences::Current(preferences) => preferences,
                     SavedPreferences::Legacy(mode) => Preferences {
                         mode,
-                        language: Language::default(),
-                        icon_pack: IconPack::default(),
-                        logo: LogoMode::default(),
-                        custom: None,
+                        ..Default::default()
                     },
                 }
             }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Preferences {
-                mode: ThemeMode::default(),
-                language: Language::default(),
-                icon_pack: IconPack::default(),
-                logo: LogoMode::default(),
-                custom: None,
-            },
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Preferences::default(),
             Err(_) => return Err("No se pudo leer el tema guardado".into()),
         };
         if let Some(custom) = &preferences.custom {

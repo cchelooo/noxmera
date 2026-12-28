@@ -1,3 +1,5 @@
+//! Settings → Accounts, and the account the rest of the launcher asks for. Sign-in goes
+//! through the browser, or through a code to type there if no local port can be opened.
 use crate::{
     images,
     runtime::{NetworkRuntime, Request},
@@ -25,12 +27,16 @@ struct Summary {
     seconds: Option<u64>,
 }
 struct AccountState {
+    /// The account in use; it is also in `saved`.
     summary: Option<Summary>,
+    /// What was on disk when this was read. A write that finds something else gives up,
+    /// since another window or launcher changed it.
     revision: AccountRevision,
     saved: Vec<Summary>,
     time_error: Option<String>,
 }
 struct Prompt {
+    /// Only when signing in with a code.
     code: Option<String>,
     uri: String,
     revision: AccountRevision,
@@ -50,6 +56,7 @@ pub struct Accounts {
     error: Option<String>,
     task: Option<Task<()>>,
     head_task: Option<Task<()>>,
+    /// By skin URL, so accounts with the same skin share one image.
     heads: HashMap<String, Arc<RenderImage>>,
     fallback_head: Option<Arc<RenderImage>>,
 }
@@ -144,6 +151,8 @@ impl Accounts {
         self.error.as_deref()
     }
 
+    /// Shows these accounts, frees the heads nobody uses any more and downloads the new ones
+    /// one at a time.
     fn set_current(&mut self, current: AccountState, cx: &mut Context<Self>) {
         if current.summary.is_some() {
             self.ensure_fallback_head();
@@ -215,6 +224,7 @@ impl Accounts {
             images::release(image, cx);
         }
     }
+    /// One operation at a time on the network thread. Replacing or dropping `task` cancels it.
     fn request<T: Send + 'static>(
         &mut self,
         mut request: Request<Result<T, String>>,
@@ -244,6 +254,7 @@ impl Accounts {
         }));
         cx.notify();
     }
+    /// Like [`Self::request`] for work that only touches the disk.
     fn local<T: Send + 'static>(
         &mut self,
         work: impl FnOnce() -> Result<T, String> + Send + 'static,

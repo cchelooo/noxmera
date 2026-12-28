@@ -1,3 +1,4 @@
+//! Draws the catalog: results, project page and downloads.
 use super::*;
 use crate::ui::scrollbars::ScrollbarExt as _;
 use gpui::{Div, Render, Role, div, img, px, rgb, uniform_list};
@@ -14,6 +15,48 @@ pub(super) fn compact_action(button: gpui::Stateful<Div>) -> gpui::Stateful<Div>
             crate::ui::typography::COMPACT_SIZE,
         ))
         .flex_shrink_0()
+}
+/// What a download is doing now, in one line.
+pub(crate) fn progress_label(value: &mod_catalog::DownloadProgress, cx: &gpui::App) -> String {
+    let fraction = value.fraction();
+    if value.phase == mod_catalog::DownloadPhase::Installing {
+        crate::i18n::localized_format!(
+            cx,
+            "Installing | {file} | {percent:.0}%",
+            "Instalando | {file} | {percent:.0}%",
+            file = value.file,
+            percent = fraction * 100.
+        )
+    } else if value.phase == mod_catalog::DownloadPhase::Matching {
+        crate::i18n::tr(
+            cx,
+            "Checking that all mods work together…",
+            "Comprobando que todos los mods funcionen juntos…",
+        )
+    } else if matches!(
+        value.phase,
+        mod_catalog::DownloadPhase::CheckingLocal | mod_catalog::DownloadPhase::Reusing
+    ) {
+        crate::i18n::localized_format!(
+            cx,
+            "Checking/reusing local files {index}/{count} | {file} | {percent:.0}%",
+            "Comprobando/reutilizando archivos locales {index}/{count} | {file} | {percent:.0}%",
+            index = value.file_index,
+            count = value.file_count,
+            file = value.file,
+            percent = fraction * 100.
+        )
+    } else {
+        crate::i18n::localized_format!(
+            cx,
+            "Downloading {index}/{count} | {file} | {percent:.0}%",
+            "Descargando {index}/{count} | {file} | {percent:.0}%",
+            index = value.file_index,
+            count = value.file_count,
+            file = value.file,
+            percent = fraction * 100.
+        )
+    }
 }
 impl ModBrowser {
     pub(super) fn bottom_controls(
@@ -470,38 +513,7 @@ impl ModBrowser {
         {
             crate::i18n::text(cx, "Cancelando descarga…").to_string()
         } else if let Some(value) = value {
-            if value.phase == mod_catalog::DownloadPhase::Installing {
-                crate::i18n::localized_format!(
-                    cx,
-                    "Installing | {file} | {percent:.0}%",
-                    "Instalando | {file} | {percent:.0}%",
-                    file = value.file,
-                    percent = fraction * 100.
-                )
-            } else if matches!(
-                value.phase,
-                mod_catalog::DownloadPhase::CheckingLocal | mod_catalog::DownloadPhase::Reusing
-            ) {
-                crate::i18n::localized_format!(
-                    cx,
-                    "Checking/reusing local files {index}/{count} | {file} | {percent:.0}%",
-                    "Comprobando/reutilizando archivos locales {index}/{count} | {file} | {percent:.0}%",
-                    index = value.file_index,
-                    count = value.file_count,
-                    file = value.file,
-                    percent = fraction * 100.
-                )
-            } else {
-                crate::i18n::localized_format!(
-                    cx,
-                    "Downloading {index}/{count} | {file} | {percent:.0}%",
-                    "Descargando {index}/{count} | {file} | {percent:.0}%",
-                    index = value.file_index,
-                    count = value.file_count,
-                    file = value.file,
-                    percent = fraction * 100.
-                )
-            }
+            progress_label(value, cx)
         } else {
             crate::i18n::text(cx, "Preparando descarga…").to_string()
         };
@@ -522,7 +534,7 @@ impl ModBrowser {
                         .truncate()
                         .child(label),
                 )
-                .when_some(value, |panel, value| {
+                .when_some(value.filter(|value| value.phase != mod_catalog::DownloadPhase::Matching), |panel, value| {
                     let stats = crate::i18n::localized_format!(cx,
                         "Downloaded: {downloaded:.1} MiB | Reused: {reused:.1} MiB | Total: {total:.1} MiB",
                         "Descargados: {downloaded:.1} MiB | Reutilizados: {reused:.1} MiB | Total: {total:.1} MiB",
@@ -531,7 +543,13 @@ impl ModBrowser {
                         total = value.total_bytes as f64 / 1048576.);
                     panel.child(div().id("download-progress-stats").role(Role::Label).aria_label(stats.clone()).text_size(crate::ui::typography::xs()).text_color(rgb(p.muted)).truncate().child(stats))
                 })
-                .child(crate::ui::progress::bar("download-progress-bar", Some(fraction), cx)),
+                .child(crate::ui::progress::bar(
+                    "download-progress-bar",
+                    value
+                        .is_none_or(|value| value.phase != mod_catalog::DownloadPhase::Matching)
+                        .then_some(fraction),
+                    cx,
+                )),
         )
     }
     /// A single-line status slot keeps progress from changing the action layout.

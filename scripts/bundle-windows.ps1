@@ -20,7 +20,8 @@ try {
     Copy-Item -LiteralPath 'target/x86_64-pc-windows-msvc/release/noxmera-native.exe' -Destination (Join-Path $package 'Noxmera.exe')
     # Sign before the ZIP and the installer take their copies.
     if ($Sign) { Invoke-NoxmeraAuthenticode -Signing $signing -Path (Join-Path $package 'Noxmera.exe') }
-    $signatureNote = if ($Sign) { 'Noxmera.exe y el instalador llevan firma Authenticode.' } else { 'Paquete portable sin firma Authenticode.' }
+    $signatureNotes = if ($Sign) { @('Noxmera.exe has an Authenticode signature.', 'Noxmera.exe lleva firma Authenticode.') }
+        else { @('This portable package has no Authenticode signature.', 'Este paquete portable no lleva firma Authenticode.') }
     # Noxmera itself is GPL-3.0-only; the license travels with every package.
     Copy-Item -LiteralPath 'LICENSE' -Destination (Join-Path $package 'LICENSE.txt')
     Copy-Item -LiteralPath 'vendor/gpui_platform_windows/LICENSE-APACHE' -Destination (Join-Path $package 'GPUI_LICENSE.txt')
@@ -31,11 +32,17 @@ try {
     Copy-Item -LiteralPath 'static/fonts/nunito/OFL.txt' -Destination (Join-Path $package 'Nunito_LICENSE.txt')
     Copy-Item -LiteralPath 'static/fonts/press-start-2p/OFL.txt' -Destination (Join-Path $package 'PressStart2P_LICENSE.txt')
     Set-Content -LiteralPath (Join-Path $package 'README.txt') -Encoding UTF8 -Value @"
-Noxmera Launcher - Windows x64
-Extrae el ZIP y ejecuta Noxmera.exe. Java se gestiona desde el launcher.
-Datos: %APPDATA%\Noxmera Launcher. El ZIP no incluye cuentas ni instancias.
-$signatureNote El instalador se genera por separado
-con scripts/installer-windows.ps1; ambos conservan los mismos datos del launcher.
+Noxmera Launcher - Windows x64 (portable)
+
+English
+Extract the ZIP and open Noxmera.exe. Java is managed from the launcher.
+Accounts, instances and settings are kept in %APPDATA%\Noxmera Launcher, the same
+folder the installed version uses. $($signatureNotes[0])
+
+Español
+Extrae el ZIP y abre Noxmera.exe. Java se gestiona desde el launcher.
+Las cuentas, instancias y ajustes se guardan en %APPDATA%\Noxmera Launcher, la misma
+carpeta que usa la versión instalada. $($signatureNotes[1])
 "@
     $archive = Join-Path $bundleRoot 'Noxmera-windows-x64.zip'
     Compress-Archive -LiteralPath $package -DestinationPath $archive -Force

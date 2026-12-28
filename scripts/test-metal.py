@@ -2,11 +2,11 @@
 """Test the patched Metal renderer offscreen, without opening native windows."""
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
-import tomllib
 
 
 def main():
@@ -35,9 +35,11 @@ def main():
             "cargo", "metadata", "--offline", "--manifest-path", str(manifest),
             "--features", "runtime_shaders,test-support", "--format-version", "1",
         ], env=environment, check=True, stdout=subprocess.DEVNULL)
+        # Not tomllib: the Python that ships with macOS (3.9) does not have it.
         def identities(path):
-            return {(p["name"], p["version"], p.get("source"))
-                    for p in tomllib.loads(path.read_text())["package"]}
+            packages = path.read_text().split("[[package]]")[1:]
+            return {tuple(re.findall(r'^(name|version|source) = "(.*)"$', package, re.M))
+                    for package in packages}
         extra = identities(crate / "Cargo.lock") - identities(root / "Cargo.lock")
         if extra:
             raise SystemExit(f"Metal tests introduced unlocked dependencies: {extra}")

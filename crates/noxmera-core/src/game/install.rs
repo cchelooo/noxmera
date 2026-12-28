@@ -1,3 +1,4 @@
+//! Downloads what a Minecraft version and its loader need before starting.
 use super::{Progress, arguments::*, models::*, progress::Stage};
 use crate::{Instance, LauncherPaths, network, storage::safe_relative};
 use std::{

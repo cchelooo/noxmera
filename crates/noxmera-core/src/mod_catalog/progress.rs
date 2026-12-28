@@ -74,6 +74,15 @@ impl DownloadControl {
             notified.await;
         }
     }
+    /// Waits for `work`, or drops it and answers with the abort message as soon as the
+    /// player cancels.
+    pub(crate) async fn run<T>(&self, work: impl Future<Output = T>) -> Result<T, String> {
+        tokio::select! {
+            biased;
+            () = self.cancelled() => Err(DOWNLOAD_ABORTED.into()),
+            value = work => Ok(value),
+        }
+    }
     pub(crate) fn begin_commit(&self) -> Result<(), String> {
         self.0
             .state
@@ -88,6 +97,9 @@ pub enum DownloadPhase {
     CheckingLocal,
     Reusing,
     Downloading,
+    /// Checking what the downloaded mods would break, and looking for versions that
+    /// work together.
+    Matching,
     Installing,
 }
 

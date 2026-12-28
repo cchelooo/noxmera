@@ -123,14 +123,8 @@ mod library {
             if png.len() as u64 > MAX_PNG {
                 return Err("Icon image is too large".into());
             }
-            let mut reader =
-                image::ImageReader::with_format(std::io::Cursor::new(png), image::ImageFormat::Png);
-            let mut limits = image::Limits::default();
-            limits.max_image_width = Some(128);
-            limits.max_image_height = Some(128);
-            limits.max_alloc = Some(256 * 1024);
-            reader.limits(limits);
-            let image = reader.decode().map_err(|_| "Invalid icon PNG")?;
+            let image =
+                crate::png::decode(png, 128, 128, 256 * 1024).map_err(|_| "Invalid icon PNG")?;
             if image.width() != 128 || image.height() != 128 {
                 return Err("Icon must be 128 × 128".into());
             }

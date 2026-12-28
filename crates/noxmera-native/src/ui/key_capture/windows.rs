@@ -5,6 +5,7 @@ use std::cell::{Cell, RefCell};
 use windows_sys::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, WPARAM},
     UI::{
+        Input::KeyboardAndMouse::{VK_CONTROL, VK_ESCAPE, VK_MENU, VK_SNAPSHOT},
         Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass},
         WindowsAndMessaging::*,
     },
@@ -90,13 +91,19 @@ unsafe extern "system" fn capture_message(
     let binding = match message {
         WM_KILLFOCUS | WM_NCDESTROY => Some(Captured::Cancel),
         WM_KEYDOWN | WM_SYSKEYDOWN => {
-            if wparam == 0x1b {
+            if wparam == usize::from(VK_ESCAPE) {
                 Some(Captured::Clear) // Escape unbinds, as in Minecraft.
+            } else if wparam == usize::from(VK_CONTROL) && precedes_alt_gr(hwnd, lparam) {
+                None
             } else {
                 let scan = ((lparam >> 16) & 0xff) as u16;
                 let extended = lparam & (1 << 24) != 0;
                 scan_key(scan, extended).map(|key| Captured::Key(format!("key.keyboard.{key}")))
             }
+        }
+        // Windows reports Print Screen only when it is released.
+        WM_KEYUP | WM_SYSKEYUP if wparam == usize::from(VK_SNAPSHOT) => {
+            Some(Captured::Key("key.keyboard.print.screen".into()))
         }
         WM_LBUTTONDOWN => {
             // Client coordinates, signed 16-bit each.
@@ -129,6 +136,23 @@ unsafe extern "system" fn capture_message(
         return 0;
     }
     unsafe { DefSubclassProc(hwnd, message, wparam, lparam) }
+}
+
+/// Layouts with AltGr (Spanish, German…) send a left Control right before the right Alt.
+/// GLFW skips that Control the same way: the next message is the Alt, with the same time.
+fn precedes_alt_gr(hwnd: HWND, lparam: LPARAM) -> bool {
+    if lparam & (1 << 24) != 0 {
+        return false; // The right Control is always a real key.
+    }
+    // SAFETY: MSG is plain data, and the message is only looked at, never removed.
+    unsafe {
+        let mut next: MSG = std::mem::zeroed();
+        PeekMessageW(&mut next, hwnd, WM_KEYDOWN, WM_SYSKEYDOWN, PM_NOREMOVE) != 0
+            && matches!(next.message, WM_KEYDOWN | WM_SYSKEYDOWN)
+            && next.wParam == usize::from(VK_MENU)
+            && next.lParam & (1 << 24) != 0
+            && next.time == GetMessageTime() as u32
+    }
 }
 
 // Physical PC scan codes, matching GLFW's Windows mapping independently of the
@@ -339,6 +363,41 @@ mod tests {
             assert_eq!(
                 futures::executor::block_on(receiver).unwrap(),
                 Captured::Key("key.mouse.left".into())
+            );
+            drop(capture);
+
+            // Print Screen has no key-down message.
+            let (capture, receiver) = Capture::for_hwnd(hwnd, area.clone(), 2.).unwrap();
+            SendMessageW(hwnd, WM_KEYUP, 0x2c, (0x37 << 16) | (1 << 24));
+            assert_eq!(
+                futures::executor::block_on(receiver).unwrap(),
+                Captured::Key("key.keyboard.print.screen".into())
+            );
+            drop(capture);
+
+            // AltGr arrives as left Control and right Alt with the same time. Two posts can
+            // fall on different clock ticks, so try until they share one.
+            let (control, alt) = (0x1d << 16, (0x38 << 16) | (1 << 24));
+            let captured = (0..50)
+                .map(|_| {
+                    let (capture, receiver) = Capture::for_hwnd(hwnd, area.clone(), 2.).unwrap();
+                    PostMessageW(hwnd, WM_KEYDOWN, 0x11, control);
+                    PostMessageW(hwnd, WM_KEYDOWN, 0x12, alt);
+                    let mut message = std::mem::zeroed();
+                    while PeekMessageW(&mut message, hwnd, 0, 0, PM_REMOVE) != 0 {
+                        DispatchMessageW(&message);
+                    }
+                    drop(capture);
+                    futures::executor::block_on(receiver).unwrap()
+                })
+                .find(|key| *key == Captured::Key("key.keyboard.right.alt".into()));
+            assert!(captured.is_some());
+            // A Control on its own is still a key.
+            let (capture, receiver) = Capture::for_hwnd(hwnd, area.clone(), 2.).unwrap();
+            SendMessageW(hwnd, WM_KEYDOWN, 0x11, control);
+            assert_eq!(
+                futures::executor::block_on(receiver).unwrap(),
+                Captured::Key("key.keyboard.left.control".into())
             );
             drop(capture);
 

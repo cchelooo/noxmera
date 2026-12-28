@@ -49,6 +49,8 @@ pub mod paths;
 #[cfg(feature = "network")]
 pub mod personal_sync;
 pub mod playtime;
+#[cfg(feature = "network")]
+pub mod png;
 #[cfg(feature = "mods")]
 pub mod recipe_settings;
 pub mod search;
@@ -77,6 +79,8 @@ pub use paths::LauncherPaths;
 
 #[cfg(feature = "network")]
 mod instance_files;
+#[cfg(feature = "network")]
+pub mod last_good;
 #[cfg(feature = "mods")]
 pub mod schematics;
 #[cfg(feature = "network")]

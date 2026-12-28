@@ -1,3 +1,6 @@
+//! The Settings section of an instance: its tabs, and the General and Java pages. A group left
+//! as `None` in [`LaunchSettings`] follows the launcher's own settings, which are what the
+//! page shows, greyed out, until "Customize" is checked.
 use super::*;
 use crate::{ui::button::checkbox, ui::panels as form};
 use gpui::{SharedString, Stateful};
@@ -28,6 +31,8 @@ impl InstanceEditor {
             });
         }));
     }
+    /// The "Customize" box of a group: 0 is the game window, 1 the console, 2 the game time
+    /// and 3 the Java arguments. Checking it starts from the launcher's values.
     fn override_control(
         &self,
         index: usize,
@@ -169,7 +174,7 @@ impl InstanceEditor {
             }),
         )
     }
-    fn show_settings_page(&mut self, page: SettingsPage, cx: &mut Context<Self>) {
+    pub(super) fn show_settings_page(&mut self, page: SettingsPage, cx: &mut Context<Self>) {
         self.settings_page = page;
         self.settings_scroll = gpui::ScrollHandle::new();
         if page == SettingsPage::Optimization {
@@ -297,6 +302,7 @@ impl InstanceEditor {
                 |settings| {
                     let window = settings.game_window.as_mut().unwrap();
                     window.hide_launcher = !window.hide_launcher;
+                    // Minimizing and closing exclude each other.
                     window.close_launcher &= !window.hide_launcher;
                 },
                 cx,

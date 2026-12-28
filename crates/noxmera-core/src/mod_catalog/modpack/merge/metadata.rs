@@ -1,3 +1,4 @@
+//! What a JAR declares about its mods, including the JARs nested inside it.
 use super::{err, ranges::Range};
 use crate::{mod_catalog::DownloadControl, mods};
 use serde_json::Value;

@@ -27,6 +27,10 @@ $null = New-Item -ItemType Directory -Force "$root/instances/Smoke"
 [IO.File]::WriteAllText("$root/launcher-settings.json", '{"check_updates":false}')
 [IO.File]::WriteAllText("$root/native-theme.json", '{"mode":"dark","language":"english","logo":"color"}')
 [IO.File]::WriteAllText("$root/instances/Smoke/instance.json", '{"name":"Smoke","version":"1.21.1","group":"ungrouped","loader":"fabric","loaderVersion":"0.16.9"}')
+# A mod that needs another one: its instance has a conflict to show.
+$null = New-Item -ItemType Directory -Force "$root/instances/Smoke/mods", "$root/jar"
+[IO.File]::WriteAllText("$root/jar/fabric.mod.json", '{"schemaVersion":1,"id":"smoke","version":"1.0.0","depends":{"smoke-missing":"*"}}')
+[IO.Compression.ZipFile]::CreateFromDirectory("$root/jar", "$root/instances/Smoke/mods/smoke.jar")
 $env:NOXMERA_DATA_DIR = $root
 $p = $null; $script:bad = @(); $script:good = 0
 function Windows { [S]::All($p.Id) }
@@ -59,6 +63,7 @@ function Expect-One([string]$Label, [scriptblock]$Open) {
     else { $script:good++; Write-Host "ok  $Label -> '$($new[0].Value)'" }
     return $new[0].Key
 }
+function Place([IntPtr]$H) { $r = New-Object S+R; $null = [S]::GetWindowRect($H, [ref]$r); "$($r.L),$($r.T),$($r.Rr),$($r.B)" }
 function Close([IntPtr]$H) { $null = [S]::PostMessage($H, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep -Milliseconds 500 }
 function Menu([IntPtr]$H) { $c = Find $H 'Smoke'; $r = $c.Current.BoundingRectangle; $o = New-Object S+R; $null = [S]::GetWindowRect($H, [ref]$o); [S]::Click($H, [int]($r.X + $r.Width / 2 - $o.L), [int]($r.Y + $r.Height / 2 - $o.T), $true); Start-Sleep -Milliseconds 400 }
 try {
@@ -73,7 +78,11 @@ try {
         $k = Expect-One 'Keyboard shortcuts' { $null = Press $s 'Keyboard shortcuts' 2 }; if ($k -ne [IntPtr]::Zero) { Close $k }
         $null = Press $s 'Java'; Start-Sleep 1; $null = Press $s 'Installations'; Start-Sleep 1
         $j = Expect-One 'Download Java' { $null = Press $s 'Download Java' 2 }; if ($j -ne [IntPtr]::Zero) { Close $j }
-        Close $s
+        # It opens where it was closed, and as big.
+        $null = [S]::SetWindowPos($s, [IntPtr]::Zero, 90, 70, 860, 620, 0x14); Start-Sleep -Milliseconds 500
+        $was = Place $s; Close $s
+        $s = Expect-One 'Settings again' { $null = Press $m 'Settings' 1 }
+        if ($s -ne [IntPtr]::Zero) { if ((Place $s) -ne $was) { $script:bad += "Settings was closed at $was and opened at $(Place $s)" }; Close $s }
     }
     # The instance's windows.
     foreach ($item in 'Change icon', 'Share link', 'Edit') {
@@ -84,6 +93,7 @@ try {
         if (@(Windows).Count -ne $count -and $item -ne 'Share link') { $script:bad += "$item opened again -> $(@(Windows).Count - $count) extra" }
         if ($item -eq 'Edit') {
             $null = Press $w 'Mods'; Start-Sleep 1
+            $c = Expect-One 'Conflicts' { $null = Press $w 'See conflicts' 2 }; if ($c -ne [IntPtr]::Zero) { Close $c }
             $d = Expect-One 'Download mods' { $null = Press $w 'Download' 2 }; if ($d -ne [IntPtr]::Zero) { Close $d }
         }
         foreach ($x in @(Windows | Where-Object Key -NE $m)) { Close $x.Key }

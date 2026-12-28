@@ -1,4 +1,4 @@
-//! Validación de nombres y rutas externas antes de acceder a los datos del launcher.
+//! Checks on names and paths that come from outside, before they touch the launcher's data.
 use std::path::{Path, PathBuf};
 
 pub fn validate_name(name: &str) -> Result<(), String> {

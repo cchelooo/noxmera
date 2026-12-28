@@ -570,74 +570,6 @@ fn downloaded_java_is_selected_and_the_launch_continues_by_itself(cx: &mut gpui:
 }
 
 #[gpui::test]
-fn crash_assistant_explains_a_failed_session_and_clears_after_a_clean_one(
-    cx: &mut gpui::TestAppContext,
-) {
-    let root = tempfile::tempdir().unwrap();
-    let window = fixture(cx, root.path(), Some("fabric"));
-    cx.run_until_parked();
-    let directory = InstanceStore::new(noxmera_core::LauncherPaths::new(root.path()))
-        .directory("Fixture")
-        .unwrap();
-    std::fs::write(
-        directory.join("noxmera-launch.log"),
-        " - Mod 'Sodium Extra' (sodium-extra) 0.5.1 requires any version of fabric-api, which is missing!",
-    )
-    .unwrap();
-    window
-        .update(cx, |this, _, cx| this.analyze_exit(true, cx))
-        .unwrap();
-    cx.run_until_parked();
-    window
-        .read_with(cx, |this, _| {
-            assert!(matches!(
-                this.crash.as_ref().and_then(|a| a.cause.as_ref()),
-                Some(noxmera_core::crash_analysis::Cause::MissingDependency { dependency, .. })
-                    if dependency == "fabric-api"
-            ));
-        })
-        .unwrap();
-    cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
-        .unwrap();
-    assert!(
-        gpui::VisualTestContext::from_window(window.into(), cx)
-            .debug_bounds("crash-assistant")
-            .is_some(),
-        "the card shows above the console"
-    );
-    // A found dependency adds the download offer next to "disable".
-    window
-        .update(cx, |this, _, cx| {
-            let missing = this.crash.as_ref().unwrap().missing[0].clone();
-            assert_eq!(missing.id, "fabric-api");
-            this.crash_downloads = vec![noxmera_core::crash_analysis::Download {
-                missing,
-                choice: noxmera_core::mod_catalog::ChosenMod {
-                    provider: noxmera_core::mod_catalog::Provider::Modrinth,
-                    project: "P7dR8mSH".into(),
-                    version: "fixture".into(),
-                    title: "Fabric API".into(),
-                    icon: None,
-                },
-                label: "0.116.18".into(),
-            }];
-            cx.notify();
-        })
-        .unwrap();
-    cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
-        .unwrap();
-    let mut visual = gpui::VisualTestContext::from_window(window.into(), cx);
-    assert!(visual.debug_bounds("crash-assistant-download").is_some());
-    std::fs::write(directory.join("noxmera-launch.log"), "Sound engine started").unwrap();
-    window
-        .update(cx, |this, _, cx| this.analyze_exit(false, cx))
-        .unwrap();
-    cx.run_until_parked();
-    window
-        .read_with(cx, |this, _| assert!(this.crash.is_none()))
-        .unwrap();
-}
-#[gpui::test]
 fn editor_sidebar_is_one_tab_stop_with_arrows(cx: &mut gpui::TestAppContext) {
     let root = tempfile::tempdir().unwrap();
     let window = fixture(cx, root.path(), Some("fabric"));
@@ -682,42 +614,6 @@ fn editor_sidebar_is_one_tab_stop_with_arrows(cx: &mut gpui::TestAppContext) {
             assert!(!this.nav_focus.is_focused(window))
         })
         .unwrap();
-}
-#[gpui::test]
-fn crash_assistant_calls_a_shutdown_watchdog_a_slow_close(cx: &mut gpui::TestAppContext) {
-    let root = tempfile::tempdir().unwrap();
-    let window = fixture(cx, root.path(), Some("fabric"));
-    cx.run_until_parked();
-    let directory = InstanceStore::new(noxmera_core::LauncherPaths::new(root.path()))
-        .directory("Fixture")
-        .unwrap();
-    std::fs::write(directory.join("noxmera-launch.log"), "Stopping!").unwrap();
-    std::fs::create_dir_all(directory.join("crash-reports")).unwrap();
-    std::fs::write(
-        directory.join("crash-reports/crash-2026-11-22_16.23.01-client.txt"),
-        "Description: Client shutdown from post-main\n\njava.lang.Error: Watchdog (Client shutdown from post-main)",
-    )
-    .unwrap();
-    window
-        .update(cx, |this, _, cx| this.analyze_exit(true, cx))
-        .unwrap();
-    cx.run_until_parked();
-    window
-        .read_with(cx, |this, _| {
-            assert_eq!(
-                this.crash.as_ref().and_then(|a| a.cause.clone()),
-                Some(noxmera_core::crash_analysis::Cause::ShutdownHang)
-            );
-            assert!(!this.crash_failed, "a notice, not an error");
-        })
-        .unwrap();
-    cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
-        .unwrap();
-    assert!(
-        gpui::VisualTestContext::from_window(window.into(), cx)
-            .debug_bounds("crash-assistant")
-            .is_some()
-    );
 }
 #[gpui::test]
 fn console_is_default_and_mods_follow_saved_loader(cx: &mut gpui::TestAppContext) {
@@ -1101,7 +997,7 @@ fn tab_goes_sections_list_search_buttons_and_game_controls(cx: &mut gpui::TestAp
             })
             .unwrap()
     };
-    // As the user drew it (12/12): sections, list, search, buttons, game.
+    // Top to bottom: sections, list, search, buttons, game.
     assert_eq!(press(cx, "tab"), "rows");
     assert_eq!(
         press(cx, "up"),

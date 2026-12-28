@@ -56,8 +56,9 @@ impl UploadPool {
         self.control.check()
     }
     async fn complete_one(&mut self) -> Result<(), String> {
-        let result = tokio::select! {biased;_=self.control.cancelled()=>return Err(crate::mod_catalog::DOWNLOAD_ABORTED.into()),result=self.jobs.join_next()=>result};
-        result
+        self.control
+            .run(self.jobs.join_next())
+            .await?
             .ok_or("Missing Global upload worker")?
             .map_err(|_| "Global upload worker failed".to_owned())?
     }

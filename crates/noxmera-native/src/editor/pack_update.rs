@@ -1,3 +1,5 @@
+//! "Check update" of an instance made from a modpack, and its window: the new version, the
+//! files CurseForge wants downloaded by hand, and the list of changes to accept.
 use super::{InstanceEditor, NetworkRuntime, Section, settings_view::tr};
 use crate::ui::scrollbars::ScrollbarExt as _;
 use crate::{theme, ui::button::button, ui::panels as form};
@@ -41,6 +43,7 @@ impl InstanceEditor {
         if self.busy {
             return;
         }
+        // One window per editor: bring back the open one.
         if self.pack_update_window.take().is_some_and(|window| {
             if window
                 .update(cx, |_, window, _| window.activate_window())
@@ -168,12 +171,14 @@ impl PackUpdateWindow {
             if let Some(control) = this.control.take() {
                 control.abort();
             }
+            // Its workspace has the whole new pack in it: delete it off the UI thread.
             let stage = std::mem::replace(&mut this.stage, Stage::Done);
             cx.background_executor()
                 .spawn(async move { drop(stage) })
                 .detach();
         })
         .detach();
+        // Applying needs Minecraft closed, so the button follows it.
         let mut changes = game.subscribe();
         let state_task = cx.spawn(async move |this, cx| {
             while changes.changed().await.is_ok() {
@@ -199,6 +204,8 @@ impl PackUpdateWindow {
         }
     }
 
+    /// `work` answers with the next stage, and with an error to show in it if there is one
+    /// (a wrong file picked by hand keeps the ones already accepted).
     fn start_preparation<F>(
         &mut self,
         work: impl FnOnce(DownloadControl) -> F,
@@ -336,6 +343,7 @@ impl PackUpdateWindow {
             .await
             .map_err(|_| "No se pudo guardar la actualización")?
         });
+        // Detached: once the files change, the editor has to know even if this window closed.
         cx.spawn(async move |this, cx| {
             let result = (&mut request.handle)
                 .await

@@ -9,6 +9,7 @@ mod transaction;
 pub mod update;
 pub use conflicts::{Conflict, Fix, Found, Party, Replacement, VersionSearch};
 pub use solver::Issue;
+pub(crate) use update::INVENTORY;
 
 use super::super::DownloadControl;
 use crate::{Instance, InstanceStore, mods, storage::safe_relative};

@@ -100,7 +100,7 @@ impl WindowsWindowInner {
             WM_ACTIVATE => self.handle_activate_msg(wparam),
             WM_CREATE => self.handle_create_msg(handle),
             WM_MOVE => self.handle_move_msg(handle, lparam),
-            WM_SIZE => self.handle_size_msg(wparam, lparam),
+            WM_SIZE => self.handle_size_msg(handle, wparam, lparam),
             WM_GETMINMAXINFO => self.handle_get_min_max_info_msg(lparam),
             WM_ENTERSIZEMOVE | WM_ENTERMENULOOP => self.handle_size_move_loop(handle),
             WM_EXITSIZEMOVE | WM_EXITMENULOOP => self.handle_size_move_loop_exit(handle),
@@ -225,7 +225,12 @@ impl WindowsWindowInner {
         Some(0)
     }
 
-    fn handle_size_msg(self: &Rc<Self>, wparam: WPARAM, lparam: LPARAM) -> Option<isize> {
+    fn handle_size_msg(
+        self: &Rc<Self>,
+        handle: HWND,
+        wparam: WPARAM,
+        lparam: LPARAM,
+    ) -> Option<isize> {
         // Minimizing and restoring both arrive as `WM_SIZE`; the deferred report
         // reads `IsIconic` at delivery, so one call covers both directions.
         self.report_visibility();
@@ -237,6 +242,11 @@ impl WindowsWindowInner {
                 .restore_from_minimized
                 .set(self.state.callbacks.request_frame.take());
             return Some(0);
+        }
+
+        // Noxmera: after a change of DPI the border is another one, and it is known here.
+        if !self.state.is_fullscreen() {
+            self.state.border_offset.update(handle).log_err();
         }
 
         let width = lparam.loword().max(1) as i32;
@@ -887,8 +897,13 @@ impl WindowsWindowInner {
 
         let is_maximized = self.state.is_maximized();
         let new_scale_factor = new_dpi / USER_DEFAULT_SCREEN_DPI as f32;
-        self.state.scale_factor.set(new_scale_factor);
-        self.state.border_offset.update(handle).log_err();
+        let old_scale_factor = self.state.scale_factor.replace(new_scale_factor);
+        // Noxmera: the border still is the one of the old DPI. WM_SIZE measures the new one.
+        if is_maximized {
+            self.state
+                .border_offset
+                .scale(new_scale_factor / old_scale_factor);
+        }
 
         self.state
             .direct_manipulation

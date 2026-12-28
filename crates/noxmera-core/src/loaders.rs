@@ -19,9 +19,8 @@ impl Loader {
         Self::NeoForge,
         Self::Quilt,
     ];
-    /// Loaders offered when creating instances or filtering the catalog. Quilt is
-    /// still fully supported for existing instances, imports and Quilt modpacks,
-    /// but not offered (20/11: nobody in the user's group uses it).
+    /// Loaders to choose from in a new instance or the catalog filters. Quilt is not
+    /// offered, but its instances, imports and modpacks still work.
     pub const OFFERED: [Self; 4] = [Self::Vanilla, Self::Fabric, Self::Forge, Self::NeoForge];
     pub fn label(self) -> &'static str {
         match self {

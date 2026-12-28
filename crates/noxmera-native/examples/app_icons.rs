@@ -72,11 +72,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     fs::write(root.join("assets/app/logo-template.svg"), &template)?;
     let renderer = SvgRenderer::new(Arc::new(()));
-    let mono = logo_art::bake_template(logo_art::DARK, &renderer, &template)?;
-    fs::write(
-        root.join("assets/app/logo-monochrome.png"),
-        &mono.icons[&128],
-    )?;
+    let mono = logo_art::icons(logo_art::DARK, &renderer, &template)?;
+    fs::write(root.join("assets/app/logo-monochrome.png"), &mono[&128])?;
     let svg = renderer.parse_svg(source.as_bytes())?;
     let render = |edge: u32| -> Result<Vec<u8>, Box<dyn std::error::Error>> {
         let rendered = renderer.render_parsed(
@@ -96,14 +93,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     fs::write(root.join("assets/app/logo.png"), render(128)?)?;
 
     // PNG-backed ICO directory, with independent rasterization at every size.
-    let sizes = [16_u32, 20, 24, 32, 40, 48, 64, 128, 256];
+    let sizes = logo_art::SIZES;
     for (monochrome, path) in [
         (false, "assets/app/icon.ico"),
         (true, "assets/app/icon-monochrome.ico"),
     ] {
         let frames = sizes.map(|edge| {
             if monochrome {
-                mono.icons[&edge].to_vec()
+                mono[&edge].to_vec()
             } else {
                 render(edge).unwrap()
             }

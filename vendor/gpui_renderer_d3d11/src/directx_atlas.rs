@@ -11,6 +11,7 @@ use windows::Win32::Graphics::{
     },
 };
 
+use crate::directx_devices::is_software_device;
 use gpui::{
     AtlasBackend, AtlasInvalidationFlag, AtlasKey, AtlasState, AtlasTextureId, AtlasTextureKind,
     AtlasTextureList, AtlasTile, Bounds, DevicePixels, PlatformAtlas, Point, Size,
@@ -29,12 +30,13 @@ const MAX_ATLAS_SIZE: Size<DevicePixels> = Size {
     height: DevicePixels(16384),
 };
 
-const DEDICATED_TEXTURE_THRESHOLD: i32 = 512;
-const MAX_PACKED_TILES_PER_TEXTURE: u32 = 16_384;
-
-fn is_dedicated_size(size: Size<DevicePixels>) -> bool {
-    size.width.0 > DEDICATED_TEXTURE_THRESHOLD || size.height.0 > DEDICATED_TEXTURE_THRESHOLD
+/// Noxmera: images above this side get a texture of their own size. Upstream uses 512, but
+/// two 320×180 screenshots already fill a 1 MiB page. WARP keeps 512: its small textures come
+/// from the process heap, which holds on to more memory than the pages once they are closed.
+fn dedicated_threshold(software: bool) -> i32 {
+    if software { 512 } else { 256 }
 }
+const MAX_PACKED_TILES_PER_TEXTURE: u32 = 16_384;
 
 pub(crate) struct DirectXAtlas {
     state: Mutex<AtlasState<DirectXAtlasTextures>>,
@@ -44,6 +46,7 @@ pub(crate) struct DirectXAtlas {
 struct DirectXAtlasTextures {
     device: ID3D11Device,
     device_context: ID3D11DeviceContext,
+    dedicated_threshold: i32,
     monochrome_textures: AtlasTextureList<DirectXAtlasTexture>,
     polychrome_textures: AtlasTextureList<DirectXAtlasTexture>,
     subpixel_textures: AtlasTextureList<DirectXAtlasTexture>,
@@ -66,6 +69,7 @@ impl DirectXAtlas {
         let state = AtlasState::new(DirectXAtlasTextures {
             device: device.clone(),
             device_context: device_context.clone(),
+            dedicated_threshold: dedicated_threshold(is_software_device(device)),
             monochrome_textures: Default::default(),
             polychrome_textures: Default::default(),
             subpixel_textures: Default::default(),
@@ -98,6 +102,7 @@ impl DirectXAtlas {
         self.state.lock().clear(|textures| {
             textures.device = device.clone();
             textures.device_context = device_context.clone();
+            textures.dedicated_threshold = dedicated_threshold(is_software_device(device));
             textures.monochrome_textures = AtlasTextureList::default();
             textures.polychrome_textures = AtlasTextureList::default();
             textures.subpixel_textures = AtlasTextureList::default();
@@ -195,7 +200,7 @@ impl DirectXAtlasTextures {
         {
             return None;
         }
-        let dedicated = is_dedicated_size(size);
+        let dedicated = size.width.0.max(size.height.0) > self.dedicated_threshold;
         if !dedicated {
             let textures = match texture_kind {
                 AtlasTextureKind::Monochrome => &mut self.monochrome_textures,
@@ -413,18 +418,22 @@ mod tests {
     use windows::Win32::{
         Foundation::HMODULE,
         Graphics::{
-            Direct3D::D3D_DRIVER_TYPE_WARP,
+            Direct3D::{D3D_DRIVER_TYPE, D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP},
             Direct3D11::{D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_SDK_VERSION, D3D11CreateDevice},
         },
     };
 
     fn create_atlas() -> Option<DirectXAtlas> {
+        create_atlas_on(D3D_DRIVER_TYPE_WARP)
+    }
+
+    fn create_atlas_on(driver: D3D_DRIVER_TYPE) -> Option<DirectXAtlas> {
         let mut device: Option<ID3D11Device> = None;
         let mut device_context: Option<ID3D11DeviceContext> = None;
         unsafe {
             D3D11CreateDevice(
                 None,
-                D3D_DRIVER_TYPE_WARP,
+                driver,
                 HMODULE::default(),
                 D3D11_CREATE_DEVICE_BGRA_SUPPORT,
                 None,
@@ -513,6 +522,33 @@ mod tests {
         atlas.remove(&wide_key);
         assert!(atlas.get_texture_view(wide_tile.texture_id).is_none());
         assert!(atlas.get_texture_view(small_tile.texture_id).is_some());
+    }
+
+    // Noxmera: see `dedicated_threshold`.
+    #[test]
+    fn test_screenshot_sized_images_share_pages_only_on_warp() {
+        let screenshot = Size {
+            width: DevicePixels(320),
+            height: DevicePixels(180),
+        };
+        for (driver, exact) in [
+            (D3D_DRIVER_TYPE_WARP, false),
+            // Machines without a GPU (CI) have no such device, or get WARP instead.
+            (D3D_DRIVER_TYPE_HARDWARE, true),
+        ] {
+            let Some(atlas) = create_atlas_on(driver) else {
+                continue;
+            };
+            let software = is_software_device(&atlas.state.lock().backend.device);
+            if software == exact {
+                assert!(exact, "WARP must be recognized as software");
+                continue;
+            }
+            let tile = insert_tile(&atlas, make_image_key(1), screenshot);
+            let page = 512 * 512 * 4;
+            let bytes = if exact { 320 * 180 * 4 } else { page };
+            assert_eq!(atlas.texture_bytes(tile.texture_id), bytes);
+        }
     }
 
     #[test]

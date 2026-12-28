@@ -134,7 +134,7 @@ fn metadata(archive: &mut JarArchive) -> Result<Vec<(String, String)>, String> {
         if data.len() > 64 * 1024 {
             continue;
         }
-        if let Ok(meta) = data.parse::<toml::Value>()
+        if let Ok(meta) = toml::from_str::<toml::Value>(&data)
             && let Some(mods) = meta.get("mods").and_then(toml::Value::as_array)
         {
             for module in mods {

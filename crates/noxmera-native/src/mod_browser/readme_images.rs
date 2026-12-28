@@ -1,8 +1,7 @@
 //! One bounded image set per selected README; no HTTP or decoding during render.
 use super::*;
 use gpui::{DevicePixels, SvgSize, size};
-use image::{ImageReader, Limits};
-use std::io::Cursor;
+use image::Limits;
 
 const MAX_BYTES: usize = 4 * 1024 * 1024;
 const MAX_RETAINED: usize = 24 * 1024 * 1024;
@@ -12,9 +11,12 @@ fn decode(bytes: Vec<u8>, renderer: &gpui::SvgRenderer) -> Result<image::RgbaIma
         return Err("Image too large".into());
     }
     if let Ok(format) = image::guess_format(&bytes) {
-        let dimensions = ImageReader::with_format(Cursor::new(&bytes), format)
-            .into_dimensions()
-            .map_err(|e| e.to_string())?;
+        let open = || {
+            let mut reader = crate::images::reader(&bytes);
+            reader.set_format(format);
+            reader
+        };
+        let dimensions = open().into_dimensions().map_err(|e| e.to_string())?;
         if dimensions.0 == 0
             || dimensions.1 == 0
             || dimensions.0 > 8192
@@ -23,13 +25,14 @@ fn decode(bytes: Vec<u8>, renderer: &gpui::SvgRenderer) -> Result<image::RgbaIma
         {
             return Err("Image dimensions too large".into());
         }
-        let mut reader = ImageReader::with_format(Cursor::new(bytes), format);
+        let mut reader = open();
         let mut limits = Limits::default();
         limits.max_alloc = Some(32 * 1024 * 1024);
         limits.max_image_width = Some(8192);
         limits.max_image_height = Some(8192);
         reader.limits(limits);
         let decoded = reader.decode().map_err(|e| e.to_string())?;
+        drop(bytes);
         // image::thumbnail also enlarges small inputs. Keep native badge pixels.
         let mut rgba = if dimensions.0 > 1280 || dimensions.1 > 2048 {
             decoded.thumbnail(1280, 2048)
@@ -284,14 +287,14 @@ mod tests {
     #[test]
     fn raster_and_svg_readme_images_preserve_shape_color_and_decoder_limits() {
         let renderer = gpui::SvgRenderer::new(Arc::new(()));
-        let mut bytes = Cursor::new(Vec::new());
+        let mut bytes = std::io::Cursor::new(Vec::new());
         image::RgbaImage::from_pixel(2400, 1200, image::Rgba([10, 20, 30, 255]))
             .write_to(&mut bytes, image::ImageFormat::Png)
             .unwrap();
         let raster = decode(bytes.into_inner(), &renderer).unwrap();
         assert_eq!(raster.dimensions(), (1280, 640));
         assert_eq!(raster.get_pixel(100, 100).0, [30, 20, 10, 255]);
-        let mut bytes = Cursor::new(Vec::new());
+        let mut bytes = std::io::Cursor::new(Vec::new());
         image::RgbaImage::new(218, 41)
             .write_to(&mut bytes, image::ImageFormat::Png)
             .unwrap();
@@ -308,7 +311,7 @@ mod tests {
         ] {
             assert!(decode(svg.as_bytes().to_vec(), &renderer).is_err());
         }
-        let mut bytes = Cursor::new(Vec::new());
+        let mut bytes = std::io::Cursor::new(Vec::new());
         image::RgbaImage::new(8193, 1)
             .write_to(&mut bytes, image::ImageFormat::Png)
             .unwrap();

@@ -44,6 +44,16 @@ releases the window, which covers most of the lifetime fixes Noxmera carried on
   fixed it in gpui's `window.rs` instead (#323: `FileDrop` sets the input modality to
   mouse); drop this when updating to a GPUI that has #323.
 
+- `window.rs` `WindowsWindow::new`: the window is created on the display it was asked for, at
+  the bounds it will have. Upstream creates it where Windows chooses (`CW_USEDEFAULT`, the
+  primary display) and then sets its placement; with another DPI there, Windows scales those
+  bounds once more: a maximized window went back to 1.5 times its size, and one across two
+  displays opened somewhere else.
+- `window.rs` `WindowBorderOffset` / `events.rs`: the border is measured in WM_SIZE, once the
+  frame has the new DPI, and never while maximized or minimized. Upstream measures it at the
+  start of WM_DPICHANGED, still with the old frame, so `window_bounds()` was off by the
+  difference (6 px from 150 % to 100 %) until the next start.
+
 The CF_HDROP clipboard patch of the old crate is not carried: on Windows the app
 copies files only through `noxmera-native/src/file_clipboard.rs` (CF_HDROP plus
 PNG/CF_DIB for a picture), and tests use GPUI's test clipboard.

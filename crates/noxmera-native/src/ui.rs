@@ -29,7 +29,7 @@ pub(crate) mod zone;
 
 /// Whether `focus` should show its keyboard ring: it has focus and the last
 /// input was a key. Clicking an empty spot also focuses a zone, and that must
-/// not light up its first item (29/11).
+/// not light up its first item.
 pub(crate) fn keyboard_focused(focus: &gpui::FocusHandle, window: &gpui::Window) -> bool {
     focus.is_focused(window) && window.last_input_was_keyboard()
 }

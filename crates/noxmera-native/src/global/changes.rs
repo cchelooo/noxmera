@@ -1,3 +1,4 @@
+//! The list of changes to choose from before publishing to Global.
 use super::*;
 use global::ChangeCategory;
 use std::collections::BTreeSet;

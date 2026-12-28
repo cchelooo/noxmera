@@ -163,7 +163,7 @@ impl Settings {
             .children(self.custom_editor.as_ref().map(|editor| {
                 section(cx, tr(cx, "Custom theme", "Tema personalizado")).child(editor.clone())
             }))
-            // Last: the console font is the least visited (30/11).
+            // Last, as the one people change least.
             .child(
                 section(cx, tr(cx, "Console font", "Fuente de consola")).child(
                     div()

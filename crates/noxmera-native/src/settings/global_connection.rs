@@ -100,11 +100,39 @@ impl Render for Connection {
             .gap_2()
             .text_size(crate::ui::typography::sm());
         if self.ready {
-            root=root.child(div().text_size(crate::ui::typography::xs()).text_color(rgb(p.muted)).child(tr(cx,"Global connects automatically. Change this address only for troubleshooting. Saved immediately; accounts and installed packs are kept.","Global se conecta automáticamente. Cambia esta dirección solo para resolver problemas. Se guarda al pulsar Guardar conexión y conserva cuentas e instancias.")))
+            let note = tr(
+                cx,
+                "Global connects automatically. Change this address only for troubleshooting. Saved immediately; accounts and installed packs are kept.",
+                "Global se conecta automáticamente. Cambia esta dirección solo para resolver problemas. Se guarda al pulsar Guardar conexión y conserva cuentas e instancias.",
+            );
+            root = root
+                .child(
+                    div()
+                        .text_size(crate::ui::typography::xs())
+                        .text_color(rgb(p.muted))
+                        .child(note),
+                )
                 .child(self.input.clone())
-                .child(div().flex().flex_wrap().gap_2()
-                    .child(button("settings-global-save",tr(cx,"Save connection","Guardar conexión"),self.busy,|this:&mut Self,_,cx|this.save(false,cx),cx))
-                    .child(button("settings-global-default",tr(cx,"Restore default","Restaurar predeterminada"),self.busy,|this:&mut Self,_,cx|this.save(true,cx),cx)));
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap_2()
+                        .child(button(
+                            "settings-global-save",
+                            tr(cx, "Save connection", "Guardar conexión"),
+                            self.busy,
+                            |this: &mut Self, _, cx| this.save(false, cx),
+                            cx,
+                        ))
+                        .child(button(
+                            "settings-global-default",
+                            tr(cx, "Restore default", "Restaurar predeterminada"),
+                            self.busy,
+                            |this: &mut Self, _, cx| this.save(true, cx),
+                            cx,
+                        )),
+                );
         } else {
             root = root.child(crate::ui::progress::loading(
                 "settings-global-loading",

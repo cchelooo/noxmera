@@ -1,3 +1,4 @@
+//! Draws the Skins page: the 3D preview and the grids of skins and capes.
 use super::*;
 use crate::ui::scrollbars::ScrollbarExt as _;
 use gpui::{Div, ScrollStrategy, canvas, deferred, relative, uniform_list};
@@ -464,8 +465,8 @@ impl Skins {
                         .children(sliders),
                 )
         } else {
-            // Short windows still scroll this column, without a visible bar
-            // (the user found it out of place next to the preview, 29/11).
+            // Short windows still scroll this column, without a visible bar: it looks
+            // out of place next to the preview.
             pane.w(px(layout.preview_width))
                 .h_full()
                 .overflow_y_scroll()

@@ -594,7 +594,7 @@ mod apply {
         } else {
             let toml =
                 text("META-INF/neoforge.mods.toml").or_else(|| text("META-INF/mods.toml"))?;
-            let meta: toml::Value = toml.parse().ok()?;
+            let meta: toml::Value = toml::from_str(&toml).ok()?;
             let module = meta.get("mods")?.as_array()?.first()?;
             let id = module.get("modId")?.as_str()?.to_owned();
             let name = module

@@ -250,19 +250,36 @@ use crate::i18n::tr;
 fn clock_warning(skew: Option<i64>, cx: &gpui::App) -> Option<String> {
     let skew = skew.filter(|skew| skew.abs() >= 120)?;
     let minutes = (skew.unsigned_abs() + 30) / 60;
+    let fix = if cfg!(target_os = "windows") {
+        tr(
+            cx,
+            "Turn on \"Set time automatically\" in Windows Settings → Time & language.",
+            "Activa «Establecer la hora automáticamente» en Configuración de Windows → Hora e idioma.",
+        )
+    } else if cfg!(target_os = "macos") {
+        tr(
+            cx,
+            "Turn on automatic date and time in System Settings → General → Date & Time.",
+            "Activa la fecha y hora automáticas en Ajustes del Sistema → General → Fecha y hora.",
+        )
+    } else {
+        tr(
+            cx,
+            "Turn on automatic time in the system settings.",
+            "Activa la hora automática en los ajustes del sistema.",
+        )
+    };
     Some(if skew > 0 {
         crate::i18n::localized_format!(
             cx,
-            "Your computer's clock is {minutes} min behind. Turn on \"Set time automatically\" in Windows Settings → Time & language.",
-            "El reloj de tu PC va {minutes} min atrasado. Activa «Establecer la hora automáticamente» en Configuración de Windows → Hora e idioma.",
-            minutes = minutes
+            "Your computer's clock is {minutes} min behind. {fix}",
+            "El reloj de tu PC va {minutes} min atrasado. {fix}"
         )
     } else {
         crate::i18n::localized_format!(
             cx,
-            "Your computer's clock is {minutes} min ahead. Turn on \"Set time automatically\" in Windows Settings → Time & language.",
-            "El reloj de tu PC va {minutes} min adelantado. Activa «Establecer la hora automáticamente» en Configuración de Windows → Hora e idioma.",
-            minutes = minutes
+            "Your computer's clock is {minutes} min ahead. {fix}",
+            "El reloj de tu PC va {minutes} min adelantado. {fix}"
         )
     })
 }
@@ -901,7 +918,7 @@ impl GlobalPanel {
                 }
                 if this.account_dirty && failed {
                     // Each failed sign-in asks Mojang again: back-to-back retries
-                    // turned a wrong clock into HTTP 429 from Mojang (5/12).
+                    // with a wrong clock end in HTTP 429.
                     this.refresh_later(cx);
                 } else if this.account_dirty {
                     this.refresh(cx);

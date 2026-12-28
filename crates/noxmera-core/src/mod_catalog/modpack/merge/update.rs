@@ -1,4 +1,6 @@
-//! An update changes only verified files owned by the preceding catalog install.
+//! Updating a modpack from the catalog. The install left an inventory with the hash of every
+//! file it wrote. A file that still matches belongs to the pack and can be replaced or
+//! removed; one that changed, or was never there, is the player's and stays.
 use super::*;
 use crate::mod_catalog::{
     BrowseCompatibility, CatalogApi, ChosenMod, DownloadFile, DownloadProgressCallback, Provider,
@@ -6,7 +8,7 @@ use crate::mod_catalog::{
 };
 use serde::{Deserialize, Serialize};
 
-pub(super) const INVENTORY: &str = ".noxmera-pack-files.json";
+pub(crate) const INVENTORY: &str = ".noxmera-pack-files.json";
 const INVENTORY_LIMIT: u64 = 8 * 1024 * 1024;
 const FABRIC_OVERRIDES: &str = "config/fabric_loader_dependencies.json";
 
@@ -18,6 +20,7 @@ struct Inventory {
     files: BTreeMap<String, String>,
 }
 
+/// Packs installed before the inventory existed cannot be updated this way.
 pub fn eligible(instance: &Instance) -> bool {
     modpack::is_installed(instance) && instance.extra["noxmeraModpack"]["fileInventory"] == 1
 }
@@ -91,6 +94,7 @@ fn read_inventory(root: &Path, instance: &Instance) -> Result<Inventory, String>
     Ok(inventory)
 }
 
+/// The inventory is replaced along with the rest, so a change to it also cancels the plan.
 pub(super) fn fingerprint_inventory(
     root: &Path,
     snapshot: &mut BTreeMap<String, String>,
@@ -100,6 +104,8 @@ pub(super) fn fingerprint_inventory(
     Ok(())
 }
 
+/// A newer version. With another Minecraft or loader it is only shown (`compatible` is
+/// false): that takes a new instance.
 #[derive(Clone)]
 pub struct Available {
     target: String,
@@ -226,6 +232,8 @@ pub async fn check(store: &InstanceStore, target: String) -> Result<Option<Avail
     }))
 }
 
+/// Only full releases that came out after the installed one, by date: packs number their
+/// versions however they like.
 fn newest_release(
     provider: Provider,
     current: &Release,
@@ -255,6 +263,7 @@ pub enum Preparation {
     Manual(Box<ManualUpdate>),
 }
 
+/// Waiting for the files CurseForge does not let other launchers download.
 pub struct ManualUpdate {
     request: Available,
     workspace: Workspace,
@@ -363,6 +372,8 @@ impl Available {
     }
 }
 
+/// Compares three states: what the pack installed (`old`), what is on disk (`existing`) and
+/// the new version, already installed in a workspace (`imported`). Nothing is changed here.
 fn build_plan(
     workspace: Workspace,
     store: &InstanceStore,
@@ -422,6 +433,7 @@ fn build_plan(
             }
         }
     }
+    // What is left in `next` becomes the new inventory: only files the pack still owns.
     next.files.retain(|path, fingerprint| {
         let owned = existing
             .get(path)
@@ -492,6 +504,7 @@ fn build_plan(
     })
 }
 
+/// Solves the dependencies of the instance as it would be after the changes.
 fn validate_final(
     root: &Path,
     source: &Path,

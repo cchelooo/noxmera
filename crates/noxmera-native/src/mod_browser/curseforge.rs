@@ -79,7 +79,7 @@ impl ModBrowser {
                         .or_default()
                         .insert(project.to_owned());
                 }
-                cx.emit(BrowserEvent::Installed(1));
+                cx.emit(BrowserEvent::Installed(1, None));
                 self.refresh_instances(cx);
                 self.status = None;
                 self.pack_success = Some(crate::i18n::localized_format!(
@@ -388,34 +388,114 @@ impl ModBrowser {
         let p = theme::palette(cx);
         let rows = self.manual_rows().len();
         let folder = crate::ui::path_display::display(&self.store.paths().downloads());
-        div().flex_1().min_h_0().min_w_0().flex().flex_col().gap_2()
-            .child(div().font_weight(gpui::FontWeight::BOLD).child(crate::i18n::localized_format!(cx,
-                "Complete download | {name}", "Completar descarga | {name}", name = pack.title())))
-            .child(div().text_size(crate::ui::typography::xs()).child(crate::i18n::localized_format!(cx,
-                "The authors of these files only allow downloading them from the browser. Open each page and download the file: Noxmera picks it up from {folder} by itself (or select it here). The pack installs when every file is verified.",
-                "Los autores de estos archivos solo permiten bajarlos desde el navegador. Abre cada página y descarga el archivo: Noxmera lo recoge solo de {folder} (o selecciónalo aquí). El modpack se instala cuando estén todos verificados.",
-                folder = folder)))
-            .child(div().text_size(crate::ui::typography::xs()).text_color(rgb(p.muted)).child(crate::i18n::localized_format!(cx,
-                "{count} files remaining", "Faltan {count} archivos", count = pack.missing_files().len())))
-            .child(uniform_list("curseforge-manual-files", rows, cx.processor(|this, range: std::ops::Range<usize>, _, cx| {
-                let p = theme::palette(cx);
+        let title = crate::i18n::localized_format!(
+            cx,
+            "Complete download | {name}",
+            "Completar descarga | {name}",
+            name = pack.title()
+        );
+        let explanation = crate::i18n::localized_format!(
+            cx,
+            "The authors of these files only allow downloading them from the browser. Open each page and download the file: Noxmera picks it up from {folder} by itself (or select it here). The pack installs when every file is verified.",
+            "Los autores de estos archivos solo permiten bajarlos desde el navegador. Abre cada página y descarga el archivo: Noxmera lo recoge solo de {folder} (o selecciónalo aquí). El modpack se instala cuando estén todos verificados.",
+            folder = folder
+        );
+        let remaining = crate::i18n::localized_format!(
+            cx,
+            "{count} files remaining",
+            "Faltan {count} archivos",
+            count = pack.missing_files().len()
+        );
+        let files = uniform_list(
+            "curseforge-manual-files",
+            rows,
+            cx.processor(|this, range: std::ops::Range<usize>, _, cx| {
                 let rows = this.manual_rows();
-                let done_color = crate::checker_window::success(&p);
-                range.filter_map(|index| {
-                    let (file, done) = rows.get(index)?.clone();
-                    let url = file.url.clone();
-                    Some(div().h(px(44.)).w_full().flex().items_center().gap_2().border_b_1().border_color(rgb(p.border))
-                        .child(div().flex_1().min_w_0().overflow_hidden().text_ellipsis()
-                            .text_color(rgb(if done { p.muted } else { p.text }))
-                            .child(file.name.clone()))
-                        .map(|row| if done {
-                            row.child(div().flex_shrink_0().text_size(crate::ui::typography::xs()).text_color(rgb(done_color))
-                                .child(crate::i18n::localized_format!(cx, "Downloaded ✓", "Descargado ✓")))
-                        } else {
-                            row.child(button(("curseforge-manual-link", index), crate::i18n::localized_format!(cx, "Download", "Descargar"), false,
-                                move |_, _, cx| { if mod_catalog::safe_project_link(&url) { cx.open_url(&url); } }, cx).map(view::compact_action))
-                        }))
-                }).collect::<Vec<_>>()
-            })).with_tracked_scrollbars(&self.manual_scroll).flex_1().min_h_0())
+                range
+                    .filter_map(|index| {
+                        let (file, done) = rows.get(index)?;
+                        Some(manual_row(index, file, *done, cx))
+                    })
+                    .collect::<Vec<_>>()
+            }),
+        )
+        .with_tracked_scrollbars(&self.manual_scroll)
+        .flex_1()
+        .min_h_0();
+        div()
+            .flex_1()
+            .min_h_0()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(div().font_weight(gpui::FontWeight::BOLD).child(title))
+            .child(
+                div()
+                    .text_size(crate::ui::typography::xs())
+                    .child(explanation),
+            )
+            .child(
+                div()
+                    .text_size(crate::ui::typography::xs())
+                    .text_color(rgb(p.muted))
+                    .child(remaining),
+            )
+            .child(files)
+    }
+}
+
+fn manual_row(
+    index: usize,
+    file: &mod_catalog::modpack::ManualFile,
+    done: bool,
+    cx: &mut Context<ModBrowser>,
+) -> Div {
+    let p = theme::palette(cx);
+    let url = file.url.clone();
+    let row = div()
+        .h(px(44.))
+        .w_full()
+        .flex()
+        .items_center()
+        .gap_2()
+        .border_b_1()
+        .border_color(rgb(p.border))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .overflow_hidden()
+                .text_ellipsis()
+                .text_color(rgb(if done { p.muted } else { p.text }))
+                .child(file.name.clone()),
+        );
+    if done {
+        row.child(
+            div()
+                .flex_shrink_0()
+                .text_size(crate::ui::typography::xs())
+                .text_color(rgb(crate::checker_window::success(&p)))
+                .child(crate::i18n::localized_format!(
+                    cx,
+                    "Downloaded ✓",
+                    "Descargado ✓"
+                )),
+        )
+    } else {
+        row.child(
+            button(
+                ("curseforge-manual-link", index),
+                crate::i18n::localized_format!(cx, "Download", "Descargar"),
+                false,
+                move |_, _, cx| {
+                    if mod_catalog::safe_project_link(&url) {
+                        cx.open_url(&url);
+                    }
+                },
+                cx,
+            )
+            .map(view::compact_action),
+        )
     }
 }

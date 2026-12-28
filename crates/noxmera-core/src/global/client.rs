@@ -1,3 +1,5 @@
+//! The Global service: its address, signing in with the Minecraft account and its requests.
+//! Sessions stay in memory only, and are dropped before they expire.
 use super::*;
 mod transport;
 use crate::{InstanceStore, accounts::AccountStore, network};

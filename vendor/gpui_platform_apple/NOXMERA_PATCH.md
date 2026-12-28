@@ -19,6 +19,12 @@ Changes, each marked `Noxmera:` in the source:
   pages as before. Three reuse tests use tiles of half their upstream size (32 and
   250 px) so they still fill one page the same way.
 
+- `metal_renderer.rs`: `SpareDrawables` frees a window's spare drawables one second after
+  its last frame. `CAMetalLayer` keeps every drawable it has handed out (two or three
+  images the size of the window) and has no public call to drop them, so the layer's
+  `drawableSize` goes to 1×1 and back. The next frame allocates again. Test:
+  `a_still_window_frees_its_spare_drawables`.
+
 Not needed any more:
 
 - The window lifetime patch of the old `gpui_macos`: 0.3.0 drops the AccessKit adapter
@@ -28,12 +34,13 @@ Not needed any more:
 - The depth buffer that cost ~8 MiB per window on Windows is `Memoryless` on Apple GPUs
   (tile memory, no backing store), so it is kept. An Intel Mac would still pay for it.
 
-Tests of this crate, from the workspace root (Python 3.11+, no network after
+Tests of this crate, from the workspace root (no network after
 `cargo fetch --locked`):
 
 ```sh
 python3 scripts/test-metal.py
 ```
 
-Measured with the release app (A/B, same Mac): docs/platform/MACOS_REVIEW_2026-12-18.md.
+Measured with the release app (A/B, same Mac): docs/platform/MACOS_REVIEW_2026-12-18.md
+and docs/performance/MACOS_RAM_AND_CODE_REVIEW_2026-12-25.md.
 Repeat the tests and the measurement when upgrading GPUI.

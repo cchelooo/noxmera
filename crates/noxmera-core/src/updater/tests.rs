@@ -250,3 +250,18 @@ async fn oversized_metadata_and_cancelled_downloads_never_publish_an_installer()
         0
     );
 }
+
+/// Reads the published release and its signed manifest; the installer is not downloaded.
+#[tokio::test]
+#[ignore = "Contacts GitHub's public release"]
+async fn live_an_older_version_finds_the_signed_release() {
+    let CheckResult::Available(update) = check("1.0.0").await.unwrap() else {
+        panic!("1.0.0 must find a newer release");
+    };
+    println!(
+        "{} ({})",
+        update.manifest.version, update.manifest.installer
+    );
+    let published = check(&update.manifest.version).await.unwrap();
+    assert!(matches!(published, CheckResult::UpToDate));
+}

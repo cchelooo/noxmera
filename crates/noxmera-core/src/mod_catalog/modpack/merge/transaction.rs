@@ -1,3 +1,5 @@
+//! Applies a reviewed merge. The replaced files wait in a staging folder and a journal says how
+//! far it got, so an interrupted merge is undone the next time.
 use super::*;
 use serde::{Deserialize, Serialize};
 use std::io::Write;

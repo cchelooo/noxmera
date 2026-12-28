@@ -32,7 +32,7 @@ impl ModManager {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.busy || self.status_warning.is_some() {
+        if self.busy || self.question.is_some() {
             return;
         }
         let Some(row) = self.rows.get(index) else {

@@ -1,4 +1,4 @@
-//! Which mods Optimizar instancia suggests: candidates per version and loader,
+//! Which mods Optimize instance suggests: candidates per version and loader,
 //! conflicts with what is installed, hardware priorities and the Nvidium pair.
 use super::*;
 

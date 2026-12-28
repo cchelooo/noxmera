@@ -31,6 +31,17 @@ use std::{
         mpsc,
     },
 };
+/// A shorter session does not prove that the instance works: it may have been closed while
+/// it was loading.
+const SETTLED: std::time::Duration = std::time::Duration::from_secs(60);
+/// One that the player stopped has to be longer: it may have been frozen while loading.
+const PLAYED: std::time::Duration = std::time::Duration::from_secs(600);
+/// Whether a session that lasted `lasted` is one to go back to.
+fn worked(folder: &Path, lasted: std::time::Duration, stopped: bool, failed: bool) -> bool {
+    let enough = if stopped { PLAYED } else { SETTLED };
+    // The exit code of a stopped one tells no failure.
+    lasted >= enough && crate::crash_analysis::ended_well(folder, failed && !stopped)
+}
 pub type Progress = Arc<dyn Fn(&str) + Send + Sync>;
 /// Same cached metadata and native architecture policy used by actual game preparation.
 pub async fn runtime_requirement(
@@ -87,11 +98,17 @@ pub struct GameLauncher {
     active: Arc<Mutex<HashMap<String, GameState>>>,
     status_changes: Arc<Mutex<HashSet<String>>>,
     generation: Arc<AtomicU64>,
-    processes: Arc<Mutex<HashMap<String, mpsc::Sender<KillRequest>>>>,
+    processes: Arc<Mutex<HashMap<String, mpsc::Sender<Request>>>>,
     java_removing: Arc<std::sync::atomic::AtomicBool>,
+    /// The games whose last session was ended with Kill.
+    killed: Arc<Mutex<std::collections::HashSet<String>>>,
     changes: tokio::sync::watch::Sender<u64>,
 }
-struct KillRequest(tokio::sync::oneshot::Sender<Result<(), String>>);
+/// What the worker that owns a running game is asked. Nobody else touches its process.
+enum Request {
+    Kill(tokio::sync::oneshot::Sender<Result<(), String>>),
+    Memory(mpsc::Sender<Option<crate::memory::Used>>),
+}
 impl Default for GameLauncher {
     fn default() -> Self {
         Self {
@@ -100,6 +117,7 @@ impl Default for GameLauncher {
             generation: Default::default(),
             processes: Default::default(),
             java_removing: Default::default(),
+            killed: Default::default(),
             changes: tokio::sync::watch::channel(0).0,
         }
     }
@@ -184,11 +202,31 @@ impl GameLauncher {
             .ok_or("Minecraft no está en ejecución")?;
         let (sender, receiver) = tokio::sync::oneshot::channel();
         process
-            .send(KillRequest(sender))
+            .send(Request::Kill(sender))
             .map_err(|_| "Minecraft no está en ejecución")?;
         receiver
             .await
             .map_err(|_| "Minecraft no está en ejecución")?
+    }
+    /// The player ended its last session with Kill: its exit code tells no failure.
+    pub fn was_killed(&self, name: &str) -> bool {
+        self.killed.lock().is_ok_and(|names| names.contains(name))
+    }
+    /// The games that are open and the memory each one has now. Blocking.
+    pub fn memory_in_use(&self) -> Vec<(String, u64)> {
+        let processes = self.processes.lock().map(|processes| processes.clone());
+        let mut games: Vec<_> = processes
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|(name, process)| {
+                let (sender, receiver) = mpsc::channel();
+                process.send(Request::Memory(sender)).ok()?;
+                let used = receiver.recv_timeout(std::time::Duration::from_secs(1));
+                Some((name, used.ok()??.now))
+            })
+            .collect();
+        games.sort_by_key(|(name, used)| (std::cmp::Reverse(*used), name.clone()));
+        games
     }
     /// Marks `name` as running without a process, for tests of live changes.
     #[cfg(any(test, feature = "test-support"))]
@@ -231,7 +269,7 @@ impl GameLauncher {
             .unwrap_or_default();
         let start = std::time::Instant::now();
         let pid = child.id();
-        let (kill, requests) = mpsc::channel::<KillRequest>();
+        let (kill, requests) = mpsc::channel::<Request>();
         let register = (|| {
             let mut active = self
                 .active
@@ -242,6 +280,9 @@ impl GameLauncher {
                 .lock()
                 .map_err(|_| "No se pudo comprobar el proceso")?;
             processes.insert(name.clone(), kill);
+            if let Ok(mut killed) = self.killed.lock() {
+                killed.remove(&name);
+            }
             active.insert(
                 name.clone(),
                 GameState::Running {
@@ -275,12 +316,18 @@ impl GameLauncher {
                 // This worker exists only while a game runs. It owns the process
                 // handle for both termination and reaping on every platform.
                 match requests.recv_timeout(std::time::Duration::from_millis(100)) {
-                    Ok(KillRequest(reply)) => {
-                        let _ = reply.send(
-                            child
-                                .kill()
-                                .map_err(|_| "No se pudo terminar Minecraft".into()),
-                        );
+                    Ok(Request::Memory(reply)) => {
+                        let _ = reply.send(crate::memory::used(&child));
+                    }
+                    Ok(Request::Kill(reply)) => {
+                        let done = child.kill();
+                        if done.is_ok()
+                            && let Ok(mut killed) = launcher.killed.lock()
+                        {
+                            killed.insert(name.clone());
+                        }
+                        let _ =
+                            reply.send(done.map_err(|_| "No se pudo terminar Minecraft".into()));
                     }
                     Err(mpsc::RecvTimeoutError::Timeout) => {}
                     Err(mpsc::RecvTimeoutError::Disconnected) => {
@@ -303,6 +350,23 @@ impl GameLauncher {
                     for message in messages {
                         let _ = writeln!(file, "{message}");
                     }
+                }
+            }
+            // One that did not get to load took less than the instance needs.
+            if let Some((store, _, _)) = &session
+                && start.elapsed() >= SETTLED
+                && let Some(used) = crate::memory::used(&child)
+                && let Err(error) = crate::memory::remember(store, &name, used)
+            {
+                log::warn!("Could not write down the memory the game used: {error}");
+            }
+            if let Some((store, _, _)) = &session
+                && let Ok(directory) = store.directory(&name)
+            {
+                let (stopped, failed) = (launcher.was_killed(&name), !matches!(result, Ok(0)));
+                let well = worked(&directory, start.elapsed(), stopped, failed);
+                if let Err(error) = crate::last_good::session_ended(store, &name, well) {
+                    log::warn!("Could not remember the session that ended: {error}");
                 }
             }
             if let Some((store, settings, uuid)) = session
@@ -722,6 +786,10 @@ impl GameLauncher {
                 &asset_index,
                 &java,
             )?;
+            // Before the log of the previous session is lost.
+            if let Err(error) = crate::last_good::session_started(&store, &process_name) {
+                log::warn!("Could not write down what the instance has: {error}");
+            }
             let log_path = crate::storage::safe_relative(&game_dir, "noxmera-launch.log")?;
             let mut log = File::create(log_path).map_err(|e| e.to_string())?;
             for message in sync_messages {
@@ -937,6 +1005,23 @@ fn java_start_error(error: &std::io::Error) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// Whoever always ends with Stop also has a session to go back to.
+    #[test]
+    fn a_stopped_session_counts_when_it_was_long_and_did_not_crash() {
+        let folder = tempfile::tempdir().unwrap();
+        let log = folder.path().join("noxmera-launch.log");
+        std::fs::write(&log, "[main/INFO]: Loading Minecraft\n").unwrap();
+        let after = |seconds, stopped, failed| {
+            let lasted = std::time::Duration::from_secs(seconds);
+            worked(folder.path(), lasted, stopped, failed)
+        };
+        assert!(after(60, false, false) && !after(59, false, false));
+        assert!(!after(3600, false, true), "it closed with an error");
+        assert!(after(600, true, true) && !after(599, true, true));
+        let error = "Mod 'Extra' (extra) 1.0 requires any version of lib, which is missing!\n";
+        std::fs::write(&log, error).unwrap();
+        assert!(!after(3600, true, true), "it was stopped because it failed");
+    }
     #[test]
     fn status_changes_preserve_running_games_and_block_racing_launches() {
         let game = GameLauncher::default();
@@ -1076,6 +1161,13 @@ mod tests {
             .unwrap();
         assert!(launcher.kill("Missing").await.is_err());
         changes.borrow_and_update();
+        // Each worker answers for its own process.
+        let mut open = launcher.memory_in_use();
+        open.sort();
+        #[cfg(windows)]
+        assert!(matches!(&open[..], [(a, 1..), (b, 1..)] if a == "First" && b == "Second"));
+        #[cfg(not(windows))]
+        assert!(open.is_empty());
         launcher.kill("First").await.unwrap();
         let code = tokio::time::timeout(std::time::Duration::from_secs(2), started.exit)
             .await
@@ -1083,6 +1175,7 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_ne!(code, 0);
+        assert!(launcher.was_killed("First") && !launcher.was_killed("Second"));
         assert!(!launcher.is_active("First"));
         assert!(!natives_path.exists());
         assert!(launcher.is_active("Second"));

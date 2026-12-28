@@ -1,3 +1,5 @@
+//! Publishing an instance to Global and bringing a published one here. Files travel in chunks
+//! named by their SHA-256, so an interrupted transfer resumes and unchanged files are not sent.
 use super::*;
 #[cfg(test)]
 #[path = "download_probe.rs"]
@@ -524,8 +526,10 @@ async fn assemble(
                 let location = client.chunk_location(id, chunk).await?;
                 // Never attach a Minecraft or Global bearer to GitHub's download.
                 let http = download_http();
-                tokio::select! {biased;_=control.cancelled()=>return Err(crate::mod_catalog::DOWNLOAD_ABORTED.into()),
-                result=transport::download(client.chunk_request(http,&location),&location,&cache)=>result?,}
+                let request = client.chunk_request(http, &location);
+                control
+                    .run(transport::download(request, &location, &cache))
+                    .await??;
                 let bytes = read_chunk(&cache, chunk).await?;
                 progress.report(
                     chunk.size,
@@ -875,23 +879,23 @@ pub async fn catalog_artwork(
             Ok(bytes) => bytes,
             Err(_) => {
                 let url = client.chunk_url(id, &chunk).await?;
-                tokio::select! {biased; _=control.cancelled()=>return Err(crate::mod_catalog::DOWNLOAD_ABORTED.into()),
-                result=network::download_bounded(download_http(),&url,&path,None,Some(chunk.size),256*1024)=>result?,}
+                control
+                    .run(network::download_bounded(
+                        download_http(),
+                        &url,
+                        &path,
+                        None,
+                        Some(chunk.size),
+                        256 * 1024,
+                    ))
+                    .await??;
                 read_chunk(&path, &chunk).await?
             }
         };
         let checked = bytes.clone();
         tokio::task::spawn_blocking(move || {
-            let mut reader = image::ImageReader::with_format(
-                std::io::Cursor::new(&checked),
-                image::ImageFormat::Png,
-            );
-            let mut limits = image::Limits::default();
-            limits.max_image_width = Some(128);
-            limits.max_image_height = Some(128);
-            limits.max_alloc = Some(256 * 1024);
-            reader.limits(limits);
-            let image = reader.decode().map_err(|_| "Invalid Global PNG icon")?;
+            let image = crate::png::decode(&checked, 128, 128, 256 * 1024)
+                .map_err(|_| "Invalid Global PNG icon")?;
             if image.width() != 128 || image.height() != 128 {
                 return Err("Invalid Global icon dimensions");
             }

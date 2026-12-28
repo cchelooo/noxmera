@@ -26,7 +26,7 @@ impl InstanceEditor {
     #[cfg(test)]
     pub(crate) fn exit_shown(&self, cx: &gpui::App) -> (Option<String>, bool) {
         let status = self.console.read(cx).status_text().map(str::to_owned);
-        (status, self.crash_task.is_some())
+        (status, self.crash.is_explained())
     }
     pub(crate) fn showing_console(&self) -> bool {
         self.section == Section::Console
@@ -65,36 +65,20 @@ impl InstanceEditor {
     pub(super) fn launch_target(&mut self, server: Option<String>, cx: &mut Context<Self>) {
         self.launch_target_checked(server, true, cx);
     }
-    /// After the CurseForge files: ask once about memory when the instance has less
-    /// than its modpack recommends, then launch. An answer reloads the settings view.
+    /// After the CurseForge files: what there is to ask about memory, then launch. A new
+    /// maximum reloads the settings view.
     fn advise_then_launch(&mut self, server: Option<String>, cx: &mut Context<Self>) {
-        let store = self.store.clone();
-        let read = (store.clone(), self.name.clone());
-        let work = cx
-            .background_executor()
-            .spawn(async move { crate::memory_advice::advice(&read.0, &read.1) });
-        cx.spawn(async move |this, cx| {
-            let advice = work.await;
-            let _ = this.update(cx, |this, cx| {
-                let Some(advice) = advice else {
-                    this.launch_target_checked(server, false, cx);
-                    return;
-                };
-                let target = cx.entity().downgrade();
-                crate::memory_advice::open(
-                    store,
-                    advice,
-                    Box::new(move |cx| {
-                        let _ = target.update(cx, |this, cx| {
-                            this.reload(this.name.clone(), cx);
-                            this.launch_target_checked(server, false, cx);
-                        });
-                    }),
-                    cx,
-                );
+        let target = cx.entity().downgrade();
+        let launch = move |changed, cx: &mut gpui::App| {
+            let _ = target.update(cx, |this, cx| {
+                if changed {
+                    this.reload(this.name.clone(), cx);
+                }
+                this.launch_target_checked(server, false, cx);
             });
-        })
-        .detach();
+        };
+        let (store, game) = (self.store.clone(), self.game.clone());
+        crate::memory_advice::before_launch(store, game, self.name.clone(), launch, cx);
     }
     /// `check`: first look for CurseForge-only files a modpack still needs.
     pub(super) fn launch_target_checked(
@@ -142,7 +126,7 @@ impl InstanceEditor {
             return;
         }
         self.launching = true;
-        self.crash = None;
+        self.forget_crash(cx);
         self.message = None;
         if self.editor.as_ref().is_none_or(|editor| {
             cx.global::<crate::settings::Preferences>()

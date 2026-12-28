@@ -1,3 +1,4 @@
+//! The CurseForge catalog, translated to the launcher's own types.
 use super::*;
 use serde::Deserialize;
 mod packs;
@@ -484,7 +485,7 @@ impl CatalogApi {
 mod tests {
     use super::Logo;
 
-    /// Cobblemon SMP: an animated WebP logo with an empty thumbnail (12/12).
+    /// Cobblemon SMP has an animated WebP logo and an empty thumbnail.
     #[test]
     fn logos_without_a_thumbnail_use_the_full_logo() {
         let icon = |json: &str| serde_json::from_str::<Logo>(json).unwrap().icon();

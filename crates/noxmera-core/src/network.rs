@@ -1,4 +1,4 @@
-//! Cliente HTTP compartido y descargas de archivos sin cargarlos completos en RAM.
+//! The shared HTTP client, and downloads that go to disk without being held in memory.
 use reqwest::Client;
 use sha1::{Digest, Sha1};
 use std::path::Path;
@@ -255,8 +255,9 @@ pub async fn download_file(client: &Client, url: &str, destination: &Path) -> Re
     download_verified(client, url, destination, None, None).await
 }
 
-/// Publica el archivo solo después de completar y verificar la descarga.
-/// El temporal vive en el mismo volumen y se elimina automáticamente al fallar.
+/// The file appears at `destination` only once it is complete and its hash matches. Until
+/// then it is a temporary next to it (same volume, so the rename is atomic), deleted if
+/// anything fails.
 pub async fn download_verified(
     client: &Client,
     url: &str,
@@ -394,7 +395,6 @@ mod tests {
     #[test]
     fn http_dates_read_as_unix_seconds() {
         assert_eq!(http_date("Thu, 01 Jan 1970 00:00:00 GMT"), Some(0));
-        // The friend's diagnostics export of 6/12 (UTC epoch 1796529215).
         assert_eq!(
             http_date("Sun, 06 Dec 2026 03:53:35 GMT"),
             Some(1_796_529_215)

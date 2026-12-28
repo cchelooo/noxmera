@@ -76,7 +76,7 @@ fn comment_markers(name: &str) -> &'static [&'static str] {
 /// - any other small text file: only when it has Java date comments, without them.
 ///
 /// `None` means its own hash is the comparable one.
-pub(super) fn normalized(name: &str, bytes: &[u8]) -> Option<String> {
+pub(crate) fn normalized(name: &str, bytes: &[u8]) -> Option<String> {
     if bytes.len() as u64 > MAX_TEXT {
         return None;
     }

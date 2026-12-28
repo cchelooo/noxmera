@@ -565,23 +565,115 @@ impl Render for XaeroSettings {
                     }
                 },
             ));
+        let future = checkbox(
+            "xaero-future",
+            crate::i18n::text(cx, "Apply to new instances"),
+            self.profile.enabled,
+            self.busy,
+            |this, _, cx| {
+                this.profile.enabled = !this.profile.enabled;
+                cx.notify();
+            },
+            cx,
+        );
+        let existing = checkbox(
+            "xaero-existing",
+            crate::i18n::text(cx, "Apply to already created instances"),
+            self.apply_existing,
+            self.busy,
+            |this, _, cx| {
+                this.apply_existing = !this.apply_existing;
+                cx.notify();
+            },
+            cx,
+        );
+        let options = crate::sync::live::options(
+            crate::sync::live::hinted(future, crate::sync::live::new_hint(cx)),
+            crate::sync::live::hinted(existing, crate::sync::live::existing_hint(cx)),
+            self.live.clone(),
+        );
+        let existing_note = crate::i18n::text(
+            cx,
+            "On Save, applies this profile to existing instances. Running instances are skipped.",
+        );
+        let fields = gpui::uniform_list(
+            "xaero-fields",
+            rows.len(),
+            cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
+                range.map(|r| this.row(rows[r], cx)).collect()
+            }),
+        );
+        let list = self
+            .zones
+            .list(fields, &self.scroll, self.recording.is_some())
+            .flex_1()
+            .min_h_0()
+            .px_2()
+            .border_1()
+            .border_t_0()
+            .border_color(rgb(palette.border))
+            .bg(rgb(palette.panel))
+            .with_tracked_scrollbars(&self.scroll);
+        let load_label = if self.category == Category::Keybinds {
+            crate::i18n::text(cx, "Load options.txt").to_string()
+        } else {
+            crate::i18n::localized_format!(
+                cx,
+                "Load {} config",
+                "Cargar configuración de {}",
+                crate::i18n::text(cx, self.category.component().label())
+            )
+        };
+        let files = crate::sync::layout::footer_zone(&self.zones.footer)
+            .child(button(
+                "xaero-load",
+                load_label,
+                self.busy,
+                |this, _, cx| this.import(cx),
+                cx,
+            ))
+            .child(button(
+                "xaero-defaults",
+                crate::i18n::text(cx, "Defaults"),
+                self.busy,
+                |this, _, cx| {
+                    this.set_profile(Profile::default(), cx);
+                    this.message = None;
+                },
+                cx,
+            ));
+        let save =
+            crate::sync::layout::save("xaero-save", self.busy, |this, _, cx| this.save(cx), cx);
         root = root
-            .when(!crate::platform::OWN_TITLEBAR, |root| root.child(div().text_size(crate::ui::typography::xl()).child(crate::i18n::text(cx, "Xaero's Settings"))))
+            .when(!crate::platform::OWN_TITLEBAR, |root| {
+                root.child(
+                    div()
+                        .text_size(crate::ui::typography::xl())
+                        .child(crate::i18n::text(cx, "Xaero's Settings")),
+                )
+            })
             .child(crate::sync::layout::header(cx))
-            .child(self.zones.options(crate::sync::live::options(crate::sync::live::hinted(checkbox("xaero-future", crate::i18n::text(cx, "Apply to new instances"), self.profile.enabled, self.busy,
-                |this, _, cx| { this.profile.enabled = !this.profile.enabled; cx.notify(); }, cx), crate::sync::live::new_hint(cx)), crate::sync::live::hinted(checkbox("xaero-existing", crate::i18n::text(cx, "Apply to already created instances"), self.apply_existing, self.busy,
-                |this, _, cx| { this.apply_existing = !this.apply_existing; cx.notify(); }, cx), crate::sync::live::existing_hint(cx)), self.live.clone())))
-            .when(self.apply_existing, |root| root.child(div().text_size(crate::ui::typography::xs()).text_color(rgb(palette.muted)).child(crate::i18n::text(cx,
-                "On Save, applies this profile to existing instances. Running instances are skipped."))))
-            .child(crate::sync::layout::tabbed(tabs, self.zones.list(gpui::uniform_list("xaero-fields", rows.len(), cx.processor(move |this, range: std::ops::Range<usize>, _, cx|
-                range.map(|r| this.row(rows[r], cx)).collect())), &self.scroll, self.recording.is_some()).flex_1().min_h_0().px_2().border_1().border_t_0().border_color(rgb(palette.border)).bg(rgb(palette.panel)).with_tracked_scrollbars(&self.scroll)))
-            .children(self.message.clone().map(|m| div().text_size(crate::ui::typography::sm()).child(m)))
-            .child(crate::sync::layout::footer()
-                .child(crate::sync::layout::footer_zone(&self.zones.footer).child(button("xaero-load", if self.category == Category::Keybinds { crate::i18n::text(cx,"Load options.txt").to_string() } else { crate::i18n::localized_format!(cx,"Load {} config","Cargar configuración de {}",crate::i18n::text(cx,self.category.component().label())) }, self.busy, |this, _, cx| this.import(cx), cx))
-                .child(button("xaero-defaults", crate::i18n::text(cx, "Defaults"), self.busy,
-                    |this, _, cx| { this.set_profile(Profile::default(), cx); this.message = None; }, cx)))
-                .child(div().flex_1())
-                .child(crate::sync::layout::save("xaero-save", self.busy, |this, _, cx| this.save(cx), cx)));
+            .child(self.zones.options(options))
+            .when(self.apply_existing, |root| {
+                root.child(
+                    div()
+                        .text_size(crate::ui::typography::xs())
+                        .text_color(rgb(palette.muted))
+                        .child(existing_note),
+                )
+            })
+            .child(crate::sync::layout::tabbed(tabs, list))
+            .children(
+                self.message
+                    .clone()
+                    .map(|message| div().text_size(crate::ui::typography::sm()).child(message)),
+            )
+            .child(
+                crate::sync::layout::footer()
+                    .child(files)
+                    .child(div().flex_1())
+                    .child(save),
+            );
         if let Some(progress) = &self.progress {
             root = root.child(crate::sync::layout::apply_progress(
                 progress.completed,

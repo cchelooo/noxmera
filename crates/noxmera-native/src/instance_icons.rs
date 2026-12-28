@@ -230,7 +230,7 @@ fn normalize_with_limits(
         image::RgbaImage::from_raw(size.width.0 as u32, size.height.0 as u32, rgba)
             .ok_or("Invalid SVG size")?
     } else {
-        let mut reader = image::ImageReader::new(Cursor::new(bytes))
+        let mut reader = crate::images::reader(bytes)
             .with_guessed_format()
             .map_err(|_| "Invalid image")?;
         let mut limits = image::Limits::default();

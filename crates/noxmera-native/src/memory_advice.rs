@@ -10,7 +10,7 @@ use noxmera_core::{InstanceStore, memory};
 type Launch = Box<dyn FnOnce(&mut App)>;
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct Advice {
+struct Advice {
     pub name: String,
     /// The maximum memory the instance uses now (its own or the general one).
     pub assigned: u32,
@@ -24,37 +24,67 @@ pub struct Advice {
     pub capped_to: Option<u64>,
 }
 
-/// Enabled JARs in the instance's mods folder.
-fn mod_count(store: &InstanceStore, name: &str) -> usize {
-    store
-        .directory(name)
-        .ok()
-        .and_then(|directory| std::fs::read_dir(directory.join("mods")).ok())
-        .map(|entries| {
-            entries
-                .filter_map(Result::ok)
-                .filter(|entry| {
-                    entry
-                        .file_name()
-                        .to_str()
-                        .is_some_and(|name| name.to_ascii_lowercase().ends_with(".jar"))
-                })
-                .count()
-        })
-        .unwrap_or(0)
+/// Everything about memory that is asked before `name` starts: once, whether it should have
+/// more; and every time, whether what is free is enough. `launch` starts the game and is
+/// told whether the first one changed the instance.
+pub fn before_launch(
+    store: InstanceStore,
+    game: noxmera_core::game::GameLauncher,
+    name: String,
+    launch: impl FnOnce(bool, &mut App) + 'static,
+    cx: &mut App,
+) {
+    let read = (store.clone(), name.clone());
+    let work = cx
+        .background_executor()
+        .spawn(async move { advice(&read.0, &read.1) });
+    cx.spawn(async move |cx| {
+        let advice = work.await;
+        cx.update(|cx| {
+            let Some(advice) = advice else {
+                free_then_launch(store, game, name, move |cx| launch(false, cx), cx);
+                return;
+            };
+            let next = store.clone();
+            let launch = move |cx: &mut App| {
+                free_then_launch(next, game, name, move |cx| launch(true, cx), cx);
+            };
+            open(store, advice, Box::new(launch), cx);
+        });
+    })
+    .detach();
+}
+/// The part about free memory: it counts the maximum that was just chosen.
+fn free_then_launch(
+    store: InstanceStore,
+    game: noxmera_core::game::GameLauncher,
+    name: String,
+    launch: impl FnOnce(&mut App) + 'static,
+    cx: &mut App,
+) {
+    let read = (store.clone(), game.clone(), name.clone());
+    let work = cx
+        .background_executor()
+        .spawn(async move { crate::low_memory::check(&read.0, &read.1, &read.2) });
+    cx.spawn(async move |cx| {
+        let low = work.await;
+        cx.update(|cx| match low {
+            None => launch(cx),
+            Some(low) => crate::low_memory::open(store, game, name, low, Box::new(launch), cx),
+        });
+    })
+    .detach();
 }
 
 /// What to ask before launching `name`, if anything. Blocking (reads the instance).
-pub fn advice(store: &InstanceStore, name: &str) -> Option<Advice> {
+fn advice(store: &InstanceStore, name: &str) -> Option<Advice> {
     advice_for(store, name, crate::ui::memory_slider::system_mib())
 }
 
-pub(crate) fn advice_for(store: &InstanceStore, name: &str, total: Option<u64>) -> Option<Advice> {
+fn advice_for(store: &InstanceStore, name: &str, total: Option<u64>) -> Option<Advice> {
     let instance = store.load(name).ok()?.instance;
-    let defaults =
-        noxmera_core::launcher_settings::LauncherSettings::load(store.paths().root()).ok()?;
-    let assigned = instance.max_memory.unwrap_or(defaults.java.maximum_memory);
-    let mods = mod_count(store, name);
+    let assigned = memory::assigned(store, name)?;
+    let mods = memory::mod_count(store, name);
     let declared = instance
         .extra
         .get(memory::RECOMMENDED_KEY)
@@ -101,7 +131,7 @@ fn gib(cx: &App, mib: u64) -> String {
     }
 }
 
-pub struct MemoryAdvice {
+struct MemoryAdvice {
     focus: gpui::FocusHandle,
     store: InstanceStore,
     advice: Advice,
@@ -113,7 +143,7 @@ pub struct MemoryAdvice {
 
 /// Open the question for `advice`; `launch` starts the game after an answer. Closing
 /// the window starts nothing and asks again next time.
-pub fn open(store: InstanceStore, advice: Advice, launch: Launch, cx: &mut App) {
+fn open(store: InstanceStore, advice: Advice, launch: Launch, cx: &mut App) {
     let title: gpui::SharedString = format!(
         "{}: {}",
         tr(cx, "Recommended memory", "Memoria recomendada"),
@@ -252,8 +282,8 @@ impl Render for MemoryAdvice {
             body = body.child(div().text_size(crate::ui::typography::sm()).text_color(rgb(p.muted)).child(
                 crate::i18n::localized_format!(
                     cx,
-                    "Your computer has {total} GB, so Noxmera recommends at most {recommended} GB to leave room for Windows.",
-                    "Tu equipo tiene {total} GB, así que Noxmera recomienda como máximo {recommended} GB para dejar espacio a Windows.",
+                    "Your computer has {total} GB, so Noxmera recommends at most {recommended} GB to leave room for the system.",
+                    "Tu equipo tiene {total} GB, así que Noxmera recomienda como máximo {recommended} GB para dejar espacio al sistema.",
                     total = gib(cx, total)
                 ),
             ));

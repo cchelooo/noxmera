@@ -1,3 +1,4 @@
+//! Chooses which of two packs' mods can load together, from what their JARs declare.
 use super::metadata::Mod;
 use crate::Instance;
 use std::collections::{BTreeMap, BTreeSet};
@@ -80,8 +81,6 @@ impl std::fmt::Display for Issue {
     }
 }
 
-/// A bounded, deterministic search among the two packs. Existing files are tried first.
-/// A newer version has no priority over a version satisfying every hard requirement.
 #[cfg(test)]
 pub fn solve(
     candidates: &[Candidate],
@@ -91,6 +90,8 @@ pub fn solve(
 ) -> Result<Solution, Issue> {
     solve_with_overrides(candidates, base, pack, java, None)
 }
+/// Searches for mods of both packs that satisfy each other, trying the files already installed
+/// first. A newer version is not preferred over one that meets every requirement.
 pub fn solve_with_overrides(
     candidates: &[Candidate],
     base: &Instance,

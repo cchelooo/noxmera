@@ -1,4 +1,4 @@
-//! Ajustes → General: the version of the loader the instance already has. The choice is
+//! Settings → General: the version of the loader the instance already has. The choice is
 //! part of the settings draft; the list is read once, when the page first opens.
 use super::{settings_view::tr, *};
 use crate::{

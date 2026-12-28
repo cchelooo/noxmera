@@ -88,6 +88,10 @@ fn measure(name: String, directory: &Path, budget: &mut usize) -> Result<Instanc
             _ => &mut usage.other,
         };
         *slot += bytes;
+        #[cfg(feature = "network")]
+        if entry == crate::mods::CHANGES {
+            *slot -= crate::last_good::shared_bytes(directory).min(*slot);
+        }
         if entry == "logs"
             && let Ok(logs) = fs::read_dir(&path)
         {

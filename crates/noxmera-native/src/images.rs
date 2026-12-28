@@ -1,3 +1,5 @@
+//! Catalog icons and player heads: downloaded with a limit, reduced to the size they are
+//! drawn at, and freed when they leave the list.
 use gpui::{App, Div, Pixels, RenderImage, div, img, prelude::*, rgb};
 use image::{ImageReader, Limits};
 use std::{io::Cursor, sync::Arc};
@@ -273,8 +275,14 @@ pub(crate) fn decode_frames(bytes: Vec<u8>, edge: u32) -> Result<Vec<image::Fram
     Ok(frames)
 }
 
+/// Reads any supported picture. Always over a slice: `ImageReader` compiles a copy of every
+/// decoder (~0.65 MB) for each type it reads from. For PNG alone, `noxmera_core::png`.
+pub(crate) fn reader(bytes: &[u8]) -> ImageReader<Cursor<&[u8]>> {
+    ImageReader::new(Cursor::new(bytes))
+}
+
 pub(crate) fn decode_icon(bytes: Vec<u8>, edge: u32) -> Result<image::RgbaImage, String> {
-    let mut reader = ImageReader::new(Cursor::new(bytes))
+    let mut reader = reader(&bytes)
         .with_guessed_format()
         .map_err(|error| error.to_string())?;
     let mut limits = Limits::default();
@@ -317,14 +325,7 @@ pub async fn player_head(url: &str) -> Result<image::RgbaImage, String> {
 }
 
 fn decode_head(bytes: Vec<u8>) -> Result<image::RgbaImage, String> {
-    let mut reader = ImageReader::with_format(Cursor::new(bytes), image::ImageFormat::Png);
-    let mut limits = Limits::default();
-    limits.max_image_width = Some(64);
-    limits.max_image_height = Some(64);
-    limits.max_alloc = Some(64 * 64 * 8);
-    reader.limits(limits);
-    let skin = reader
-        .decode()
+    let skin = noxmera_core::png::decode(&bytes, 64, 64, 64 * 64 * 8)
         .map_err(|_| "Skin PNG inválida")?
         .into_rgba8();
     if skin.width() != 64 || !matches!(skin.height(), 32 | 64) {

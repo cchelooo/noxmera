@@ -111,10 +111,11 @@ impl ModManager {
                     this.pack_lookup = None;
                     this.message = Some(crate::i18n::localized_format!(
                         cx,
-                        "{} was replaced by {}. The old file is in the Recycle Bin.",
-                        "{} se reemplazó por {}. El anterior está en la Papelera.",
+                        "{} was replaced by {}. The old file is in the {trash}.",
+                        "{} se reemplazó por {}. El anterior está en la {trash}.",
                         old,
-                        new
+                        new,
+                        trash = crate::platform::trash(cx)
                     ));
                     this.selected = BTreeSet::from([new]);
                     this.refresh_current(cx);

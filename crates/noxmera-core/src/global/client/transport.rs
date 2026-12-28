@@ -1,3 +1,4 @@
+//! Uploads and downloads of file chunks, several per request when the service allows it.
 use super::*;
 use crate::mod_catalog::DownloadControl;
 #[cfg(test)]
@@ -170,13 +171,17 @@ impl Client {
             let copy = request
                 .try_clone()
                 .ok_or("Global transfer cannot be retried")?;
-            let result = tokio::select! {biased;_=control.cancelled()=>return Err(crate::mod_catalog::DOWNLOAD_ABORTED.into()),value=network::response_with_status(copy,LIMIT)=>value};
+            let result = control
+                .run(network::response_with_status(copy, LIMIT))
+                .await?;
             let (status, bytes) = match result {
                 Ok(value) => value,
                 Err(_) if attempt < 5 => {
                     let delay = 2u64 << attempt;
                     waiting(delay);
-                    tokio::select! {biased;_=control.cancelled()=>return Err(crate::mod_catalog::DOWNLOAD_ABORTED.into()),_=tokio::time::sleep(Duration::from_secs(delay))=>{}}
+                    control
+                        .run(tokio::time::sleep(Duration::from_secs(delay)))
+                        .await?;
                     continue;
                 }
                 Err(_) => {
@@ -224,7 +229,9 @@ impl Client {
                 ));
             }
             waiting(delay);
-            tokio::select! {biased;_=control.cancelled()=>return Err(crate::mod_catalog::DOWNLOAD_ABORTED.into()),_=tokio::time::sleep(Duration::from_secs(delay))=>{}}
+            control
+                .run(tokio::time::sleep(Duration::from_secs(delay)))
+                .await?;
         }
         Err("Global transfer retry limit reached".into())
     }
@@ -345,14 +352,11 @@ impl Client {
         let request = self.http.post(url).bearer_auth(&*self.token).json(
             &serde_json::json!({ "hashes": chunks.iter().map(|c| &c.sha256).collect::<Vec<_>>() }),
         );
-        let _slot = tokio::select! {biased;
-            _=control.cancelled()=>return Err(crate::mod_catalog::DOWNLOAD_ABORTED.into()),
-            slot=crate::network::transfer_slot()=>slot,
-        };
-        let mut response = tokio::select! {biased;
-            _=control.cancelled()=>return Err(crate::mod_catalog::DOWNLOAD_ABORTED.into()),
-            result=request.send()=>result.map_err(|_| "Could not connect to Global")?,
-        };
+        let _slot = control.run(crate::network::transfer_slot()).await?;
+        let mut response = control
+            .run(request.send())
+            .await?
+            .map_err(|_| "Could not connect to Global")?;
         if !response.status().is_success() {
             return Err(format!(
                 "Global download failed (HTTP {})",
@@ -366,10 +370,10 @@ impl Client {
         macro_rules! fill {
             ($wanted:expr) => {
                 while pending.len() < $wanted {
-                    let piece = tokio::select! {biased;
-                        _=control.cancelled()=>return Err(crate::mod_catalog::DOWNLOAD_ABORTED.into()),
-                        piece=response.chunk()=>piece.map_err(|_| "Global download was interrupted")?,
-                    };
+                    let piece = control
+                        .run(response.chunk())
+                        .await?
+                        .map_err(|_| "Global download was interrupted")?;
                     let Some(piece) = piece else {
                         return Err("Global download ended early".into());
                     };

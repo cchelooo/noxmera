@@ -9,6 +9,7 @@ mod http_test;
 mod local;
 mod model;
 mod noise;
+pub(crate) use noise::normalized as normalized_text;
 mod operations;
 mod pack;
 mod preferences;

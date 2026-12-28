@@ -1,4 +1,5 @@
-//! Shared native editor; each recipe viewer has its own profile and audited codec.
+//! The Sync page of the recipe viewers (EMI, JEI, REI…). They share this editor, drawn from
+//! the list in `recipe_settings::definitions`; each has its own profile and file format.
 use crate::ui::scrollbars::ScrollbarExt as _;
 use crate::{
     theme,
@@ -148,6 +149,38 @@ fn message(cx: &gpui::App, error: &str) -> String {
         _ => crate::i18n::message(cx, error),
     }
 }
+fn saved_message(report: Option<&core::ApplyReport>, cx: &gpui::App) -> String {
+    let Some(report) = report else {
+        return tr(
+            cx,
+            "Saved. Future inheritance follows the checkbox above.",
+            "Guardado. Las instancias nuevas seguirán la casilla de herencia.",
+        );
+    };
+    let instances = crate::i18n::localized_format!(
+        cx,
+        "Saved. Applied: {}; without mod: {}; failed: {}.",
+        "Guardado. Aplicadas: {}; sin el mod: {}; con error: {}.",
+        report.applied,
+        report.skipped,
+        report.failed
+    );
+    let settings = crate::i18n::localized_format!(
+        cx,
+        "Settings: {} applied, {} pending.",
+        "Ajustes: {} aplicados, {} pendientes.",
+        report.settings_applied,
+        report.settings_pending
+    );
+    let mut text = format!("{instances} {settings}");
+    if let Some(error) = report.errors.first() {
+        text.push('\n');
+        text.push_str(&message(cx, error));
+    }
+    text
+}
+/// A list setting (keys, sizes, panels) open in the dialog. `value` is a copy, so closing
+/// without accepting changes nothing.
 struct Edit {
     index: usize,
     value: Value,
@@ -371,9 +404,32 @@ impl RecipeSettings {
             };
             Ok::<_, String>((profile, report))
         });
-        self.task=Some(cx.spawn(async move|this,cx|{while receiver.changed().await.is_ok(){let progress=receiver.borrow_and_update().clone();if this.update(cx,|this,cx|{this.progress=Some(progress);cx.notify();}).is_err(){return;}}
-            let result=task.await;let _=this.update(cx,|this,cx|{this.busy=false;this.progress=None;this.apply_existing=false;
-                match result {Ok((profile,report))=>{this.profile=profile;this.message=Some(if let Some(r)=report{let summary=tr(cx,&format!("Saved. Applied: {}; without mod: {}; failed: {}. Settings: {} applied, {} pending.",r.applied,r.skipped,r.failed,r.settings_applied,r.settings_pending),&format!("Guardado. Aplicadas: {}; sin el mod: {}; con error: {}. Ajustes: {} aplicados, {} pendientes.",r.applied,r.skipped,r.failed,r.settings_applied,r.settings_pending));r.errors.first().map(|e|format!("{summary}\n{}",message(cx,e))).unwrap_or(summary)}else{tr(cx,"Saved. Future inheritance follows the checkbox above.","Guardado. Las instancias nuevas seguirán la casilla de herencia.")});},Err(e)=>this.message=Some(message(cx,&e))}cx.notify();});}));
+        self.task = Some(cx.spawn(async move |this, cx| {
+            while receiver.changed().await.is_ok() {
+                let progress = receiver.borrow_and_update().clone();
+                let shown = this.update(cx, |this, cx| {
+                    this.progress = Some(progress);
+                    cx.notify();
+                });
+                if shown.is_err() {
+                    return;
+                }
+            }
+            let result = task.await;
+            let _ = this.update(cx, |this, cx| {
+                this.busy = false;
+                this.progress = None;
+                this.apply_existing = false;
+                this.message = Some(match result {
+                    Ok((profile, report)) => {
+                        this.profile = profile;
+                        saved_message(report.as_ref(), cx)
+                    }
+                    Err(error) => message(cx, &error),
+                });
+                cx.notify();
+            });
+        }));
         cx.notify();
     }
     fn edit(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
@@ -458,6 +514,7 @@ impl RecipeSettings {
         self.message = None;
         self.close_edit(cx);
     }
+    /// The key pressed while recording; the modifiers keep their own buttons.
     fn captured(&mut self, key: Option<String>, cx: &mut Context<Self>) {
         let row = self.recording.take();
         self.capture_task = None;
@@ -501,6 +558,7 @@ impl RecipeSettings {
         let _ = window;
         cx.notify();
     }
+    /// Turns Ctrl, Alt or Shift on or off in a shortcut, always written in that order.
     fn change_modifier(&mut self, row: usize, modifier: &str, cx: &mut Context<Self>) {
         if let Some(edit) = &mut self.editing {
             let parts: Vec<_> = edit.value[row]

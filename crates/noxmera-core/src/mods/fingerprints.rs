@@ -1,8 +1,12 @@
 //! Read-only, bounded fingerprints for catalog highlighting. Never retains archive bytes.
 use super::*;
 use sha1::{Digest, Sha1};
+use std::collections::HashMap;
 use std::io::{Seek, SeekFrom};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{
+    LazyLock, Mutex,
+    atomic::{AtomicBool, Ordering},
+};
 
 // Large modpacks commonly exceed 1 GiB. This bounds work, not allocation:
 // files are still streamed through one 32 KiB buffer and checked for cancellation.
@@ -20,7 +24,14 @@ fn account_file(total: &mut u64, size: u64) -> Result<(), String> {
     Ok(())
 }
 
+/// Hashes of files already read, by path, size and date: choosing mods asks for them
+/// every time, and an instance can hold hundreds of megabytes. Memory only.
+type Hashed = (u64, std::time::SystemTime, String, Option<u32>);
+static HASHED: LazyLock<Mutex<HashMap<PathBuf, Hashed>>> = LazyLock::new(Default::default);
+const HASHED_LIMIT: usize = 20_000;
+
 pub(crate) struct FileFingerprint {
+    pub name: String,
     pub sha1: String,
     pub size: u64,
     pub curseforge: u32,
@@ -58,8 +69,24 @@ impl ModStore {
                 return Err("La instancia supera 10.000 archivos".into());
             }
             let path = self.file(&entry.file_name().to_string_lossy())?;
-            let mut file = File::open(path).map_err(|e| e.to_string())?;
+            let mut file = File::open(&path).map_err(|e| e.to_string())?;
             let before = file.metadata().map_err(|e| e.to_string())?;
+            let known = HASHED.lock().ok().and_then(|hashed| {
+                let (size, modified, sha1, murmur) = hashed.get(&path)?.clone();
+                (size == before.len()
+                    && before.modified().is_ok_and(|now| now == modified)
+                    && (!curseforge || murmur.is_some()))
+                .then(|| FileFingerprint {
+                    name: name.clone(),
+                    sha1,
+                    size,
+                    curseforge: murmur.unwrap_or(0),
+                })
+            });
+            if let Some(known) = known {
+                result.push(known);
+                continue;
+            }
             account_file(&mut total, before.len())?;
             let mut sha1 = Sha1::new();
             let mut length = 0u64;
@@ -93,8 +120,19 @@ impl ModStore {
             {
                 return Err("Un archivo cambió durante la identificación".into());
             }
+            let sha1 = hex::encode(sha1.finalize());
+            if let Ok(modified) = after.modified()
+                && let Ok(mut hashed) = HASHED.lock()
+            {
+                if hashed.len() >= HASHED_LIMIT {
+                    hashed.clear();
+                }
+                let murmur = curseforge.then_some(fingerprint);
+                hashed.insert(path, (length, modified, sha1.clone(), murmur));
+            }
             result.push(FileFingerprint {
-                sha1: hex::encode(sha1.finalize()),
+                name,
+                sha1,
                 size: length,
                 curseforge: fingerprint,
             });

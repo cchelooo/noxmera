@@ -42,7 +42,7 @@ pub(super) struct Zones {
     pub(super) actions: FocusHandle,
     /// The provider buttons of an instance's Download window.
     pub(super) providers: FocusHandle,
-    /// The project page, which Tab passes over (12/12: the mouse is for it).
+    /// The project page. Tab passes over it: it is read with the mouse.
     pub(super) page: FocusHandle,
     /// The project page body, scrolled to the chosen version.
     pub(super) readme: gpui::ScrollHandle,

@@ -310,6 +310,8 @@ pub struct LauncherSettings {
     /// Before importing from another launcher, explain how to keep Microsoft
     /// Defender from scanning every copied file (Windows only).
     pub warn_defender_import: bool,
+    /// Before opening an instance with little free memory (Windows only).
+    pub warn_low_memory: bool,
     pub cat: CatSettings,
     pub folders: Folders,
     pub console: ConsoleSettings,
@@ -336,6 +338,7 @@ impl Default for LauncherSettings {
             check_updates: true,
             warn_live_file_changes: true,
             warn_defender_import: true,
+            warn_low_memory: true,
             cat: CatSettings::default(),
             folders: Folders::default(),
             console: ConsoleSettings::default(),

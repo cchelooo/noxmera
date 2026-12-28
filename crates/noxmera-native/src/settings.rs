@@ -40,8 +40,7 @@ pub(crate) enum Page {
     Java,
     Imports,
     Accounts,
-    /// Folders, storage, console, logs and the Global connection (30/11: General had
-    /// too much).
+    /// Folders, storage, console, logs and the Global connection.
     Advanced,
 }
 #[derive(Clone, Copy, PartialEq)]
@@ -87,25 +86,29 @@ fn note(cx: &gpui::App, english: &str, spanish: &str) -> Div {
 enum Warning {
     LiveFileChanges,
     DefenderImport,
+    LowMemory,
 }
 impl Warning {
-    const ALL: [Self; 2] = [Self::LiveFileChanges, Self::DefenderImport];
+    const ALL: [Self; 3] = [Self::LiveFileChanges, Self::DefenderImport, Self::LowMemory];
     fn get(self, settings: &LauncherSettings) -> bool {
         match self {
             Self::LiveFileChanges => settings.warn_live_file_changes,
             Self::DefenderImport => settings.warn_defender_import,
+            Self::LowMemory => settings.warn_low_memory,
         }
     }
     fn set(self, settings: &mut LauncherSettings, value: bool) {
         match self {
             Self::LiveFileChanges => settings.warn_live_file_changes = value,
             Self::DefenderImport => settings.warn_defender_import = value,
+            Self::LowMemory => settings.warn_low_memory = value,
         }
     }
     fn id(self) -> &'static str {
         match self {
             Self::LiveFileChanges => "settings-warn-live-files",
             Self::DefenderImport => "settings-warn-defender",
+            Self::LowMemory => "settings-warn-memory",
         }
     }
     fn label(self) -> (&'static str, &'static str) {
@@ -117,6 +120,10 @@ impl Warning {
             Self::DefenderImport => (
                 "Suggest speeding up imports when Microsoft Defender is active",
                 "Sugerir acelerar las importaciones si Microsoft Defender está activo",
+            ),
+            Self::LowMemory => (
+                "Warn when there is little free memory to open an instance",
+                "Avisar si queda poca RAM libre para abrir una instancia",
             ),
         }
     }
@@ -357,6 +364,7 @@ impl Settings {
             }),
             cx.subscribe(&logo_select, |this, _, event: &Selection, cx| {
                 this.logo = if event.0 == "monochrome" {
+                    crate::logo::preview(cx);
                     LogoMode::Monochrome
                 } else {
                     LogoMode::Color
@@ -675,7 +683,7 @@ impl Settings {
             "Vuelve a activar un aviso si lo ocultaste con «No volver a mostrar».",
         ));
         for warning in Warning::ALL {
-            if warning == Warning::DefenderImport && !cfg!(target_os = "windows") {
+            if warning != Warning::LiveFileChanges && !cfg!(target_os = "windows") {
                 continue;
             }
             let (en, es) = warning.label();
@@ -1267,35 +1275,114 @@ impl Settings {
                     ),
             );
         }
-        div().flex().flex_col().gap_4()
-            .child(folders.child(note(cx, "Choose folders with Browse. Changes require a restart. Existing files are not moved.",
-                "Elige las carpetas con Explorar. Los cambios requieren reiniciar. Los archivos existentes no se mueven."))
-                .child(note(cx, "Mods is reserved for a shared library; installed mods stay in each instance. Your custom instance images are saved in Icons.",
-                    "Mods se reserva para una biblioteca compartida; los mods instalados permanecen en cada instancia. Tus imágenes personalizadas de instancias se guardan en Icons.")))
-            .child(section(cx, tr(cx, "Console", "Consola"))
-                .child(div().flex().gap_3().when(compact, |row| row.flex_col()).when(!compact, |row| row.items_center())
+        let folders = folders
+            .child(note(
+                cx,
+                "Choose folders with Browse. Changes require a restart. Existing files are not moved.",
+                "Elige las carpetas con Explorar. Los cambios requieren reiniciar. Los archivos existentes no se mueven.",
+            ))
+            .child(note(
+                cx,
+                "Mods is reserved for a shared library; installed mods stay in each instance. Your custom instance images are saved in Icons.",
+                "Mods se reserva para una biblioteca compartida; los mods instalados permanecen en cada instancia. Tus imágenes personalizadas de instancias se guardan en Icons.",
+            ));
+        let console_note = note(
+            cx,
+            "Applies to the console viewer, with a 32 MiB memory cap. The full game log remains on disk.",
+            "Se aplica al visor de consola, con un límite de memoria de 32 MiB. El registro completo del juego se conserva en disco.",
+        );
+        let console = section(cx, tr(cx, "Console", "Consola"))
+            .child(
+                div()
+                    .flex()
+                    .gap_3()
+                    .when(compact, |row| row.flex_col())
+                    .when(!compact, |row| row.items_center())
                     .child(tr(cx, "Log history limit", "Límite del historial"))
-                    .child(div().flex().items_center().gap_2().child(self.numeric(false, cx)).child(tr(cx, "lines", "líneas"))))
-                .child(checkbox("settings-overflow", tr(cx, "Stop logging when log overflows", "Detener el historial cuando se llene"),
-                    self.draft.console.stop_on_overflow, self.busy,
-                    |this, _, cx| { this.draft.console.stop_on_overflow = !this.draft.console.stop_on_overflow; this.changed(cx); }, cx))
-                .child(note(cx, "Applies to the console viewer, with a 32 MiB memory cap. The full game log remains on disk.",
-                    "Se aplica al visor de consola, con un límite de memoria de 32 MiB. El registro completo del juego se conserva en disco.")))
-            .child(section(cx, tr(cx, "Catalog", "Catálogo"))
-                .child(checkbox("settings-animated-icons", tr(cx, "Animate icons", "Animar los iconos"),
-                    self.draft.animated_icons, self.busy,
-                    |this, _, cx| { this.draft.animated_icons = !this.draft.animated_icons; this.changed(cx); }, cx)
-                    .debug_selector(|| "settings-animated-icons".into()))
-                .child(note(cx, "Some CurseForge icons are animated GIF or WebP images. Animating them downloads each one whole and keeps all its frames, so the catalog uses more RAM and data. Off, they show their first frame. Applies to icons loaded from now on.",
-                    "Algunos iconos de CurseForge son imágenes GIF o WebP animadas. Animarlos descarga cada uno entero y guarda todos sus fotogramas, así que el catálogo usa más RAM y datos. Desactivado, se muestra su primer fotograma. Se aplica a los iconos que se carguen desde ahora.")))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(self.numeric(false, cx))
+                            .child(tr(cx, "lines", "líneas")),
+                    ),
+            )
+            .child(checkbox(
+                "settings-overflow",
+                tr(
+                    cx,
+                    "Stop logging when log overflows",
+                    "Detener el historial cuando se llene",
+                ),
+                self.draft.console.stop_on_overflow,
+                self.busy,
+                |this, _, cx| {
+                    this.draft.console.stop_on_overflow = !this.draft.console.stop_on_overflow;
+                    this.changed(cx);
+                },
+                cx,
+            ))
+            .child(console_note);
+        let icons_note = note(
+            cx,
+            "Some CurseForge icons are animated GIF or WebP images. Animating them downloads each one whole and keeps all its frames, so the catalog uses more RAM and data. Off, they show their first frame. Applies to icons loaded from now on.",
+            "Algunos iconos de CurseForge son imágenes GIF o WebP animadas. Animarlos descarga cada uno entero y guarda todos sus fotogramas, así que el catálogo usa más RAM y datos. Desactivado, se muestra su primer fotograma. Se aplica a los iconos que se carguen desde ahora.",
+        );
+        let catalog = section(cx, tr(cx, "Catalog", "Catálogo"))
+            .child(
+                checkbox(
+                    "settings-animated-icons",
+                    tr(cx, "Animate icons", "Animar los iconos"),
+                    self.draft.animated_icons,
+                    self.busy,
+                    |this, _, cx| {
+                        this.draft.animated_icons = !this.draft.animated_icons;
+                        this.changed(cx);
+                    },
+                    cx,
+                )
+                .debug_selector(|| "settings-animated-icons".into()),
+            )
+            .child(icons_note);
+        let logs_note = note(
+            cx,
+            "Export a local report to share when something fails. Accounts, tokens and game logs are excluded.",
+            "Exporta un informe local para compartir si algo falla. No incluye cuentas, tokens ni logs del juego.",
+        );
+        let logs = section(cx, tr(cx, "Launcher logs", "Logs del launcher"))
+            .child(logs_note)
+            .child(button(
+                "settings-export-logs",
+                tr(cx, "Export diagnostic report", "Exportar diagnóstico"),
+                self.busy,
+                |this: &mut Self, window, cx| this.export_logs(window, cx),
+                cx,
+            ));
+        let connecting = self
+            .global_connection
+            .as_ref()
+            .is_some_and(|panel| panel.read(cx).busy());
+        let global = section(cx, "Global".into())
+            .child(button(
+                "settings-global-advanced",
+                tr(cx, "Advanced connection settings", "Conexión avanzada"),
+                self.busy || connecting,
+                |this: &mut Self, _, cx| this.toggle_global_connection(cx),
+                cx,
+            ))
+            .children(self.global_connection.clone());
+        div()
+            .flex()
+            .flex_col()
+            .gap_4()
+            .child(folders)
+            .child(console)
+            .child(catalog)
             .child(self.renderer_options(compact, cx))
             .child(self.storage(compact, cx))
-            .child(section(cx,tr(cx,"Launcher logs","Logs del launcher"))
-                .child(note(cx,"Export a local report to share when something fails. Accounts, tokens and game logs are excluded.","Exporta un informe local para compartir si algo falla. No incluye cuentas, tokens ni logs del juego."))
-                .child(button("settings-export-logs",tr(cx,"Export diagnostic report","Exportar diagnóstico"),self.busy,|this:&mut Self,window,cx|this.export_logs(window,cx),cx)))
-            .child(section(cx,"Global".into())
-                .child(button("settings-global-advanced",tr(cx,"Advanced connection settings","Conexión avanzada"),self.busy || self.global_connection.as_ref().is_some_and(|panel|panel.read(cx).busy()),|this:&mut Self,_,cx|this.toggle_global_connection(cx),cx))
-                .children(self.global_connection.clone()))
+            .child(logs)
+            .child(global)
     }
 }
 

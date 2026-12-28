@@ -4,7 +4,7 @@ use crate::{
     instance_files::read,
     storage::{safe_relative, validate_name},
 };
-use std::{fs, io::Cursor, path::PathBuf, time::SystemTime};
+use std::{fs, path::PathBuf, time::SystemTime};
 const LIMIT: u64 = 32 * 1024 * 1024;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ScreenshotEntry {
@@ -128,15 +128,7 @@ impl ScreenshotStore {
     pub fn original(&self, name: &str) -> Result<(PathBuf, Vec<u8>, image::RgbaImage), String> {
         let path = self.image_path(name)?;
         let bytes = read(&path, LIMIT)?.ok_or("Screenshot no longer exists")?;
-        let mut reader =
-            image::ImageReader::with_format(Cursor::new(&bytes), image::ImageFormat::Png);
-        let mut limits = image::Limits::default();
-        limits.max_image_width = Some(16384);
-        limits.max_image_height = Some(16384);
-        limits.max_alloc = Some(256 * 1024 * 1024);
-        reader.limits(limits);
-        let image = reader
-            .decode()
+        let image = crate::png::decode(&bytes, 16384, 16384, 256 * 1024 * 1024)
             .map_err(|_| "Could not read this screenshot (invalid PNG or too large)".to_owned())?
             .into_rgba8();
         Ok((path, bytes, image))
@@ -147,16 +139,11 @@ impl ScreenshotStore {
     }
     fn decode(&self, name: &str, width: u32, height: u32) -> Result<image::RgbaImage, String> {
         let bytes = read(&self.image_path(name)?, LIMIT)?.ok_or("Screenshot no longer exists")?;
-        let mut reader =
-            image::ImageReader::with_format(Cursor::new(bytes), image::ImageFormat::Png);
-        let mut limits = image::Limits::default();
-        limits.max_image_width = Some(16384);
-        limits.max_image_height = Some(16384);
-        limits.max_alloc = Some(128 * 1024 * 1024);
-        reader.limits(limits);
-        let decoded = reader.decode().map_err(|_| {
-            "Could not preview this screenshot (invalid PNG or decoding limit)".to_owned()
-        })?;
+        let decoded =
+            crate::png::decode(&bytes, 16384, 16384, 128 * 1024 * 1024).map_err(|_| {
+                "Could not preview this screenshot (invalid PNG or decoding limit)".to_owned()
+            })?;
+        drop(bytes);
         let mut image = decoded
             .thumbnail(width.min(decoded.width()), height.min(decoded.height()))
             .into_rgba8();

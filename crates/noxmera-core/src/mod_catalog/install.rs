@@ -1,10 +1,40 @@
+//! Working out what a mod needs, and downloading it. Every file is verified in a temporary
+//! folder before any reaches the instance.
+use super::installed::InstalledRelease;
 use super::*;
-use crate::{InstanceStore, game::GameLauncher, mods::ModStore};
+use crate::{
+    InstanceStore,
+    content::ContentKind,
+    game::GameLauncher,
+    mods::{Leaving, ModStore},
+};
 use std::{
     collections::{HashMap, HashSet},
     path::Path,
 };
 use tokio::io::AsyncWriteExt;
+
+/// What a plan is made from.
+#[derive(Default)]
+pub(super) struct Request {
+    pub choices: Vec<ChosenMod>,
+    /// Versions already decided for other mods: dependencies, or installed mods that
+    /// have to change too. They win over the version an author names.
+    pub settled: HashMap<ModKey, ChosenMod>,
+    pub dependencies: bool,
+    pub optimization: Option<Leaving>,
+}
+/// Why a plan could not be made.
+enum Unplanned {
+    /// Two mods name different versions of the same dependency; this one is newer.
+    Newer(ChosenMod),
+    Failed(String),
+}
+impl<T: Into<String>> From<T> for Unplanned {
+    fn from(error: T) -> Self {
+        Self::Failed(error.into())
+    }
+}
 
 impl CatalogApi {
     pub async fn plan(
@@ -14,20 +44,29 @@ impl CatalogApi {
         expected: Compatibility,
         choices: Vec<ChosenMod>,
     ) -> Result<InstallPlan, String> {
-        self.plan_with_dependencies(store, name, expected, choices, true, None)
-            .await
+        let request = Request {
+            choices,
+            dependencies: true,
+            ..Default::default()
+        };
+        self.plan_request(store, name, expected, request).await
     }
-    /// A plan of Optimizar instancia: `leaving` is judged as already out of the way.
+    /// A plan of Optimize instance: `leaving` is judged as already out of the way.
     pub async fn plan_optimization(
         &self,
         store: InstanceStore,
         name: String,
         expected: Compatibility,
         choices: Vec<ChosenMod>,
-        leaving: crate::mods::Leaving,
+        leaving: Leaving,
     ) -> Result<InstallPlan, String> {
-        self.plan_with_dependencies(store, name, expected, choices, true, Some(leaving))
-            .await
+        let request = Request {
+            choices,
+            dependencies: true,
+            optimization: Some(leaving),
+            ..Default::default()
+        };
+        self.plan_request(store, name, expected, request).await
     }
     /// Explicit opt-out: validate selected releases without resolving their requirements.
     pub async fn plan_roots(
@@ -37,35 +76,63 @@ impl CatalogApi {
         expected: Compatibility,
         choices: Vec<ChosenMod>,
     ) -> Result<InstallPlan, String> {
-        self.plan_with_dependencies(store, name, expected, choices, false, None)
-            .await
+        let request = Request {
+            choices,
+            ..Default::default()
+        };
+        self.plan_request(store, name, expected, request).await
     }
-    async fn plan_with_dependencies(
+    pub(super) async fn plan_request(
         &self,
         store: InstanceStore,
         name: String,
         expected: Compatibility,
-        choices: Vec<ChosenMod>,
-        include_dependencies: bool,
-        optimization: Option<crate::mods::Leaving>,
+        mut request: Request,
     ) -> Result<InstallPlan, String> {
-        if choices.is_empty() || choices.len() > MAX_MODS {
-            return Err(format!("Selecciona entre 1 y {MAX_MODS} mods"));
+        // An author names the version they built with, rarely the only one that works:
+        // the newest of them is tried, and the JARs' own ranges have the last word.
+        for _ in 0..=MAX_MODS {
+            match self.plan_once(&store, &name, &expected, &request).await {
+                Ok(plan) => return Ok(plan),
+                Err(Unplanned::Failed(error)) => return Err(error),
+                Err(Unplanned::Newer(choice)) => {
+                    let key = (choice.provider, choice.project.clone());
+                    request.settled.insert(key, choice);
+                }
+            }
+        }
+        Err("El mod declara demasiadas dependencias".into())
+    }
+    async fn plan_once(
+        &self,
+        store: &InstanceStore,
+        name: &str,
+        expected: &Compatibility,
+        request: &Request,
+    ) -> Result<InstallPlan, Unplanned> {
+        let choices = request.choices.clone();
+        let optimization = &request.optimization;
+        // A repair changes only mods of the instance: nobody picks any.
+        if choices.len() > MAX_MODS || (choices.is_empty() && request.settled.is_empty()) {
+            return Err(format!("Selecciona entre 1 y {MAX_MODS} mods").into());
         }
         if !expected.can_install() {
             return Err(
                 "Esta instancia necesita Fabric, Quilt, Forge o NeoForge para instalar mods".into(),
             );
         }
-        let mods = ModStore::for_content(store.clone(), name.clone(), expected.kind);
-        let instance_name = name.clone();
-        let document = tokio::task::spawn_blocking(move || {
-            store.load(&instance_name).map_err(|e| e.to_string())
+        let mods = ModStore::for_content(store.clone(), name.to_owned(), expected.kind);
+        let (instances, instance_name) = (store.clone(), name.to_owned());
+        let (document, linked) = tokio::task::spawn_blocking(move || {
+            let document = instances.load(&instance_name).map_err(|e| e.to_string())?;
+            let linked = crate::global::binding(&instances, &instance_name)
+                .is_ok_and(|binding| binding.is_some());
+            Ok::<_, String>((document, linked))
         })
         .await
         .map_err(|_| "No se pudo leer la instancia")??;
         let compatibility = Compatibility::for_content(&document.instance, expected.kind);
-        if compatibility != expected {
+        if &compatibility != expected {
             return Err(
                 "El Minecraft o modloader de la instancia cambió. Vuelve a abrir Descargar".into(),
             );
@@ -77,9 +144,22 @@ impl CatalogApi {
         if selected.len() != choices.len() {
             return Err("No puedes seleccionar dos versiones del mismo proyecto".into());
         }
-        let mut pending: Vec<_> = choices.into_iter().map(|choice| (choice, false)).collect();
+        let local = if expected.kind == ContentKind::Mod && optimization.is_none() {
+            self.local_releases(&selected, &mods).await
+        } else {
+            vec![]
+        };
+        let settled = request
+            .settled
+            .iter()
+            .filter(|(key, _)| !selected.contains_key(*key))
+            .map(|(_, choice)| (choice.clone(), true));
+        let mut pending: Vec<_> = settled
+            .chain(choices.into_iter().map(|choice| (choice, false)))
+            .collect();
         let mut resolved: HashMap<(Provider, String), String> = HashMap::new();
-        let mut files = vec![];
+        let mut files: Vec<PlannedMod> = vec![];
+        let mut published = vec![];
         let mut filenames = HashSet::new();
         let mut constraints = vec![];
         let mut total = 0u64;
@@ -87,17 +167,30 @@ impl CatalogApi {
             let key = (choice.provider, choice.project.clone());
             if let Some(previous) = resolved.get(&key) {
                 if previous != &choice.version {
-                    return Err(format!(
-                        "Las dependencias requieren versiones distintas de {}",
-                        choice.title
-                    ));
+                    let other = ChosenMod {
+                        version: previous.clone(),
+                        ..choice.clone()
+                    };
+                    let first = self.version(&other, &compatibility).await;
+                    let second = self.version(&choice, &compatibility).await;
+                    return Err(match (first, second) {
+                        (Ok(first), Ok(second)) if first.published > second.published => {
+                            Unplanned::Newer(other)
+                        }
+                        (_, Ok(_)) => Unplanned::Newer(choice),
+                        _ => format!(
+                            "Las dependencias requieren versiones distintas de {}",
+                            choice.title
+                        )
+                        .into(),
+                    });
                 }
                 continue;
             }
             if resolved.len() >= MAX_MODS {
-                return Err(format!(
-                    "La selección y sus dependencias superan {MAX_MODS} mods"
-                ));
+                return Err(
+                    format!("La selección y sus dependencias superan {MAX_MODS} mods").into(),
+                );
             }
             let version = self.version(&choice, &compatibility).await?;
             if dependency
@@ -118,10 +211,9 @@ impl CatalogApi {
                 return Err("El tipo de archivo no corresponde a esta sección".into());
             }
             if !filenames.insert(file.name.to_lowercase()) {
-                return Err(format!(
-                    "Dos selecciones descargan el mismo archivo: {}",
-                    file.name
-                ));
+                return Err(
+                    format!("Dos selecciones descargan el mismo archivo: {}", file.name).into(),
+                );
             }
             let installed = installed_match(&mods, std::slice::from_ref(&file)).await?;
             total = total
@@ -143,24 +235,43 @@ impl CatalogApi {
             for dep in version
                 .required
                 .into_iter()
-                .filter(|_| include_dependencies)
+                .filter(|_| request.dependencies)
             {
+                let known = Known {
+                    selected: &selected,
+                    settled: &request.settled,
+                    local: &local,
+                    mods: &mods,
+                };
                 let required = self
-                    .dependency(choice.provider, dep, &compatibility, &selected, &mods)
+                    .dependency(choice.provider, dep, &compatibility, known)
                     .await?;
                 required_keys.push((required.provider, required.project.clone()));
                 pending.push((required, true));
             }
-            let dependency =
-                dependency && !selected.contains_key(&(choice.provider, choice.project.clone()));
+            published.push(version.published);
             files.push(PlannedMod {
                 choice,
                 version_name: version.name,
-                dependency,
+                dependency: false,
                 file,
                 required: required_keys,
                 installed,
+                replaces: vec![],
             });
+        }
+        // Settled mods that nobody requires are shown with the selected ones.
+        let required: HashSet<_> = files
+            .iter()
+            .flat_map(|item| item.required.iter().cloned())
+            .collect();
+        for (item, published) in files.iter_mut().zip(&published) {
+            let key = (item.choice.provider, item.choice.project.clone());
+            let needed = required.contains(&key);
+            item.dependency = needed && !selected.contains_key(&key);
+            if item.installed.is_none() {
+                super::update::announce(item, published, needed, &local);
+            }
         }
         for (provider, title, dep) in &constraints {
             if dep
@@ -175,7 +286,8 @@ impl CatalogApi {
             {
                 return Err(format!(
                     "{title} declara una incompatibilidad con otro mod de la selección"
-                ));
+                )
+                .into());
             }
         }
         // Declared incompatibilities also apply to what is already active in the instance.
@@ -186,14 +298,11 @@ impl CatalogApi {
                 providers.push(*provider);
             }
         }
+        let mut leaving = optimization.clone().unwrap_or_default().files();
+        leaving.extend(super::update::replaced_files(&files));
         for provider in providers {
             let installed = self
-                .installed_identities(
-                    provider,
-                    mods.clone(),
-                    true,
-                    optimization.as_ref().map(|l| l.files()).unwrap_or_default(),
-                )
+                .installed_identities(provider, mods.clone(), true, leaving.clone())
                 .await
                 .map_err(|e| format!("No se pudieron comprobar los mods instalados: {e}"))?;
             for (_, title, dep) in constraints.iter().filter(|(p, _, _)| *p == provider) {
@@ -206,7 +315,7 @@ impl CatalogApi {
                         .as_ref()
                         .is_some_and(|version| installed.versions.contains(version))
                 {
-                    return Err(format!("{title} es incompatible con un mod ya instalado"));
+                    return Err(format!("{title} es incompatible con un mod ya instalado").into());
                 }
             }
         }
@@ -217,21 +326,51 @@ impl CatalogApi {
         });
         Ok(InstallPlan {
             files,
+            enables: vec![],
             compatibility,
-            name,
+            name: name.to_owned(),
             revision: document.revision().to_vec(),
             mod_snapshot: None,
-            optimization,
+            optimization: optimization.clone(),
+            dependencies: request.dependencies,
+            omitted: HashSet::new(),
+            from_modpack: modpack::is_installed(&document.instance),
+            linked,
         })
+    }
+    /// Files of the instance that the providers of a selection publish. Without an
+    /// answer nothing is announced: the check after the download still finds them.
+    async fn local_releases(
+        &self,
+        selected: &HashMap<ModKey, ChosenMod>,
+        mods: &ModStore,
+    ) -> Vec<(Provider, InstalledRelease)> {
+        let providers: HashSet<_> = selected.keys().map(|(provider, _)| *provider).collect();
+        let mut local = vec![];
+        for provider in providers {
+            match self
+                .installed_identities(provider, mods.clone(), false, vec![])
+                .await
+            {
+                Ok(found) => local.extend(found.releases.into_iter().map(|r| (provider, r))),
+                Err(error) => log::warn!("Installed mods could not be identified: {error}"),
+            }
+        }
+        local
     }
     async fn dependency(
         &self,
         provider: Provider,
         dep: Dependency,
         compatibility: &Compatibility,
-        selected: &HashMap<(Provider, String), ChosenMod>,
-        mods: &ModStore,
+        known: Known<'_>,
     ) -> Result<ChosenMod, String> {
+        let Known {
+            selected,
+            settled,
+            local,
+            mods,
+        } = known;
         let mut project = dep.project;
         if project.is_none() {
             if provider != Provider::Modrinth {
@@ -258,8 +397,37 @@ impl CatalogApi {
             }
             return Ok(choice.clone());
         }
+        if let Some(choice) = settled.get(&(provider, project.clone())) {
+            return Ok(choice.clone());
+        }
+        let choice = |version: String, title: String| ChosenMod {
+            provider,
+            project: project.clone(),
+            version,
+            title,
+            icon: None,
+        };
         let (id, title) = if let Some(version) = dep.version {
-            (version, format!("Dependencia {project}"))
+            let title = format!("Dependencia {project}");
+            // The installed copy stays when it is not older than the one named.
+            let own = local.iter().find(|(source, release)| {
+                *source == provider && release.enabled() && release.identity.project == project
+            });
+            if let Some((_, own)) = own
+                && own.identity.version != version
+                && validate_id(&own.identity.version).is_ok()
+            {
+                let own = choice(own.identity.version.clone(), title.clone());
+                let named = choice(version.clone(), title.clone());
+                if let (Ok(installed), Ok(named)) = (
+                    self.version(&own, compatibility).await,
+                    self.version(&named, compatibility).await,
+                ) && installed.published >= named.published
+                {
+                    return Ok(own);
+                }
+            }
+            (version, title)
         } else {
             let versions = self
                 .versions(provider, &project, compatibility)
@@ -297,14 +465,16 @@ impl CatalogApi {
                 ),
             )
         };
-        Ok(ChosenMod {
-            provider,
-            project,
-            version: id,
-            title,
-            icon: None,
-        })
+        Ok(choice(id, title))
     }
+}
+
+/// What `CatalogApi::dependency` looks at before picking a version.
+struct Known<'a> {
+    selected: &'a HashMap<ModKey, ChosenMod>,
+    settled: &'a HashMap<ModKey, ChosenMod>,
+    local: &'a [(Provider, InstalledRelease)],
+    mods: &'a ModStore,
 }
 
 async fn installed_match(
@@ -321,6 +491,24 @@ async fn installed_match(
         .map_err(|_| "No se pudieron comprobar los mods instalados")?
 }
 impl InstallPlan {
+    /// A plan without a catalog, for tests of what is shown.
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    pub fn fixture(name: &str, compatibility: Compatibility, files: Vec<PlannedMod>) -> Self {
+        Self {
+            files,
+            enables: vec![],
+            compatibility,
+            name: name.into(),
+            revision: vec![],
+            mod_snapshot: None,
+            optimization: None,
+            dependencies: true,
+            omitted: HashSet::new(),
+            from_modpack: false,
+            linked: false,
+        }
+    }
     /// The instance this plan installs into.
     pub fn target(&self) -> &str {
         &self.name
@@ -328,12 +516,30 @@ impl InstallPlan {
     pub fn guard_mod_snapshot(&mut self, snapshot: crate::mods::InstalledModIds) {
         self.mod_snapshot = Some(snapshot);
     }
+    /// Where a repair starts: nothing to install yet.
+    pub(super) fn nothing(name: String, compatibility: Compatibility, revision: Vec<u8>) -> Self {
+        Self {
+            files: vec![],
+            enables: vec![],
+            compatibility,
+            name,
+            revision,
+            mod_snapshot: None,
+            optimization: None,
+            dependencies: true,
+            omitted: HashSet::new(),
+            from_modpack: false,
+            linked: false,
+        }
+    }
     pub fn with_selection(&self, include_dependencies: bool, omitted: &HashSet<ModKey>) -> Self {
         let mut plan = self.clone();
         plan.files.retain(|item| {
             (!item.dependency || include_dependencies)
                 && !omitted.contains(&(item.choice.provider, item.choice.project.clone()))
         });
+        plan.dependencies &= include_dependencies;
+        plan.omitted.extend(omitted.iter().cloned());
         plan
     }
     pub fn download_count(&self) -> usize {
@@ -391,22 +597,65 @@ pub async fn install_controlled(
     control: DownloadControl,
     progress: DownloadProgressCallback,
 ) -> Result<usize, String> {
-    control.check()?;
-    // Installing with Minecraft open is allowed, as in Prism: packs, shaders and
-    // data packs reload in game (F3+T, the shader menu, /reload) and new mods load
-    // at the next start (the download review warns about it). Preparation or
-    // another file operation on the instance still blocks the publication.
-    // Resource packs never wait: preparation does not touch them.
-    let requires_reservation = plan.compatibility.kind != crate::content::ContentKind::ResourcePack;
-    if requires_reservation
+    let fetched = fetch(&plan, &store, &game, &control, progress).await?;
+    publish(plan, fetched, store, game, &control).await
+}
+
+/// A plan's files, downloaded and verified, with their final names. Dropping it deletes them.
+pub(super) struct Fetched {
+    pub files: Vec<DownloadFile>,
+    pub paths: Vec<std::path::PathBuf>,
+    pub reporter: Reporter,
+    staging: tempfile::TempDir,
+}
+
+impl Fetched {
+    pub(super) fn nothing() -> Result<Self, String> {
+        Ok(Self {
+            files: vec![],
+            paths: vec![],
+            reporter: Reporter::new(&[], std::sync::Arc::new(|_| {})),
+            staging: tempfile::tempdir().map_err(|e| e.to_string())?,
+        })
+    }
+}
+
+/// Installing with Minecraft open is allowed, as in Prism: packs, shaders and
+/// data packs reload in game (F3+T, the shader menu, /reload) and new mods load
+/// at the next start (the download review warns about it). Preparation or
+/// another file operation on the instance still blocks the publication, and a mod
+/// the game has loaded cannot be replaced.
+/// Resource packs never wait: preparation does not touch them.
+fn requires_reservation(plan: &InstallPlan) -> bool {
+    plan.compatibility.kind != ContentKind::ResourcePack
+}
+pub(super) fn check_game(plan: &InstallPlan, game: &GameLauncher) -> Result<(), String> {
+    let state = game.state(&plan.name);
+    if !plan.leaving().is_empty() && matches!(state, Some(crate::game::GameState::Running { .. })) {
+        return Err("Cierra Minecraft para actualizar o reemplazar mods".into());
+    }
+    if requires_reservation(plan)
         && matches!(
-            game.state(&plan.name),
+            state,
             Some(crate::game::GameState::Preparing | crate::game::GameState::Modifying)
         )
     {
         return Err("Espera a que termine la operación actual".into());
     }
-    if plan.files.is_empty() || plan.files.len() > MAX_MODS {
+    Ok(())
+}
+
+pub(super) async fn fetch(
+    plan: &InstallPlan,
+    store: &InstanceStore,
+    game: &GameLauncher,
+    control: &DownloadControl,
+    progress: DownloadProgressCallback,
+) -> Result<Fetched, String> {
+    control.check()?;
+    check_game(plan, game)?;
+    let nothing = plan.files.is_empty() && plan.enables.is_empty();
+    if nothing || plan.files.len() > MAX_MODS {
         return Err("Plan de instalación inválido".into());
     }
     let read = store.clone();
@@ -422,11 +671,6 @@ pub async fn install_controlled(
     .await
     .map_err(|_| "No se pudo comprobar la instancia")??;
     control.check()?;
-    let existing: Vec<_> = plan
-        .files
-        .iter()
-        .filter_map(|item| item.installed.clone())
-        .collect();
     let mut downloads = vec![];
     for item in plan.files.iter().filter(|item| item.installed.is_none()) {
         check_files(&item.file, item.choice.provider)?;
@@ -435,9 +679,9 @@ pub async fn install_controlled(
     if downloads.iter().map(|file| file.size).sum::<u64>() > 1024 * 1024 * 1024 {
         return Err("La selección supera 1 GiB de descargas. Instala menos mods a la vez".into());
     }
-    let (staging, paths, mut reporter) = stage_downloads(
+    let (staging, mut paths, reporter) = stage_downloads(
         &downloads,
-        &control,
+        control,
         progress,
         tempfile::tempdir().map_err(|e| e.to_string())?,
         Some(super::reuse::LocalFiles::new(
@@ -447,6 +691,65 @@ pub async fn install_controlled(
         )),
     )
     .await?;
+    // A new version of a disabled mod is saved disabled too.
+    let new = plan.files.iter().filter(|item| item.installed.is_none());
+    for (item, path) in new.zip(&mut paths) {
+        if item.stays_disabled() {
+            super::update::disable(path)?;
+        }
+    }
+    // What is turned on is saved again with its other name, after the downloads: it is
+    // checked and undone like any other change.
+    if !plan.enables.is_empty() {
+        let mods = ModStore::new(store.clone(), plan.name.clone());
+        let enables = plan.enables.clone();
+        // Apart: a download may have the same name.
+        let folder = staging.path().join("on");
+        let copied = tokio::task::spawn_blocking(move || {
+            std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+            let copies = enables.iter().map(|copy| {
+                let target = crate::storage::safe_relative(&folder, copy.on())?;
+                mods.export(&copy.file, &target)?;
+                Ok::<_, String>(target)
+            });
+            copies.collect::<Result<Vec<_>, _>>()
+        });
+        let copied = copied.await;
+        paths.extend(copied.map_err(|_| "No se pudieron comprobar los mods instalados")??);
+    }
+    Ok(Fetched {
+        files: downloads,
+        paths,
+        reporter,
+        staging,
+    })
+}
+
+pub(super) async fn publish(
+    plan: InstallPlan,
+    fetched: Fetched,
+    store: InstanceStore,
+    game: GameLauncher,
+    control: &DownloadControl,
+) -> Result<usize, String> {
+    let Fetched {
+        files: downloads,
+        paths,
+        mut reporter,
+        staging,
+    } = fetched;
+    let existing: Vec<_> = plan
+        .files
+        .iter()
+        .filter_map(|item| item.installed.clone())
+        .collect();
+    let leaving = plan.leaving();
+    let brought: Vec<String> = plan
+        .files
+        .iter()
+        .filter(|item| item.dependency && item.installed.is_none() && item.replaces.is_empty())
+        .map(|item| item.file.name.clone())
+        .collect();
     // The short final transaction must complete or roll back. A late Abort must
     // not announce cancellation after a blocking publisher has taken ownership.
     control.begin_commit()?;
@@ -458,30 +761,29 @@ pub async fn install_controlled(
     let publisher_staging = staging.clone();
     let published = tokio::task::spawn_blocking(move || {
         let _staging = publisher_staging;
-        let _reservation = requires_reservation
-            .then(|| game.reserve_file_change(&plan.name, true))
+        let _reservation = requires_reservation(&plan)
+            .then(|| game.reserve_file_change(&plan.name, leaving.is_empty()))
             .transpose()?;
         let mods = ModStore::for_content(store, plan.name, plan.compatibility.kind);
-        match &plan.optimization {
-            Some(leaving) => mods.apply_optimization(crate::mods::Incoming {
+        if plan.compatibility.kind == ContentKind::Mod {
+            mods.apply_change(crate::mods::Incoming {
                 sources: &paths,
                 revision: &plan.revision,
                 existing: &existing,
                 snapshot: plan.mod_snapshot.as_ref(),
-                leaving,
-            }),
-            None => mods.add_downloads(
-                &paths,
-                &plan.revision,
-                &existing,
-                plan.mod_snapshot.as_ref(),
-            ),
+                leaving: &leaving,
+                needs: plan.dependencies,
+                brought: &brought,
+                known: false,
+            })
+        } else {
+            mods.add_downloads(&paths, &plan.revision, &existing)
         }
     })
     .await
     .map_err(|_| "No se pudo publicar la descarga")??;
     for (file, path) in downloads.iter().zip(&cache_paths) {
-        cache.remember(file, path, &control).await?;
+        cache.remember(file, path, control).await?;
     }
     drop(staging);
     Ok(published)
@@ -641,11 +943,7 @@ pub(super) async fn download_with_hashes(
                 reporter.value.downloaded_bytes = before;
                 reporter.emit(true);
                 let pause = std::time::Duration::from_secs(u64::from(attempt) * 2);
-                tokio::select! {
-                    biased;
-                    _ = control.cancelled() => return Err(DOWNLOAD_ABORTED.into()),
-                    _ = tokio::time::sleep(pause) => {}
-                }
+                control.run(tokio::time::sleep(pause)).await?;
                 attempt += 1;
             }
             Err((_, error)) => return Err(error),
@@ -663,21 +961,19 @@ async fn download_attempt(
     sha512: Option<&str>,
 ) -> Result<(), (bool, String)> {
     let stop = |error: String| (false, error);
-    let _slot = tokio::select! {
-        biased;
-        _ = control.cancelled() => return Err(stop(DOWNLOAD_ABORTED.into())),
-        slot = crate::network::transfer_slot() => slot,
-    };
+    let _slot = control
+        .run(crate::network::transfer_slot())
+        .await
+        .map_err(stop)?;
     let request = client
         .get(&file.url)
         .timeout(crate::network::TRANSFER)
         .send();
-    let response = tokio::select! {
-        biased;
-        _ = control.cancelled() => return Err(stop(DOWNLOAD_ABORTED.into())),
-        response = request => response
-            .map_err(|_| (true, "No se pudo descargar el mod".to_owned()))?,
-    };
+    let response = control
+        .run(request)
+        .await
+        .map_err(stop)?
+        .map_err(|_| (true, "No se pudo descargar el mod".to_owned()))?;
     if response.status().is_server_error() {
         return Err((true, "El CDN rechazó la descarga del mod".into()));
     }
@@ -699,12 +995,11 @@ async fn download_attempt(
     let mut hash = super::transfer_hash::TransferHash::new(sha512);
     let mut size = 0u64;
     loop {
-        let chunk = tokio::select! {
-            biased;
-            _ = control.cancelled() => return Err(stop(DOWNLOAD_ABORTED.into())),
-            chunk = crate::network::next_chunk(&mut response) => chunk
-                .map_err(|error| (true, format!("La descarga se interrumpió: {error}")))?,
-        };
+        let chunk = control
+            .run(crate::network::next_chunk(&mut response))
+            .await
+            .map_err(stop)?
+            .map_err(|error| (true, format!("La descarga se interrumpió: {error}")))?;
         let Some(chunk) = chunk else {
             break;
         };
@@ -1035,7 +1330,7 @@ mod transfer_tests {
         .unwrap();
         server.join().unwrap();
         assert_eq!(std::fs::read(&paths[0]).unwrap(), body);
-        assert_eq!(std::fs::read(&cache).unwrap(), vec![0; body.len()]);
+        assert!(!cache.exists(), "a damaged copy is not kept");
         let local = super::super::reuse::LocalFiles::new(
             store.clone(),
             crate::content::ContentKind::Mod,

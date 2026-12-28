@@ -1,15 +1,18 @@
 //! A compact, independently movable confirmation window; the browser owns the network work.
-use super::*;
+use super::{decision::Question, *};
+use crate::i18n::{localized_format, tr};
 use crate::ui::button::checkbox;
 use crate::ui::scrollbars::ScrollbarExt as _;
 use gpui::{Render, Role, WeakEntity, div, px, rgb, uniform_list};
+use noxmera_core::mod_catalog::Change;
 use std::collections::HashSet;
 pub struct DownloadReview {
-    browser: WeakEntity<ModBrowser>,
+    pub(super) browser: WeakEntity<ModBrowser>,
     focus: FocusHandle,
     dependencies: bool,
     omitted: HashSet<ModKey>,
-    expanded: HashSet<ModKey>,
+    /// Rows the player opened or closed, against how they start (`changing`).
+    toggled: HashSet<ModKey>,
     scroll: UniformListScrollHandle,
     _observer: Subscription,
 }
@@ -20,7 +23,107 @@ struct ReviewRow {
     version: String,
     depth: usize,
     children: bool,
+    expanded: bool,
     installed: bool,
+    change: Option<Change>,
+    /// What there is now, under the title.
+    current: Option<String>,
+}
+/// Mods with a dependency, at any depth, that replaces what there is: they start open,
+/// so that no change of the instance is hidden.
+pub(super) fn changing(plan: &InstallPlan) -> HashSet<ModKey> {
+    let key = |item: &mod_catalog::PlannedMod| (item.choice.provider, item.choice.project.clone());
+    let replaced: HashSet<_> = plan
+        .files
+        .iter()
+        .filter(|item| item.installed.is_none() && !item.replaces.is_empty())
+        .map(key)
+        .collect();
+    let mut parents = HashSet::new();
+    loop {
+        let before = parents.len();
+        for item in &plan.files {
+            let mut required = item.required.iter();
+            if required.any(|key| replaced.contains(key) || parents.contains(key)) {
+                parents.insert(key(item));
+            }
+        }
+        if parents.len() == before {
+            return parents;
+        }
+    }
+}
+/// Why a mod is not simply added: its version in the instance, and whether it is off.
+pub(super) fn current_line(item: &mod_catalog::PlannedMod, cx: &gpui::App) -> Option<String> {
+    if let Some(file) = &item.installed {
+        return (!noxmera_core::mods::is_enabled(&file.file_name))
+            .then(|| tr(cx, "It is disabled", "Está desactivado"));
+    }
+    let versions: Vec<_> = item
+        .replaces
+        .iter()
+        .map(|old| match old.version.as_str() {
+            "" => old.file_name.as_str(),
+            version => version,
+        })
+        .collect();
+    if versions.is_empty() {
+        return None;
+    }
+    let mut line = localized_format!(cx, "You have {}", "Tienes {}", versions.join(", "));
+    if item.stays_disabled() {
+        line += &tr(cx, " | Stays disabled", " | Seguirá desactivado");
+    }
+    Some(line)
+}
+pub(super) fn change_label(change: Change, cx: &gpui::App) -> String {
+    match change {
+        Change::Update => tr(cx, "Update", "Actualizar"),
+        Change::Downgrade => tr(cx, "Downgrade", "Bajar versión"),
+        Change::Replace => tr(cx, "Replace", "Reemplazar"),
+    }
+}
+/// What the player should know before replacing mods of this instance.
+pub(crate) fn replacement_notes(plan: &InstallPlan, running: bool, cx: &gpui::App) -> Vec<String> {
+    let new = || plan.files.iter().filter(|item| item.installed.is_none());
+    if new().all(|item| item.replaces.is_empty()) {
+        return vec![];
+    }
+    let mut notes = vec![];
+    if running {
+        notes.push(tr(
+            cx,
+            "Minecraft is running: close it to update or replace mods.",
+            "Minecraft está abierto: ciérralo para actualizar o reemplazar mods.",
+        ));
+    }
+    let older: Vec<_> = new()
+        .filter(|item| item.change() == Some(Change::Downgrade))
+        .map(|item| item.choice.title.as_str())
+        .collect();
+    if !older.is_empty() {
+        notes.push(localized_format!(
+            cx,
+            "You have a newer version of {}. Worlds and settings saved with it may not load correctly in the older one: make a backup first.",
+            "Tienes una versión más nueva de {}. Los mundos y ajustes guardados con ella pueden no cargar bien en la anterior: haz una copia antes.",
+            older.join(", ")
+        ));
+    }
+    if plan.from_modpack {
+        notes.push(tr(
+            cx,
+            "This instance comes from a modpack, whose author chose these versions. Changing them can hold back its next update.",
+            "Esta instancia viene de un modpack y su autor eligió estas versiones. Cambiarlas puede frenar su próxima actualización.",
+        ));
+    }
+    if plan.linked {
+        notes.push(tr(
+            cx,
+            "This instance is linked to Global. Changing a shared mod counts as your own change and can hold back its updates: try it in a copy first.",
+            "Esta instancia está vinculada a Global. Cambiar un mod compartido cuenta como un cambio tuyo y puede frenar sus actualizaciones: pruébalo antes en una copia.",
+        ));
+    }
+    notes
 }
 impl Focusable for DownloadReview {
     fn focus_handle(&self, _: &gpui::App) -> FocusHandle {
@@ -35,12 +138,12 @@ impl DownloadReview {
             focus: cx.focus_handle(),
             dependencies: true,
             omitted: HashSet::new(),
-            expanded: HashSet::new(),
+            toggled: HashSet::new(),
             scroll: UniformListScrollHandle::new(),
             _observer: observer,
         }
     }
-    fn rows(&self, browser: &ModBrowser) -> Vec<ReviewRow> {
+    fn rows(&self, browser: &ModBrowser, cx: &gpui::App) -> Vec<ReviewRow> {
         if let Some(plan) = &browser.plan {
             fn walk(
                 plan: &InstallPlan,
@@ -49,6 +152,7 @@ impl DownloadReview {
                 expanded: &HashSet<ModKey>,
                 path: &mut HashSet<ModKey>,
                 rows: &mut Vec<ReviewRow>,
+                cx: &gpui::App,
             ) {
                 if rows.len() >= 256 || depth > 8 {
                     return;
@@ -64,7 +168,10 @@ impl DownloadReview {
                     version: item.version_name.clone(),
                     depth,
                     children: !item.required.is_empty(),
+                    expanded: expanded.contains(&key),
                     installed: item.installed.is_some(),
+                    change: item.change(),
+                    current: current_line(item, cx),
                 });
                 if expanded.contains(&key) {
                     for required in &item.required {
@@ -72,12 +179,16 @@ impl DownloadReview {
                             (file.choice.provider, &file.choice.project)
                                 == (required.0, &required.1)
                         }) {
-                            walk(plan, index, depth + 1, expanded, path, rows);
+                            walk(plan, index, depth + 1, expanded, path, rows, cx);
                         }
                     }
                 }
                 path.remove(&key);
             }
+            let expanded: HashSet<_> = changing(plan)
+                .symmetric_difference(&self.toggled)
+                .cloned()
+                .collect();
             let mut rows = vec![];
             for (index, item) in plan.files.iter().enumerate() {
                 if !item.dependency {
@@ -85,9 +196,10 @@ impl DownloadReview {
                         plan,
                         index,
                         0,
-                        &self.expanded,
+                        &expanded,
                         &mut HashSet::new(),
                         &mut rows,
+                        cx,
                     );
                 }
             }
@@ -104,7 +216,10 @@ impl DownloadReview {
                         title: choice.title.clone(),
                         depth: 0,
                         children: false,
+                        expanded: false,
                         installed: false,
+                        change: None,
+                        current: None,
                     }
                 })
                 .collect()
@@ -124,7 +239,9 @@ impl Render for DownloadReview {
             f32::from(window.viewport_size().width) >= crate::ui::typography::grow(600.);
         let browser = self.browser.upgrade();
         let data = browser.as_ref().map(|browser| browser.read(cx));
-        let rows = data.map(|browser| self.rows(browser)).unwrap_or_default();
+        let rows = data
+            .map(|browser| self.rows(browser, cx))
+            .unwrap_or_default();
         let working = data.is_some_and(|browser| browser.working);
         let can_abort = data.is_some_and(|browser| browser.can_abort_download());
         let planning = data.is_some_and(|browser| browser.planning);
@@ -142,6 +259,10 @@ impl Render for DownloadReview {
             }
         });
         // Prism-like: mods install with Minecraft open, but only load at the next start.
+        let question = data
+            .filter(|browser| !browser.working && !browser.planning)
+            .and_then(|browser| browser.decision.as_deref())
+            .map(|decision| Question::new(decision, cx));
         let live_mods = data.is_some_and(|browser| {
             browser.plan.as_ref().is_some_and(|plan| {
                 plan.compatibility.kind == ContentKind::Mod
@@ -226,6 +347,24 @@ impl Render for DownloadReview {
                         )
                     }),
             );
+        let new = || {
+            let files = selection.iter().flat_map(|plan| &plan.files);
+            files.filter(|item| item.installed.is_none())
+        };
+        let replacing = new().filter(|item| !item.replaces.is_empty()).count();
+        let notes = selection
+            .as_ref()
+            .map(|plan| replacement_notes(plan, live_mods, cx))
+            .unwrap_or_default();
+        let install_label = if replacing == 0 {
+            crate::i18n::text(cx, "Instalar")
+        } else if new().all(|item| item.change() == Some(Change::Update)) {
+            tr(cx, "Update", "Actualizar").into()
+        } else if replacing < new().count() {
+            tr(cx, "Download and update", "Descargar y actualizar").into()
+        } else {
+            tr(cx, "Replace", "Reemplazar").into()
+        };
         let row_count = rows.len();
         let list = uniform_list(
             "review-tree",
@@ -237,7 +376,7 @@ impl Render for DownloadReview {
                     .map(|index| {
                         let row = &rows[index];
                         let key = row.key.clone();
-                        let expanded = this.expanded.contains(&key);
+                        let expanded = row.expanded;
                         let enabled = !working
                             && !planning
                             && !row.installed
@@ -266,8 +405,8 @@ impl Render for DownloadReview {
                                 ),
                                 working,
                                 move |this, _, cx| {
-                                    if !this.expanded.remove(&key) {
-                                        this.expanded.insert(key.clone());
+                                    if !this.toggled.remove(&key) {
+                                        this.toggled.insert(key.clone());
                                     }
                                     this.scroll = UniformListScrollHandle::new();
                                     cx.notify();
@@ -291,7 +430,7 @@ impl Render for DownloadReview {
                         div()
                             .id(("review-row", index))
                             .w_full()
-                            .h(px(46.))
+                            .h(px(crate::ui::typography::grow(46.)))
                             .flex()
                             .items_center()
                             .gap_2()
@@ -361,10 +500,21 @@ impl Render for DownloadReview {
                                             }
                                         )
                                     ))
+                                    .when_some(row.current.clone(), |name, current| {
+                                        name.aria_description(current)
+                                    })
                                     .flex_1()
                                     .min_w_0()
-                                    .text_ellipsis()
-                                    .child(row.title.clone()),
+                                    .child(div().truncate().child(row.title.clone()))
+                                    .when_some(row.current.clone(), |name, current| {
+                                        name.child(
+                                            div()
+                                                .truncate()
+                                                .text_size(crate::ui::typography::xs())
+                                                .text_color(rgb(p.muted))
+                                                .child(current),
+                                        )
+                                    }),
                             )
                             .when(show_version, |row_view| {
                                 row_view.child(
@@ -379,19 +529,21 @@ impl Render for DownloadReview {
                             })
                             .child(
                                 div()
-                                    .w(px(80.))
+                                    .w(px(crate::ui::typography::grow(88.)))
+                                    .flex_shrink_0()
                                     .text_size(crate::ui::typography::xs())
-                                    .text_color(rgb(if row.installed { p.action } else { p.muted }))
-                                    .child(crate::i18n::text(
-                                        cx,
-                                        if row.installed {
-                                            "Ya instalado"
-                                        } else if !checked {
-                                            "Excluido"
-                                        } else {
-                                            "Descargar"
-                                        },
-                                    )),
+                                    .text_color(rgb(match row.change {
+                                        _ if row.installed => p.action,
+                                        Some(Change::Downgrade) if checked => p.warning,
+                                        Some(_) if checked => p.text,
+                                        _ => p.muted,
+                                    }))
+                                    .child(match row.change {
+                                        _ if row.installed => crate::i18n::text(cx, "Ya instalado"),
+                                        _ if !checked => crate::i18n::text(cx, "Excluido"),
+                                        Some(change) => change_label(change, cx).into(),
+                                        None => crate::i18n::text(cx, "Descargar"),
+                                    }),
                             )
                     })
                     .collect()
@@ -400,10 +552,25 @@ impl Render for DownloadReview {
         .flex_1()
         .min_h_0()
         .with_tracked_scrollbars(&self.scroll);
+        if let Some(question) = question {
+            return root
+                .child(Self::question_panel(&question, cx))
+                .child(Self::question_buttons(question, cx))
+                .map(|body| {
+                    crate::platform::window_frame(
+                        crate::i18n::text(cx, "Confirmar descarga"),
+                        None,
+                        body,
+                        window,
+                        cx,
+                    )
+                });
+        }
         root = root.child(
             div()
+                .debug_selector(|| "review-list".into())
                 .flex_1()
-                .min_h_0()
+                .min_h(px(60.))
                 .flex()
                 .flex_col()
                 .border_1()
@@ -447,7 +614,30 @@ impl Render for DownloadReview {
                     .child(crate::i18n::text(cx, status)),
             );
         }
-        if live_mods {
+        if !notes.is_empty() {
+            // In a low window the notices scroll: the list and the buttons stay.
+            root = root.child(
+                div()
+                    .id("review-notes")
+                    .min_h_0()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .overflow_y_scroll()
+                    .with_scrollbars()
+                    .children(notes.into_iter().enumerate().map(|(index, note)| {
+                        div()
+                            .id(("review-note", index))
+                            .role(Role::Label)
+                            .aria_label(note.clone())
+                            .flex_shrink_0()
+                            .text_size(crate::ui::typography::xs())
+                            .text_color(rgb(p.warning))
+                            .child(note)
+                    })),
+            );
+        }
+        if live_mods && replacing == 0 {
             root = root.child(
                 div()
                     .id("review-live-warning")
@@ -474,6 +664,7 @@ impl Render for DownloadReview {
         }
         let disabled = working
             || planning
+            || (live_mods && replacing > 0)
             || (self.dependencies && data.is_some_and(|browser| browser.plan_error.is_some()))
             || selection.as_ref().is_none_or(|plan| plan.files.is_empty());
         root.child(
@@ -514,19 +705,22 @@ impl Render for DownloadReview {
                     },
                     cx,
                 ))
-                .child(crate::ui::button::accent_button(
-                    "review-install",
-                    crate::i18n::text(cx, "Instalar"),
-                    disabled,
-                    |this, _, cx| {
-                        let omitted = this.omitted.clone();
-                        let dependencies = this.dependencies;
-                        let _ = this.browser.update(cx, move |browser, cx| {
-                            browser.install(dependencies, &omitted, cx)
-                        });
-                    },
-                    cx,
-                )),
+                .child(
+                    crate::ui::button::accent_button(
+                        "review-install",
+                        install_label,
+                        disabled,
+                        |this, _, cx| {
+                            let omitted = this.omitted.clone();
+                            let dependencies = this.dependencies;
+                            let _ = this.browser.update(cx, move |browser, cx| {
+                                browser.install(dependencies, &omitted, cx)
+                            });
+                        },
+                        cx,
+                    )
+                    .debug_selector(|| "review-install".into()),
+                ),
         )
         .map(|body| {
             crate::platform::window_frame(

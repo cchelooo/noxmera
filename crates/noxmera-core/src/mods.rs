@@ -20,7 +20,7 @@ const ICON_LIMIT: u64 = 2 * 1024 * 1024;
 const JAR_LIMIT: u64 = 512 * 1024 * 1024;
 // Cobblemon 1.7.3 has 52,100 entries; larger asset indexes can require ZIP64.
 // These bound metadata work/allocation, independently of the streamed JAR size.
-// Chisel 26.1.2 ships 129,982 entries in a 14.8 MiB index (20/11): ~2x headroom.
+// Chisel 26.1.2 ships 129,982 entries in a 14.8 MiB index: twice that fits.
 // The index is validated by streaming; reading metadata keeps a temporary map.
 const JAR_ENTRIES_LIMIT: u64 = 262_144;
 const JAR_CENTRAL_LIMIT: u64 = 32 * 1024 * 1024;
@@ -39,6 +39,8 @@ mod jar_cache;
 #[path = "mods/order.rs"]
 mod order;
 pub mod packs;
+#[cfg(feature = "network")]
+mod removal;
 mod replace;
 #[cfg(feature = "network")]
 #[path = "mods/review.rs"]
@@ -46,10 +48,14 @@ pub mod review;
 mod sharing;
 mod unpack;
 #[cfg(feature = "network")]
-pub(crate) use changes::Incoming;
+pub(crate) use changes::{FOLDER as CHANGES, Incoming, SameMod};
 #[cfg(feature = "network")]
-pub use changes::{Leaving, OptimizationChange};
+pub use changes::{Leaving, ModChange};
 pub use order::{compare_entries, natural_cmp, sort_entries};
+#[cfg(feature = "network")]
+pub use removal::{Aftermath, Unused, toggle_unused};
+#[cfg(feature = "network")]
+pub(crate) use review::JarReader;
 #[derive(Clone, Debug)]
 pub struct ModEntry {
     pub file_name: String,
@@ -315,40 +321,21 @@ impl ModStore {
         }
     }
     fn entry(&self, name: &str) -> Result<ModEntry, String> {
-        let path = self.file(name)?;
-        let metadata = fs::metadata(&path).map_err(|e| e.to_string())?;
-        let mut entry = ModEntry {
-            name: name[..name.len() - if is_enabled(name) { 4 } else { 13 }].to_owned(),
-            file_name: name.to_owned(),
-            version: String::new(),
-            authors: String::new(),
-            description: String::new(),
-            homepage: None,
-            file_stamp: (metadata.len(), metadata.modified().ok()),
-            modified: metadata
-                .modified()
-                .ok()
-                .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-                .map_or(0, |time| time.as_secs()),
-            enabled: is_enabled(name),
-            icon_path: None,
-            warning: None,
-            pack_formats: None,
-            pack_issue: None,
-        };
-        if let Err(error) = if self.kind == ContentKind::Mod {
-            metadata_from_jar(&path, &mut entry)
-        } else {
-            metadata_from_pack(&path, self.kind, &mut entry)
-        } {
-            entry.warning = Some(error);
-        }
-        Ok(entry)
+        entry_at(&self.file(name)?, name, self.kind)
     }
     #[cfg(feature = "network")]
     pub fn find_installed(
         &self,
         candidates: &[(String, u64)],
+    ) -> Result<Option<ExistingFile>, String> {
+        self.find_file(candidates, true)
+    }
+    /// One of these files, by SHA-1 and size, among the mods that are on, or off.
+    #[cfg(feature = "network")]
+    pub(crate) fn find_file(
+        &self,
+        candidates: &[(String, u64)],
+        on: bool,
     ) -> Result<Option<ExistingFile>, String> {
         let _lock = self.instances.lock_mutations().map_err(|e| e.to_string())?;
         let folder = self.directory()?;
@@ -363,7 +350,7 @@ impl ModStore {
                 continue;
             };
             if !self.kind.accepts(&name)
-                || !is_enabled(&name)
+                || is_enabled(&name) != on
                 || !entry.file_type().map_err(|e| e.to_string())?.is_file()
             {
                 continue;
@@ -401,10 +388,9 @@ impl ModStore {
         sources: &[PathBuf],
         revision: &[u8],
         existing: &[ExistingFile],
-        mod_snapshot: Option<&InstalledModIds>,
     ) -> Result<usize, String> {
         self.add_checked(sources, revision, |this| {
-            this.check_reviewed(mod_snapshot, existing)
+            this.check_reviewed(None, existing)
         })
     }
     /// The instance still has the mods that the plan was reviewed against.
@@ -417,9 +403,7 @@ impl ModStore {
         if let Some(expected) = snapshot
             && &self.installed_mod_ids()? != expected
         {
-            return Err(
-                "Los mods de la instancia cambiaron. Revisa la optimización de nuevo.".into(),
-            );
+            return Err("Los mods de la instancia cambiaron. Revisa los cambios de nuevo.".into());
         }
         for expected in existing {
             let path = self.file(&expected.file_name).map_err(
@@ -442,13 +426,11 @@ impl ModStore {
         mod_ids_in_folder(&self.directory()?, false)
     }
     pub fn icon(&self, entry: &ModEntry) -> Result<Option<Vec<u8>>, String> {
-        let Some(name) = &entry.icon_path else {
+        if entry.icon_path.is_none() {
             return Ok(None);
-        };
+        }
         let _lock = self.instances.lock_mutations().map_err(|e| e.to_string())?;
-        let path = self.file(&entry.file_name)?;
-        let mut archive = archive(&path)?;
-        read_entry(&mut archive, name, ICON_LIMIT).map(Some)
+        icon_at(&self.file(&entry.file_name)?, entry)
     }
     pub fn set_enabled(&self, names: &[String], enabled: bool) -> Result<(), String> {
         let _lock = self.instances.lock_mutations().map_err(|e| e.to_string())?;
@@ -745,7 +727,7 @@ fn file_sha1(path: &Path) -> Result<String, String> {
     Ok(hex::encode(hash.finalize()))
 }
 #[cfg(any(feature = "network", test))]
-fn same_bytes(first: &Path, second: &Path) -> Result<bool, String> {
+pub(crate) fn same_bytes(first: &Path, second: &Path) -> Result<bool, String> {
     let mut a = File::open(first).map_err(|e| e.to_string())?;
     let mut b = File::open(second).map_err(|e| e.to_string())?;
     let size = a.metadata().map_err(|e| e.to_string())?.len();
@@ -766,7 +748,7 @@ fn same_bytes(first: &Path, second: &Path) -> Result<bool, String> {
         }
     }
 }
-fn jar_ids(path: &Path) -> Result<Vec<String>, String> {
+pub(crate) fn jar_ids(path: &Path) -> Result<Vec<String>, String> {
     ids_in(&mut archive(path)?)
 }
 fn mcmod_entries(metadata: &Value) -> &[Value] {
@@ -1067,6 +1049,43 @@ pub(crate) fn validate_global_update(
     Ok(())
 }
 
+/// What the list shows of the file at `path`, which has the name `name` in the instance.
+pub(crate) fn entry_at(path: &Path, name: &str, kind: ContentKind) -> Result<ModEntry, String> {
+    let metadata = fs::metadata(path).map_err(|e| e.to_string())?;
+    let mut entry = ModEntry {
+        name: name[..name.len() - if is_enabled(name) { 4 } else { 13 }].to_owned(),
+        file_name: name.to_owned(),
+        version: String::new(),
+        authors: String::new(),
+        description: String::new(),
+        homepage: None,
+        file_stamp: (metadata.len(), metadata.modified().ok()),
+        modified: metadata
+            .modified()
+            .ok()
+            .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+            .map_or(0, |time| time.as_secs()),
+        enabled: is_enabled(name),
+        icon_path: None,
+        warning: None,
+        pack_formats: None,
+        pack_issue: None,
+    };
+    if let Err(error) = if kind == ContentKind::Mod {
+        metadata_from_jar(path, &mut entry)
+    } else {
+        metadata_from_pack(path, kind, &mut entry)
+    } {
+        entry.warning = Some(error);
+    }
+    Ok(entry)
+}
+pub(crate) fn icon_at(path: &Path, entry: &ModEntry) -> Result<Option<Vec<u8>>, String> {
+    let Some(name) = &entry.icon_path else {
+        return Ok(None);
+    };
+    read_entry(&mut archive(path)?, name, ICON_LIMIT).map(Some)
+}
 /// Local mod/pack enable state, matching the case-insensitive accepted suffixes.
 pub fn is_enabled(name: &str) -> bool {
     !name.to_ascii_lowercase().ends_with(".disabled")
@@ -1074,7 +1093,7 @@ pub fn is_enabled(name: &str) -> bool {
 fn contains_entry(archive: &JarArchive, name: &str) -> bool {
     archive.index_for_name(name).is_some()
 }
-fn is_mod(name: &str) -> bool {
+pub(crate) fn is_mod(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     lower.ends_with(".jar") || lower.ends_with(".jar.disabled")
 }
@@ -1544,7 +1563,16 @@ mod tests {
             )],
         );
         let doc = store.instances.load(&store.name).unwrap();
-        let rejected = store.add_downloads(&[incoming], doc.revision(), &[], Some(&snapshot));
+        let rejected = store.apply_change(Incoming {
+            sources: &[incoming],
+            revision: doc.revision(),
+            existing: &[],
+            snapshot: Some(&snapshot),
+            leaving: &Leaving::default(),
+            needs: true,
+            brought: &[],
+            known: false,
+        });
         assert!(
             rejected
                 .unwrap_err()

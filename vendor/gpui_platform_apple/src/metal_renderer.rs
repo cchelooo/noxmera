@@ -1,13 +1,14 @@
 use crate::metal_atlas::MetalAtlas;
 use anyhow::{Context as _, Result};
 use block2::RcBlock;
+use dispatch2::{DispatchQueue, DispatchTime};
 use gpui::{
     AtlasTextureId, Bounds, ContentMask, DevicePixels, PaintSurface, PaintedPath, PrimitiveBatch,
     ScaledPixels, Scene, Size, quad_depth, quad_depth_scale, size,
 };
 #[cfg(any(test, feature = "bench-support", feature = "test-support"))]
 use image::RgbaImage;
-use objc2::{Message, rc::Retained, runtime::ProtocolObject};
+use objc2::{MainThreadMarker, Message, rc::Retained, runtime::ProtocolObject};
 use objc2_core_foundation::{CFRetained, CGSize};
 use objc2_core_graphics::{CGColorSpace, kCGColorSpaceDisplayP3};
 use objc2_core_video::{
@@ -36,7 +37,18 @@ use parking_lot::Mutex;
 
 #[cfg(feature = "bench-support")]
 use std::collections::VecDeque;
-use std::{cell::Cell, mem, mem::MaybeUninit, ops::Range, ptr, slice, sync::Arc};
+use std::{
+    cell::Cell,
+    ffi::c_void,
+    mem,
+    mem::MaybeUninit,
+    ops::Range,
+    ptr,
+    rc::{Rc, Weak},
+    slice,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 #[cfg(not(feature = "runtime_shaders"))]
 const SHADERS_METALLIB: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/shaders.metallib"));
@@ -123,9 +135,72 @@ impl InstanceBufferPool {
     }
 }
 
+/// Noxmera: how long a window has to stay still before its spare drawables are freed. Typing
+/// or moving the mouse over a list draws now and then; each of those frames would otherwise
+/// allocate an image again.
+const SPARE_DRAWABLES_AFTER: Duration = Duration::from_secs(1);
+
+/// Noxmera: frees the drawables a still window has no use for. `CAMetalLayer` keeps every
+/// one it has handed out, up to three images the size of the window (10 MiB each for
+/// 735×922 on a Retina screen), and only the one on screen matters once drawing stops.
+struct SpareDrawables {
+    layer: Retained<CAMetalLayer>,
+    last_draw: Cell<Instant>,
+    waiting: Cell<bool>,
+}
+
+impl SpareDrawables {
+    fn new(layer: Retained<CAMetalLayer>) -> Rc<Self> {
+        Rc::new(Self {
+            layer,
+            last_draw: Cell::new(Instant::now()),
+            waiting: Cell::new(false),
+        })
+    }
+
+    /// Call after each frame. An animation keeps a single timer that rearms itself.
+    fn frame_drawn(self: &Rc<Self>) {
+        self.last_draw.set(Instant::now());
+        // The timer fires on the main thread and `Rc` must not cross threads.
+        if MainThreadMarker::new().is_some() && !self.waiting.replace(true) {
+            self.check_in(SPARE_DRAWABLES_AFTER);
+        }
+    }
+
+    fn check_in(self: &Rc<Self>, delay: Duration) {
+        extern "C" fn check(context: *mut c_void) {
+            // SAFETY: `check_in` leaked this weak reference for exactly one call, which the
+            // main queue runs on the thread that made it.
+            let this = unsafe { Weak::from_raw(context.cast_const().cast::<SpareDrawables>()) };
+            // A closed window has already dropped its renderer.
+            let Some(this) = this.upgrade() else { return };
+            match SPARE_DRAWABLES_AFTER.checked_sub(this.last_draw.get().elapsed()) {
+                Some(left) if !left.is_zero() => this.check_in(left),
+                _ => {
+                    this.waiting.set(false);
+                    this.free();
+                }
+            }
+        }
+        let context = Weak::into_raw(Rc::downgrade(self)).cast_mut().cast::<c_void>();
+        let when = DispatchTime::NOW.time(delay.as_nanos() as i64);
+        // SAFETY: `check` takes back the reference passed as its context.
+        unsafe { DispatchQueue::exec_after_f(when, DispatchQueue::main(), context, check) };
+    }
+
+    /// A layer drops its drawables when their size changes, and has no other public way to.
+    /// The window server holds the image on screen, so the window keeps showing it.
+    fn free(&self) {
+        let size = self.layer.drawableSize();
+        self.layer.setDrawableSize(CGSize::new(1., 1.));
+        self.layer.setDrawableSize(size);
+    }
+}
+
 pub struct MetalRenderer {
     device: Retained<ProtocolObject<dyn MTLDevice>>,
     layer: Option<Retained<CAMetalLayer>>,
+    spare_drawables: Option<Rc<SpareDrawables>>,
     is_apple_gpu: bool,
     is_unified_memory: bool,
     presents_with_transaction: bool,
@@ -394,6 +469,7 @@ impl MetalRenderer {
 
         Ok(Self {
             device,
+            spare_drawables: layer.clone().map(SpareDrawables::new),
             layer,
             presents_with_transaction: false,
             is_apple_gpu,
@@ -511,6 +587,9 @@ impl MetalRenderer {
         } else {
             command_buffer.presentDrawable(ProtocolObject::from_ref(&*drawable));
             command_buffer.commit();
+        }
+        if let Some(spare_drawables) = &self.spare_drawables {
+            spare_drawables.frame_drawn();
         }
     }
 
@@ -1807,6 +1886,29 @@ mod tests {
         pool.reset(512 * 1024);
         pool.release(old);
         assert!(pool.buffers.is_empty());
+        Ok(())
+    }
+
+    // Noxmera: the spare images are really gone, and the layer keeps working at its size.
+    #[test]
+    fn a_still_window_frees_its_spare_drawables() -> Result<()> {
+        let renderer = MetalRenderer::new(Default::default(), false, false)?;
+        let layer = renderer.layer.clone().unwrap();
+        layer.setDrawableSize(CGSize::new(64., 48.));
+        let textures = objc2::rc::autoreleasepool(|_| {
+            let drawables = (0..3).map(|_| layer.nextDrawable()).collect::<Vec<_>>();
+            drawables
+                .iter()
+                .map(|drawable| {
+                    objc2::rc::Weak::from_retained(&drawable.as_ref().unwrap().texture())
+                })
+                .collect::<Vec<_>>()
+        });
+        assert!(textures.iter().any(|texture| texture.load().is_some()));
+        objc2::rc::autoreleasepool(|_| renderer.spare_drawables.as_ref().unwrap().free());
+        assert!(textures.iter().all(|texture| texture.load().is_none()));
+        let next = layer.nextDrawable().unwrap().texture();
+        assert_eq!((next.width(), next.height()), (64, 48));
         Ok(())
     }
 

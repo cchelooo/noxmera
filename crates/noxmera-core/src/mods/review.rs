@@ -7,13 +7,15 @@
 use super::{TEXT_LIMIT, archive, fabric_json, is_enabled, is_mod, mcmod_entries};
 use serde_json::Value;
 use std::{
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     io::{Cursor, Read, Seek},
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 const MAX_JARS: usize = 2_000;
 const MAX_NESTED_DEPTH: usize = 3;
+const MAX_OVERRIDES: u64 = 1024 * 1024;
 const NESTED_LIMIT: u64 = 64 * 1024 * 1024;
 /// Provided by the game or the loader itself, never by a mod file.
 const BUILT_IN: [&str; 12] = [
@@ -42,10 +44,23 @@ pub enum Finding {
         file: String,
         dependency: String,
         version: String,
+        /// What the copy of it that is turned off calls itself, if there is one.
+        off: Option<String>,
     },
     /// The same mod ID in more than one enabled file (Forge/NeoForge refuse it;
     /// Fabric and Quilt silently pick the newest, so they are not reported).
     Duplicate { id: String, files: Vec<String> },
+    /// `requester` (in `file`) does not accept the installed `version` of `dependency`.
+    Version {
+        requester: String,
+        file: String,
+        dependency: String,
+        /// How the mod that provides `dependency` calls itself.
+        name: String,
+        version: String,
+        /// The range it declares.
+        accepted: String,
+    },
     /// `first` declares it does not work with the installed `second`.
     Incompatible {
         first: String,
@@ -53,6 +68,17 @@ pub enum Finding {
         second: String,
         second_file: String,
     },
+}
+
+impl Finding {
+    /// The files to turn off so that the loader no longer refuses it.
+    pub fn files(&self) -> &[String] {
+        match self {
+            Self::Missing { file, .. } | Self::Version { file, .. } => std::slice::from_ref(file),
+            Self::Incompatible { first_file, .. } => std::slice::from_ref(first_file),
+            Self::Duplicate { files, .. } => files.get(1..).unwrap_or_default(),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -97,6 +123,22 @@ pub(super) struct Declared {
     depends: Vec<(String, String)>,
     /// (mod ID, version wording of the broken versions)
     breaks: Vec<(String, String)>,
+    /// Mods it works better with, or needs only on a server.
+    optional: Vec<String>,
+    /// Its author says that it only serves other mods.
+    library: bool,
+}
+/// The mods bundled inside an archive.
+#[derive(Default)]
+struct Bundled {
+    /// Version of each mod ID.
+    ids: HashMap<String, String>,
+    needs: BTreeSet<String>,
+}
+/// The badge that Mod Menu reads (`custom.modmenu` in Fabric, `modmenu` in Quilt).
+fn is_library(modmenu: Option<&Value>) -> bool {
+    let badges = modmenu.and_then(|m| m.get("badges")?.as_array());
+    badges.is_some_and(|badges| badges.iter().any(|badge| badge == "library"))
 }
 
 fn entry_bytes<R: Read + Seek>(
@@ -108,12 +150,11 @@ fn entry_bytes<R: Read + Seek>(
     if file.size() > limit {
         return None;
     }
-    let mut bytes = Vec::new();
+    // In one go: growing it takes up to three times a big nested JAR.
+    let mut bytes = Vec::with_capacity(file.size() as usize);
     file.take(limit + 1).read_to_end(&mut bytes).ok()?;
     (bytes.len() as u64 <= limit).then_some(bytes)
 }
-
-// ----- Versions -------------------------------------------------------------
 
 /// A version as comparable items, like Maven: numbers in order, pre-release
 /// words as negative values (so "0.8.0-beta.2" < "0.8.0"), other words such as
@@ -231,6 +272,7 @@ pub fn fabric_version_matches(spec: &str, version: &str) -> Option<bool> {
 
 /// Maven range used by Forge/NeoForge: `[1,2)`, `(,4.5]`, `[8,)`, `[1.0]`,
 /// several joined by commas. A bare version is only a recommendation (matches).
+/// `None` when it is badly written, like `[1.0]]` or `[1,2`.
 fn maven_matches(spec: &str, version: &Version) -> Option<bool> {
     use std::cmp::Ordering::*;
     let spec = spec.trim();
@@ -245,12 +287,15 @@ fn maven_matches(spec: &str, version: &Version) -> Option<bool> {
             ranges.push(std::mem::take(&mut current));
         }
     }
+    if !current.trim_matches([',', ' ']).is_empty() {
+        return None;
+    }
     let mut any = false;
     for range in ranges {
-        let range = range.trim_start_matches(',').trim();
+        let range = range.trim_start_matches([',', ' ']);
         let open_low = range.starts_with('(');
         let open_high = range.ends_with(')');
-        let inner = &range[1..range.len() - 1];
+        let inner = range.strip_prefix(['[', '('])?.strip_suffix([']', ')'])?;
         let (low, high) = match inner.split_once(',') {
             Some((low, high)) => (low.trim(), high.trim()),
             None => (inner.trim(), inner.trim()),
@@ -276,8 +321,6 @@ fn maven_matches(spec: &str, version: &Version) -> Option<bool> {
     }
     Some(any)
 }
-
-// ----- Metadata ---------------------------------------------------------------
 
 fn version_text(value: &Value) -> String {
     match value {
@@ -329,6 +372,12 @@ fn fabric(value: &Value) -> Declared {
             .unwrap_or_default(),
         depends: pairs("depends"),
         breaks: pairs("breaks"),
+        optional: ["recommends", "suggests"]
+            .into_iter()
+            .flat_map(pairs)
+            .map(|(id, _)| id)
+            .collect(),
+        library: is_library(value.get("custom").and_then(|c| c.get("modmenu"))),
     }
 }
 
@@ -373,6 +422,12 @@ fn quilt(value: &Value) -> Declared {
             .collect(),
         depends: quilt_entries(loader.get("depends"), false),
         breaks: quilt_entries(loader.get("breaks"), true),
+        // With the required ones, which are used all the same.
+        optional: quilt_entries(loader.get("depends"), true)
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect(),
+        library: is_library(value.get("modmenu")),
     }
 }
 
@@ -421,6 +476,7 @@ fn forge(text: &str, manifest_version: &str) -> Vec<Declared> {
             // A server-only requirement does not stop the client.
             let side = dependency.get("side").and_then(toml::Value::as_str);
             if side.is_some_and(|side| side.eq_ignore_ascii_case("SERVER")) {
+                mod_.optional.push(other.to_owned());
                 continue;
             }
             let kind = dependency
@@ -438,7 +494,7 @@ fn forge(text: &str, manifest_version: &str) -> Vec<Declared> {
                     mod_.depends.push((other.to_owned(), range))
                 }
                 (Some("incompatible"), _) => mod_.breaks.push((other.to_owned(), range)),
-                _ => {}
+                _ => mod_.optional.push(other.to_owned()),
             }
         }
         declared.push(mod_);
@@ -468,12 +524,12 @@ fn legacy_forge<R: Read + Seek>(zip: &mut zip::ZipArchive<R>) -> Vec<Declared> {
         .collect()
 }
 
-/// Mods one archive declares for `flavor`; IDs of its bundled JARs go to `provided`.
+/// Mods one archive declares for `flavor`; what its bundled JARs bring goes to `bundled`.
 fn read_archive<R: Read + Seek>(
     zip: &mut zip::ZipArchive<R>,
     flavor: Flavor,
     depth: usize,
-    provided: &mut HashMap<String, String>,
+    bundled: &mut Bundled,
 ) -> Vec<Declared> {
     if flavor == Flavor::LegacyForge {
         return legacy_forge(zip);
@@ -538,7 +594,7 @@ fn read_archive<R: Read + Seek>(
             && let Some(bytes) = entry_bytes(zip, &path, NESTED_LIMIT)
             && let Ok(mut inner) = zip::ZipArchive::new(Cursor::new(bytes))
         {
-            declared.extend(read_archive(&mut inner, flavor, depth + 1, provided));
+            declared.extend(read_archive(&mut inner, flavor, depth + 1, bundled));
         }
         if let Some(bytes) = entry_bytes(zip, "META-INF/jarjar/metadata.json", TEXT_LIMIT)
             && let Ok(value) = serde_json::from_slice::<Value>(&bytes)
@@ -563,9 +619,12 @@ fn read_archive<R: Read + Seek>(
             let Ok(mut inner) = zip::ZipArchive::new(Cursor::new(bytes)) else {
                 continue;
             };
-            for module in read_archive(&mut inner, flavor, depth + 1, provided) {
+            for module in read_archive(&mut inner, flavor, depth + 1, bundled) {
+                let needs = module.depends.iter().map(|(id, _)| id.clone());
+                bundled.needs.extend(needs);
                 for id in std::iter::once(&module.id).chain(&module.provides) {
-                    provided
+                    bundled
+                        .ids
                         .entry(id.clone())
                         .or_insert_with(|| module.version.clone());
                 }
@@ -607,6 +666,48 @@ pub(super) struct Jar {
 
 /// Enabled mod archives of `folder`, sorted by name.
 fn enabled_mods(folder: &Path) -> Vec<(String, PathBuf)> {
+    let mut mods = all_mods(folder);
+    mods.retain(|(name, _)| is_enabled(name));
+    mods.truncate(MAX_JARS);
+    mods
+}
+/// A mod of the instance that the player has turned off.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TurnedOff {
+    pub file: String,
+    pub name: String,
+    pub version: String,
+    /// The mod IDs that it brings, without those of the mods inside it.
+    pub ids: Vec<String>,
+}
+impl TurnedOff {
+    /// The name of its file once it is turned on.
+    pub(crate) fn on(&self) -> &str {
+        let end = self.file.len().saturating_sub(".disabled".len());
+        self.file.get(..end).unwrap_or(&self.file)
+    }
+    /// Whether it is a newer version than `other`.
+    pub(crate) fn newer(&self, other: &Self) -> bool {
+        compare_versions(&self.version, &other.version) == Some(std::cmp::Ordering::Greater)
+    }
+}
+pub(super) fn turned_off(folder: &Path, reader: &mut JarReader) -> Vec<TurnedOff> {
+    let mut mods = all_mods(folder);
+    mods.retain(|(name, _)| !is_enabled(name));
+    let read = mods.into_iter().filter_map(|(file, path)| {
+        let contents = reader.contents(&path)?;
+        let own = contents.declared.first()?;
+        Some(TurnedOff {
+            file,
+            name: name_of(own),
+            version: own.version.clone(),
+            ids: contents.own_ids().map(str::to_owned).collect(),
+        })
+    });
+    read.collect()
+}
+/// Mod archives of `folder`, the disabled ones too, sorted by name.
+fn all_mods(folder: &Path) -> Vec<(String, PathBuf)> {
     let mut entries: Vec<_> = std::fs::read_dir(folder)
         .into_iter()
         .flatten()
@@ -618,42 +719,139 @@ fn enabled_mods(folder: &Path) -> Vec<(String, PathBuf)> {
                 .ok()
                 .map(|name| (name, entry.path()))
         })
-        .filter(|(name, path)| is_mod(name) && is_enabled(name) && path.is_file())
-        .take(MAX_JARS)
+        .filter(|(name, path)| is_mod(name) && path.is_file())
+        .take(MAX_JARS * 2)
         .collect();
     entries.sort();
     entries
 }
 
-/// Reads each archive (unreadable ones are skipped) and every mod ID available,
-/// with its version (bundled modules included).
-fn read_jars(
-    entries: Vec<(String, PathBuf)>,
+/// One version of a mod ID that is available, and the mods-folder file bringing it
+/// (empty for the game and the loader).
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Available {
+    version: String,
+    file: String,
+}
+/// Every version of each mod ID: several JARs can bundle the same library, and the
+/// loader keeps one of them.
+type Provided = HashMap<String, Vec<Available>>;
+
+/// What one archive declares, and the mods bundled inside it (ID, version).
+struct Contents {
+    declared: Vec<Declared>,
+    bundled: Vec<(String, String)>,
+    /// What the bundled mods need.
+    bundled_needs: BTreeSet<String>,
+}
+impl Contents {
+    /// The mod IDs of the archive itself.
+    fn own_ids(&self) -> impl Iterator<Item = &str> {
+        self.declared.iter().flat_map(|mod_| {
+            let aliases = VIRTUAL.iter().find(|(id, _)| *id == mod_.id);
+            let aliases = aliases.map_or(&[][..], |(_, aliases)| *aliases);
+            std::iter::once(mod_.id.as_str())
+                .chain(mod_.provides.iter().map(String::as_str))
+                .chain(aliases.iter().copied())
+        })
+    }
+    /// Every mod ID that is there because of this archive.
+    fn ids(&self) -> impl Iterator<Item = &str> {
+        let bundled = self.bundled.iter().map(|(id, _)| id.as_str());
+        self.own_ids().chain(bundled)
+    }
+    /// It carries a copy of `other`: it uses it, though it does not say so (Mod Menu and
+    /// Text Placeholder API). What both carry inside says nothing.
+    fn carries(&self, other: &Contents) -> bool {
+        let mut own = other.own_ids();
+        own.any(|id| self.bundled.iter().any(|(bundled, _)| bundled == id))
+    }
+    fn requires(&self, ids: &HashSet<&str>) -> bool {
+        let mut required = self.declared.iter().flat_map(|mod_| &mod_.depends);
+        required.any(|(id, _)| ids.contains(id.as_str()))
+    }
+    /// It requires one of `ids`, or does something with it when it is there.
+    fn uses(&self, ids: &HashSet<&str>) -> bool {
+        let mut optional = self.declared.iter().flat_map(|mod_| &mod_.optional);
+        self.requires(ids)
+            || optional.any(|id| ids.contains(id.as_str()))
+            || self
+                .bundled_needs
+                .iter()
+                .any(|id| ids.contains(id.as_str()))
+    }
+}
+type Stamp = (u64, Option<std::time::SystemTime>);
+
+/// Reads archives in full, each once: trying several versions of a mod checks the
+/// same folder again and again. Dropped with the operation, so nothing stays in memory.
+pub(crate) struct JarReader {
     flavor: Flavor,
-) -> (Vec<Jar>, HashMap<String, String>) {
-    let mut provided: HashMap<String, String> = BUILT_IN
+    seen: HashMap<PathBuf, (Stamp, Option<Arc<Contents>>)>,
+}
+impl JarReader {
+    pub(super) fn new(flavor: Flavor) -> Self {
+        Self {
+            flavor,
+            seen: HashMap::new(),
+        }
+    }
+    fn contents(&mut self, path: &Path) -> Option<Arc<Contents>> {
+        let metadata = std::fs::metadata(path).ok()?;
+        let stamp = (metadata.len(), metadata.modified().ok());
+        if let Some((known, contents)) = self.seen.get(path)
+            && *known == stamp
+        {
+            return contents.clone();
+        }
+        let contents = archive(path).ok().map(|mut zip| {
+            let mut bundled = Bundled::default();
+            let declared = read_archive(&mut zip, self.flavor, 0, &mut bundled);
+            Arc::new(Contents {
+                declared,
+                bundled: bundled.ids.into_iter().collect(),
+                bundled_needs: bundled.needs,
+            })
+        });
+        self.seen.insert(path.to_owned(), (stamp, contents.clone()));
+        contents
+    }
+}
+
+/// Reads each archive (unreadable ones are skipped) and every mod ID available,
+/// bundled modules included.
+fn read_jars(entries: Vec<(String, PathBuf)>, reader: &mut JarReader) -> (Vec<Jar>, Provided) {
+    let mut provided: Provided = BUILT_IN
         .iter()
-        .map(|id| ((*id).to_owned(), String::new()))
+        .map(|id| ((*id).to_owned(), vec![]))
         .collect();
     let mut jars = Vec::new();
     for (name, path) in entries {
-        let Ok(mut zip) = archive(&path) else {
+        let Some(contents) = reader.contents(&path) else {
             continue;
         };
-        let declared = read_archive(&mut zip, flavor, 0, &mut provided);
-        for mod_ in &declared {
-            for id in std::iter::once(&mod_.id).chain(&mod_.provides) {
-                provided.insert(id.clone(), mod_.version.clone());
+        let own = contents.declared.iter().flat_map(|mod_| {
+            let aliases = VIRTUAL.iter().find(|(id, _)| *id == mod_.id);
+            let aliases = aliases.map_or(&[][..], |(_, aliases)| *aliases);
+            std::iter::once(&mod_.id)
+                .chain(&mod_.provides)
+                .map(|id| (id.clone(), mod_.version.clone()))
+                .chain(aliases.iter().map(|id| ((*id).to_owned(), String::new())))
+        });
+        for (id, version) in own.chain(contents.bundled.iter().cloned()) {
+            // The loader has its own copy, of a version that is not known here: an older
+            // one bundled in a mod (MixinExtras) says nothing.
+            if BUILT_IN.contains(&id.as_str()) {
+                continue;
             }
-            if let Some((_, aliases)) = VIRTUAL.iter().find(|(id, _)| *id == mod_.id) {
-                for alias in *aliases {
-                    provided.entry((*alias).to_owned()).or_default();
-                }
-            }
+            provided.entry(id).or_default().push(Available {
+                version,
+                file: name.clone(),
+            });
         }
         jars.push(Jar {
             name,
-            declared,
+            declared: contents.declared.clone(),
             incoming: false,
         });
     }
@@ -696,12 +894,23 @@ fn broken_by(
     result
 }
 
+/// Every mod ID that the enabled mods of `folder` bring, also inside other JARs.
+pub fn provided_ids(folder: &Path, loader: &str, minecraft: &str) -> HashSet<String> {
+    let Some(flavor) = Flavor::from_loader(loader, minecraft) else {
+        return HashSet::new();
+    };
+    let (_, provided) = read_jars(enabled_mods(folder), &mut JarReader::new(flavor));
+    let brought = provided.into_iter().filter(|(_, from)| !from.is_empty());
+    brought.map(|(id, _)| id).collect()
+}
+
 /// Review the enabled mods of `folder` for the instance's loader and Minecraft version.
 pub fn review(folder: &Path, loader: &str, minecraft: &str) -> Vec<Finding> {
     let Some(flavor) = Flavor::from_loader(loader, minecraft) else {
         return vec![];
     };
-    let (jars, provided) = read_jars(enabled_mods(folder), flavor);
+    let mut reader = JarReader::new(flavor);
+    let (jars, provided) = read_jars(enabled_mods(folder), &mut reader);
     let mut findings = Vec::new();
     if !flavor.fabric_like() {
         let mut owners: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
@@ -721,19 +930,36 @@ pub fn review(folder: &Path, loader: &str, minecraft: &str) -> Vec<Finding> {
         }
     }
     let by_id = by_id(&jars);
+    let overridden = Overrides::read(folder, flavor);
     let mut reported = HashSet::new();
     for jar in &jars {
         for mod_ in &jar.declared {
             for (dependency, version) in &mod_.depends {
-                if provided.contains_key(dependency) || !reported.insert(dependency.clone()) {
+                if overridden.covers(&mod_.id, dependency) {
                     continue;
                 }
-                findings.push(Finding::Missing {
-                    requester: name_of(mod_),
-                    file: jar.name.clone(),
-                    dependency: dependency.clone(),
-                    version: version.clone(),
-                });
+                match refusal(flavor, version, provided.get(dependency)) {
+                    None => {}
+                    // One download solves it for every mod that needs it.
+                    Some(Refusal::Missing) if !reported.insert(dependency.clone()) => {}
+                    Some(Refusal::Missing) => findings.push(Finding::Missing {
+                        requester: name_of(mod_),
+                        file: jar.name.clone(),
+                        dependency: dependency.clone(),
+                        version: version.clone(),
+                        off: None,
+                    }),
+                    Some(Refusal::Version(present)) => findings.push(Finding::Version {
+                        requester: name_of(mod_),
+                        file: jar.name.clone(),
+                        dependency: dependency.clone(),
+                        name: by_id
+                            .get(dependency.as_str())
+                            .map_or_else(|| dependency.clone(), |(_, other)| name_of(other)),
+                        version: present.version.clone(),
+                        accepted: version.clone(),
+                    }),
+                }
             }
             findings.extend(
                 broken_by(flavor, &by_id, jar, mod_)
@@ -742,7 +968,105 @@ pub fn review(folder: &Path, loader: &str, minecraft: &str) -> Vec<Finding> {
             );
         }
     }
+    if !reported.is_empty() {
+        let copies = turned_off(folder, &mut reader);
+        for finding in &mut findings {
+            if let Finding::Missing {
+                dependency, off, ..
+            } = finding
+            {
+                let mut copies = copies.iter();
+                let copy = copies.find(|copy| copy.ids.contains(dependency));
+                *off = copy.map(|copy| copy.name.clone());
+            }
+        }
+    }
     findings
+}
+
+/// A mod that only the ones that leave needed.
+pub(super) struct Unneeded {
+    pub file: String,
+    pub name: String,
+    pub version: String,
+    /// Its author says that it only serves other mods.
+    pub library: bool,
+    /// Other unneeded ones that need it.
+    pub needed_by: Vec<String>,
+}
+/// The mods that `leaving` needed and no other uses, not even an optional use or a
+/// disabled mod, and then the ones that only those needed. `keep` leaves one out, with
+/// everything it needs.
+pub(super) fn unneeded(
+    folder: &Path,
+    leaving: &[String],
+    reader: &mut JarReader,
+    mut keep: impl FnMut(&Unneeded) -> bool,
+) -> Vec<Unneeded> {
+    let jars: Vec<_> = all_mods(folder)
+        .into_iter()
+        .filter_map(|(name, path)| Some((name, reader.contents(&path)?)))
+        .collect();
+    let (mut gone, mut left): (Vec<_>, Vec<_>) =
+        jars.iter().partition(|(name, _)| leaving.contains(name));
+    let mut found: Vec<Unneeded> = vec![];
+    let mut kept: HashSet<&str> = HashSet::new();
+    loop {
+        let next = left.iter().position(|(name, contents)| {
+            let Some(mod_) = contents.declared.first() else {
+                return false;
+            };
+            let ids = contents.ids().collect();
+            let needed = |other: &Contents| other.requires(&ids) || other.carries(contents);
+            if kept.contains(name.as_str())
+                || !gone.iter().any(|(_, other)| needed(other))
+                || left
+                    .iter()
+                    .any(|(other, user)| other != name && (user.uses(&ids) || needed(user)))
+            {
+                return false;
+            }
+            let needing = gone.iter().filter(|(_, other)| needed(other));
+            let item = Unneeded {
+                file: name.clone(),
+                name: name_of(mod_),
+                version: mod_.version.clone(),
+                library: contents.declared.iter().all(|mod_| mod_.library),
+                needed_by: needing
+                    .map(|(name, _)| name.clone())
+                    .filter(|name| !leaving.contains(name))
+                    .collect(),
+            };
+            if keep(&item) {
+                kept.insert(name);
+                return false;
+            }
+            found.push(item);
+            true
+        });
+        let Some(next) = next else {
+            return found;
+        };
+        gone.push(left.remove(next));
+    }
+}
+/// Whether an enabled mod that stays requires something that `leaving` brings. Reads
+/// little, and mostly from memory: a yes still has to be checked in full.
+pub(super) fn may_need(folder: &Path, leaving: &[String], reader: &mut JarReader) -> bool {
+    let brought: Vec<_> = leaving
+        .iter()
+        .filter_map(|name| reader.contents(&folder.join(name)))
+        .collect();
+    let ids: HashSet<&str> = brought.iter().flat_map(|contents| contents.ids()).collect();
+    let flavor = reader.flavor;
+    enabled_mods(folder).iter().any(|(name, path)| {
+        let declared = || super::jar_cache::read(path, Some(flavor))?.1;
+        !leaving.contains(name)
+            && declared().is_some_and(|declared| {
+                let mut required = declared.iter().flat_map(|mod_| &mod_.depends);
+                required.any(|(id, _)| ids.contains(id.as_str()))
+            })
+    })
 }
 
 impl Jar {
@@ -762,7 +1086,7 @@ impl Jar {
         zip: &mut zip::ZipArchive<R>,
         flavor: Flavor,
     ) -> Vec<Declared> {
-        read_archive(zip, flavor, MAX_NESTED_DEPTH, &mut HashMap::new())
+        read_archive(zip, flavor, MAX_NESTED_DEPTH, &mut Bundled::default())
     }
     pub(super) fn from_declared(name: String, declared: Vec<Declared>, incoming: bool) -> Self {
         Self {
@@ -773,20 +1097,80 @@ impl Jar {
     }
 }
 
+/// A mod that a change of the mods folder would stop working.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Problem {
+    /// The mod that would not load, its version and its file.
+    pub name: String,
+    pub version: String,
+    pub file: String,
+    pub trouble: Trouble,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Trouble {
+    /// Nothing would provide `id` any more; `file` did.
+    Without { id: String, file: String },
+    /// Nothing provides `id`, and nothing did.
+    Missing { id: String },
+    /// It does not accept the version of `id` there would be, in `file`.
+    Version {
+        id: String,
+        name: String,
+        version: String,
+        file: String,
+        /// The range it declares.
+        accepted: String,
+    },
+    /// It declares that it does not work with this other mod.
+    Conflict {
+        name: String,
+        version: String,
+        file: String,
+    },
+}
+impl std::fmt::Display for Problem {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let name = &self.name;
+        match &self.trouble {
+            Trouble::Without { id, .. } => write!(f, "{name} se quedaría sin {id}"),
+            Trouble::Missing { id } => write!(f, "{name} necesita {id}, que no está instalado"),
+            Trouble::Version { id, version, .. } => write!(f, "{name} no admite {id} {version}"),
+            Trouble::Conflict {
+                name: other,
+                version,
+                ..
+            } => {
+                let other = format!("{other} {version}");
+                write!(f, "{name} declara que no funciona con {}", other.trim_end())
+            }
+        }
+    }
+}
+
+/// The problems there would be after a change.
+#[derive(Debug, Default)]
+pub(super) struct Judged {
+    /// The change causes them.
+    pub new: Vec<Problem>,
+    /// They were there before, and the change does not solve them.
+    pub already: Vec<Problem>,
+}
+
 /// What would stop working if `leaving` left `folder` and `incoming` (name, path)
 /// joined it, that works today: a requirement nobody covers any more, a version out
 /// of the declared range, or a new incompatibility. Bundled JARs count. Uncertain
 /// cases pass, as in [`review`].
-/// `restoring`: the incoming files are an undo bringing back what was there before
-/// the change. Their own needs are not judged (they were met, or not, before it);
-/// those of the mods the player kept still are.
-pub(super) fn regression(
+/// `needs`: whether what the incoming files themselves require is judged. An undo
+/// brings back what was there before the change (its needs were met, or not, before
+/// it), and the player can choose to install without dependencies.
+pub(super) fn problems(
     folder: &Path,
     leaving: &[String],
     incoming: &[(String, PathBuf)],
-    flavor: Flavor,
-    restoring: bool,
-) -> Option<String> {
+    needs: bool,
+    reader: &mut JarReader,
+) -> Judged {
+    let flavor = reader.flavor;
     let before = enabled_mods(folder);
     let mut after: Vec<_> = before
         .iter()
@@ -794,56 +1178,226 @@ pub(super) fn regression(
         .cloned()
         .collect();
     after.extend(incoming.iter().cloned());
-    let (old_jars, old) = read_jars(before, flavor);
-    let (mut jars, new) = read_jars(after, flavor);
+    let (old_jars, old) = read_jars(before, reader);
+    let (mut jars, new) = read_jars(after, reader);
     for jar in &mut jars {
         jar.incoming = incoming.iter().any(|(name, _)| *name == jar.name);
     }
-    let accepts = |spec: &str, version: &str| {
-        let version = parse_version(version)?;
-        if flavor.fabric_like() {
-            fabric_matches(spec, &version)
-        } else {
-            maven_matches(spec, &version)
-        }
-    };
-    let broken = |jars: &[Jar]| -> Vec<(String, String)> {
-        let by_id = by_id(jars);
-        jars.iter()
-            .flat_map(|jar| jar.declared.iter().map(move |mod_| (jar, mod_)))
-            .flat_map(|(jar, mod_)| broken_by(flavor, &by_id, jar, mod_))
-            .filter_map(|(finding, _)| match finding {
-                Finding::Incompatible { first, second, .. } => Some((first, second)),
-                _ => None,
-            })
-            .collect()
-    };
-    for jar in jars.iter().filter(|jar| !(restoring && jar.incoming)) {
+    let by_id = by_id(&jars);
+    let overridden = Overrides::read(folder, flavor);
+    let mut found = Judged::default();
+    for jar in jars.iter().filter(|jar| needs || !jar.incoming) {
         for mod_ in &jar.declared {
             for (id, spec) in &mod_.depends {
+                if overridden.covers(&mod_.id, id) {
+                    continue;
+                }
+                let Some(refusal) = refusal(flavor, spec, new.get(id)) else {
+                    continue;
+                };
                 let previous = old.get(id);
-                match new.get(id) {
-                    None if previous.is_some() => {
-                        return Some(format!("{} se quedaría sin {id}", name_of(mod_)));
+                let (list, trouble) = match (refusal, previous) {
+                    (Refusal::Missing, Some(previous)) => (
+                        &mut found.new,
+                        Trouble::Without {
+                            id: id.clone(),
+                            file: previous
+                                .first()
+                                .map_or_else(String::new, |p| p.file.clone()),
+                        },
+                    ),
+                    (Refusal::Missing, None) => (
+                        if jar.incoming {
+                            &mut found.new
+                        } else {
+                            &mut found.already
+                        },
+                        Trouble::Missing { id: id.clone() },
+                    ),
+                    (Refusal::Version(refused), previous) => {
+                        let worked = previous.is_some_and(|old| {
+                            old.iter().any(|v| accepts(flavor, spec, v) == Some(true))
+                        });
+                        let list = if jar.incoming || worked {
+                            &mut found.new
+                        } else if refusal_before(flavor, spec, previous) {
+                            &mut found.already
+                        } else {
+                            // Nobody knows whether it worked.
+                            continue;
+                        };
+                        let trouble = Trouble::Version {
+                            id: id.clone(),
+                            name: by_id
+                                .get(id.as_str())
+                                .map_or_else(|| id.clone(), |(_, other)| name_of(other)),
+                            version: refused.version.clone(),
+                            file: refused.file.clone(),
+                            accepted: spec.clone(),
+                        };
+                        (list, trouble)
                     }
-                    Some(version)
-                        if (jar.incoming || previous != Some(version))
-                            && accepts(spec, version) == Some(false)
-                            && (jar.incoming
-                                || previous.and_then(|old| accepts(spec, old)) == Some(true)) =>
-                    {
-                        return Some(format!("{} no admite {id} {version}", name_of(mod_)));
-                    }
-                    _ => {}
+                };
+                list.push(Problem {
+                    name: name_of(mod_),
+                    version: mod_.version.clone(),
+                    file: jar.name.clone(),
+                    trouble,
+                });
+            }
+        }
+    }
+    let known: Vec<_> = broken_pairs(flavor, &old_jars)
+        .into_iter()
+        .map(|(problem, _)| problem)
+        .collect();
+    for (problem, incoming) in broken_pairs(flavor, &jars) {
+        // One that is already there does not stop the change, unless a new file
+        // takes part: the loader's answer to the change is still a refusal.
+        if incoming || !known.contains(&problem) {
+            found.new.push(problem);
+        } else {
+            found.already.push(problem);
+        }
+    }
+    found
+}
+
+/// Whether the loader takes `available` for the range `spec`; `None` when unreadable.
+fn accepts(flavor: Flavor, spec: &str, available: &Available) -> Option<bool> {
+    let version = parse_version(&available.version)?;
+    if flavor.fabric_like() {
+        fabric_matches(spec, &version)
+    } else {
+        maven_matches(spec, &version)
+    }
+}
+/// Whether a version called `name` by its publisher (`1.8.4F`) is in the range `spec`.
+/// `None` when the name does not say, as with the game's version beside it
+/// (`mc1.21.1-0.8.15`). Only a hint: the JAR has the last word.
+pub(crate) fn named_in_range(fabric_like: bool, spec: &str, name: &str) -> Option<bool> {
+    let name = name.split('+').next()?;
+    let mut numbers = name
+        .split(|c: char| !c.is_ascii_digit() && c != '.')
+        .map(|part| part.trim_matches('.'))
+        .filter(|part| part.contains('.'));
+    let version = parse_version(numbers.next()?)?;
+    if numbers.next().is_some() {
+        return None;
+    }
+    if fabric_like {
+        fabric_matches(spec, &version)
+    } else {
+        maven_matches(spec, &version)
+    }
+}
+/// Why a requirement is not met.
+enum Refusal<'a> {
+    Missing,
+    /// None of the available versions is accepted; the first one.
+    Version(&'a Available),
+}
+/// `None` when it is met, or when a version or range cannot be read.
+fn refusal<'a>(
+    flavor: Flavor,
+    spec: &str,
+    available: Option<&'a Vec<Available>>,
+) -> Option<Refusal<'a>> {
+    let Some(versions) = available else {
+        return Some(Refusal::Missing);
+    };
+    let refused = |v| accepts(flavor, spec, v) == Some(false);
+    (!versions.is_empty() && versions.iter().all(refused)).then(|| Refusal::Version(&versions[0]))
+}
+fn refusal_before(flavor: Flavor, spec: &str, previous: Option<&Vec<Available>>) -> bool {
+    refusal(flavor, spec, previous).is_some()
+}
+
+/// Requirements that the player changed by hand in Fabric's own file, which the loader
+/// reads instead of what the mods declare.
+#[derive(Default)]
+struct Overrides(serde_json::Map<String, Value>);
+impl Overrides {
+    fn read(mods: &Path, flavor: Flavor) -> Self {
+        let read = || {
+            let file = mods
+                .parent()?
+                .join("config/fabric_loader_dependencies.json");
+            let small = std::fs::metadata(&file).ok()?.len() <= MAX_OVERRIDES;
+            let bytes = std::fs::read(file).ok().filter(|_| small)?;
+            let mut value: Value = serde_json::from_slice(&bytes).ok()?;
+            match value.get_mut("overrides")?.take() {
+                Value::Object(mods) => Some(Self(mods)),
+                _ => None,
+            }
+        };
+        let used = flavor.fabric_like();
+        used.then(read).flatten().unwrap_or_default()
+    }
+    /// What `mod_` says about `dependency` is not what counts.
+    fn covers(&self, mod_: &str, dependency: &str) -> bool {
+        self.0.get(mod_).is_some_and(|changes| {
+            let named = |key: &str| {
+                changes
+                    .get(key)
+                    .is_some_and(|v| v.get(dependency).is_some())
+            };
+            changes.get("depends").is_some() || named("+depends") || named("-depends")
+        })
+    }
+}
+
+/// Every declared incompatibility between `jars`, with whether an incoming one takes part.
+fn broken_pairs(flavor: Flavor, jars: &[Jar]) -> Vec<(Problem, bool)> {
+    let by_id = by_id(jars);
+    let version = |file: &str, name: &str| {
+        jars.iter()
+            .filter(|jar| jar.name == file)
+            .flat_map(|jar| &jar.declared)
+            .find(|mod_| name_of(mod_) == name)
+            .map_or_else(String::new, |mod_| mod_.version.clone())
+    };
+    let mut found = Vec::new();
+    for jar in jars {
+        for mod_ in &jar.declared {
+            for (finding, incoming) in broken_by(flavor, &by_id, jar, mod_) {
+                if let Finding::Incompatible {
+                    first,
+                    first_file,
+                    second,
+                    second_file,
+                } = finding
+                {
+                    let problem = Problem {
+                        name: first,
+                        version: mod_.version.clone(),
+                        file: first_file,
+                        trouble: Trouble::Conflict {
+                            version: version(&second_file, &second),
+                            name: second,
+                            file: second_file,
+                        },
+                    };
+                    found.push((problem, incoming));
                 }
             }
         }
     }
-    let known = broken(&old_jars);
-    broken(&jars)
+    found
+}
+
+/// How the version that a JAR declares compares with another one, when both can be read.
+pub(crate) fn compare_versions(first: &str, second: &str) -> Option<std::cmp::Ordering> {
+    Some(compare(&parse_version(first)?, &parse_version(second)?))
+}
+/// The version that `path` declares for the first of `ids` it has.
+pub(super) fn declared_version(path: &Path, flavor: Flavor, ids: &[String]) -> Option<String> {
+    let mut zip = archive(path).ok()?;
+    Jar::declared(&mut zip, flavor)
         .into_iter()
-        .find(|pair| !known.contains(pair))
-        .map(|(first, second)| format!("{first} declara que no funciona con {second}"))
+        .find(|mod_| ids.contains(&mod_.id))
+        .map(|mod_| mod_.version)
+        .filter(|version| !version.is_empty())
 }
 
 /// The first declared incompatibility, in either direction, between incoming
@@ -909,11 +1463,16 @@ mod tests {
         assert!(!maven_matches("[1.21.1,1.21.2)", &v("1.21.2")).unwrap());
         assert!(maven_matches("[1.0]", &v("1.0.0")).unwrap());
         assert!(maven_matches("[1,2),[3,4)", &v("3.5")).unwrap());
+        assert!(maven_matches("[1,2) , [3,4)", &v("3.5")).unwrap());
+        // Badly written by the author: unknown, not a mismatch.
+        for spec in ["[1.0]]", "[1,2))", "[1,2", "[", "[)]", "[1,2)3"] {
+            assert_eq!(maven_matches(spec, &v("1.5")), None, "{spec}");
+        }
         assert!(
             maven_matches("1.0", &v("0.1")).unwrap(),
             "bare versions only recommend"
         );
-        // Real Craftoria cases (20/11): versions with a game prefix and a loader tag.
+        // From Craftoria: versions with a game prefix and a loader tag.
         assert!(!maven_matches("(,1.21-1.1.4-neoforge]", &v("1.21-2.2.32-neoforge")).unwrap());
         assert!(maven_matches("(,1.21-1.1.4-neoforge]", &v("1.21-1.1.4-neoforge")).unwrap());
         assert!(!maven_matches("(,1.21-2.0.5]", &v("1.21-2.0.12")).unwrap());
@@ -923,6 +1482,74 @@ mod tests {
         // Minecraft 1.21.1 builds are newer than any 1.21 build.
         assert!(!maven_matches("(,1.21-3.4.4]", &v("1.21.1-3.15.6")).unwrap());
         assert!(maven_matches("(,1.21-3.4.4]", &v("1.21-3.4.4")).unwrap());
+    }
+
+    #[test]
+    fn a_published_name_is_a_hint_only_when_it_has_one_version() {
+        let hint = |name| named_in_range(true, ">=1.8.4+1.21.1", name);
+        assert_eq!(hint("1.8.4F"), Some(true));
+        assert_eq!(hint("1.8.2"), Some(false));
+        assert_eq!(hint("v1.9.0+1.21.1"), Some(true));
+        assert_eq!(hint("mc1.21.1-0.8.15-fabric"), None);
+        assert_eq!(hint("release"), None);
+    }
+
+    #[test]
+    fn a_version_out_of_the_declared_range_is_reported_unless_the_player_overrode_it() {
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path().join("mods");
+        std::fs::create_dir_all(&folder).unwrap();
+        let write = |name: &str, id: &str, version: &str, extra: &str| {
+            let bytes = jar(&[("fabric.mod.json", &fabric_mod(id, version, extra))]);
+            std::fs::write(folder.join(name), bytes).unwrap();
+        };
+        write("api.jar", "api", "0.116.14+1.21.1", "");
+        write("odd.jar", "odd", "unspecified", "");
+        write(
+            "new.jar",
+            "new",
+            "1.5.3",
+            r#","depends":{"api":">=0.116.17+1.21.1","odd":">=2","java":">=99"}"#,
+        );
+        write(
+            "fine.jar",
+            "fine",
+            "1",
+            r#","depends":{"api":">=0.116.14"}"#,
+        );
+        let bundled = jar(&[("fabric.mod.json", &fabric_mod("mixinextras", "0.5.4", ""))]);
+        let bundles = fabric_mod("bundler", "1", r#","jars":[{"file":"mixinextras.jar"}]"#);
+        std::fs::write(
+            folder.join("bundler.jar"),
+            jar(&[("fabric.mod.json", &bundles), ("mixinextras.jar", &bundled)]),
+        )
+        .unwrap();
+        write(
+            "lithium.jar",
+            "lithium",
+            "1",
+            r#","depends":{"mixinextras":">=0.5.5"}"#,
+        );
+        // Only what is certain: neither the unreadable version nor what the game brings.
+        assert_eq!(
+            review(&folder, "fabric", "1.21.1"),
+            [Finding::Version {
+                requester: "new mod".into(),
+                file: "new.jar".into(),
+                dependency: "api".into(),
+                name: "api mod".into(),
+                version: "0.116.14+1.21.1".into(),
+                accepted: ">=0.116.17+1.21.1".into(),
+            }]
+        );
+        let config = root.path().join("config");
+        std::fs::create_dir_all(&config).unwrap();
+        std::fs::write(
+            config.join("fabric_loader_dependencies.json"),
+            r#"{"version":1,"overrides":{"new":{"-depends":{"api":""}}}}"#,
+        )
+        .unwrap();
+        assert_eq!(review(&folder, "fabric", "1.21.1"), []);
     }
 
     #[test]
@@ -1002,6 +1629,7 @@ mod tests {
                     file: "extra.jar".into(),
                     dependency: "reeses".into(),
                     version: "*".into(),
+                    off: None,
                 },
                 Finding::Incompatible {
                     first: "sodium mod".into(),
@@ -1098,6 +1726,7 @@ versionRange="[9,)"
                 file: "iris.jar".into(),
                 dependency: "architectury".into(),
                 version: "[9,)".into(),
+                off: None,
             }],
             "only the truly missing mod: {findings:#?}"
         );
@@ -1138,6 +1767,7 @@ versionRange="[2.0.0,)"
                 file: "enhancedvisuals.jar".into(),
                 dependency: "creativecore".into(),
                 version: "[2.0.0,)".into(),
+                off: None,
             }]
         );
     }

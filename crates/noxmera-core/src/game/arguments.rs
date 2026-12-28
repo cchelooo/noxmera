@@ -1,6 +1,9 @@
+//! The command line of a version: which libraries and arguments its rules allow on this
+//! system, and the values that go in their `${name}` slots.
 use super::models::{ArgumentValue, Library, Rule};
+use std::borrow::Cow;
 
-// --- ESTRUCTURA DE CONTEXTO ---
+/// What the slots of the arguments are filled with.
 pub struct LaunchMetadata {
     pub player_name: String,
     pub uuid: String,
@@ -17,8 +20,7 @@ pub struct LaunchMetadata {
     pub architecture: &'static str,
 }
 
-// --- JAVA Y PATHS ---
-
+/// `group:name:version[:classifier][@extension]` as its path inside `libraries/`.
 pub fn maven_to_path(coords: &str) -> Result<String, String> {
     let (coords, extension) = coords.split_once('@').unwrap_or((coords, "jar"));
     let parts: Vec<_> = coords.split(':').collect();
@@ -51,8 +53,8 @@ pub fn get_library_path(lib: &Library) -> Result<String, String> {
     maven_to_path(&lib.name)
 }
 
-// Java y las librerías nativas deben usar la misma arquitectura. Las versiones
-// antiguas sin LWJGL ARM64 necesitan Java Intel y Rosetta en Apple Silicon.
+/// The architecture Java has to run as, which must be the one of the native libraries.
+/// Versions from before LWJGL had ARM64 builds need Intel Java (Rosetta on a Mac).
 pub fn game_architecture(libraries: &[Library]) -> &'static str {
     game_architecture_for(std::env::consts::OS, std::env::consts::ARCH, libraries)
 }
@@ -101,7 +103,7 @@ fn native_matches(classifier: &str, os: &str, architecture: &str) -> bool {
     if classifier.contains("x86") || classifier.ends_with("-32") {
         return architecture == "x86";
     }
-    // LWJGL publica las variantes Intel de macOS sin sufijo de arquitectura.
+    // LWJGL names its Intel build for macOS without an architecture.
     match os {
         "macos" => architecture == "x86_64",
         // Legacy Windows/Linux jars contain both Intel variants; modern jars
@@ -150,14 +152,19 @@ fn host_os_version() -> Option<&'static str> {
             if !output.status.success() {
                 return None;
             }
-            let text = String::from_utf8(output.stdout).ok()?;
-            // cmd's version is surrounded by a localized label; Unix returns it directly.
-            regex::Regex::new(r"\d+(?:\.\d+)+[^\s\]]*")
-                .ok()?
-                .find(text.trim())
-                .map(|version| version.as_str().to_owned())
+            version_number(&output.stdout)
         })
         .as_deref()
+}
+
+/// The version in the output of `ver` or its Unix counterparts. Windows puts it after a
+/// translated label in the console's code page ("Versión" is not UTF-8 there), so only the
+/// number has to be readable.
+fn version_number(output: &[u8]) -> Option<String> {
+    regex::Regex::new(r"\d+(?:\.\d+)+[^\s\]]*")
+        .ok()?
+        .find(&String::from_utf8_lossy(output))
+        .map(|version| version.as_str().to_owned())
 }
 
 fn rules_match_version(
@@ -183,7 +190,6 @@ fn rules_match_version(
         for rule in rules_vec {
             let mut applies = true;
 
-            // 1. Verificar OS
             if let Some(os) = &rule.os
                 && os.name.as_deref().is_some_and(|name| name != current_os)
             {
@@ -207,13 +213,12 @@ fn rules_match_version(
                 });
             }
 
-            // 2. Verificar Features
             if let Some(features) = &rule.features {
                 for (feature, required_val) in features {
                     let my_val = match feature.as_str() {
-                        "is_demo_user" => false,
-                        "has_custom_resolution" => true, // Soportamos resolución
-                        _ => false,                      // Por defecto false a todo lo desconocido
+                        "has_custom_resolution" => true,
+                        // Demo mode, Quick Play and whatever Mojang adds later.
+                        _ => false,
                     };
 
                     if *required_val != my_val {
@@ -231,49 +236,61 @@ fn rules_match_version(
     true
 }
 
-// --- ARGUMENTOS ---
+/// Fills in the `${name}` slots of an argument in a single pass, so a value that has
+/// `${…}` of its own (a folder can be named like that) stays as it is. Unknown slots
+/// are kept too.
+pub fn expand_string(text: &str, meta: &LaunchMetadata) -> String {
+    let mut expanded = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find("${") {
+        let Some(length) = rest[start..].find('}') else {
+            break;
+        };
+        let end = start + length + 1;
+        expanded.push_str(&rest[..start]);
+        match slot_value(&rest[start + 2..end - 1], meta) {
+            Some(value) => expanded.push_str(&value),
+            None => expanded.push_str(&rest[start..end]),
+        }
+        rest = &rest[end..];
+    }
+    expanded.push_str(rest);
+    expanded
+}
 
-pub fn expand_string(val: &str, meta: &LaunchMetadata) -> String {
-    #[cfg(target_os = "windows")]
-    let separator = ";";
-    #[cfg(not(target_os = "windows"))]
-    let separator = ":";
-
-    val.replace("${auth_player_name}", &meta.player_name)
-        .replace("${auth_uuid}", &meta.uuid)
-        .replace("${auth_access_token}", &meta.access_token)
-        .replace(
-            "${auth_session}",
-            &format!("token:{}:{}", meta.access_token, meta.uuid),
-        )
-        .replace("${version_name}", &meta.version_id)
-        .replace("${game_directory}", &meta.game_directory)
-        .replace("${assets_root}", &meta.assets_root)
-        .replace(
-            "${game_assets}",
-            &format!("{}/virtual/{}", meta.assets_root, meta.asset_index),
-        )
-        .replace("${assets_index_name}", &meta.asset_index)
-        // --- CORRECCIONES CLAVE ---
-        .replace("${user_type}", &meta.user_type) // Usar el valor del struct
-        .replace("${user_properties}", "{}")
-        .replace("${auth_xuid}", "xuid")
-        // --------------------------
-        .replace("${version_type}", &meta.version_type)
-        .replace("${library_directory}", &meta.library_directory)
-        .replace("${classpath_separator}", separator)
-        .replace("${classpath}", &meta.classpath)
-        .replace("${natives_directory}", &meta.natives_directory)
-        .replace("${launcher_name}", "Noxmera Launcher")
-        .replace("${launcher_version}", "1.0.0")
-        .replace("${resolution_width}", "854")
-        .replace("${resolution_height}", "480")
-        .replace("${clientid}", "minecraft")
-        // QuickPlay vacíos
-        .replace("${quickPlayPath}", "")
-        .replace("${quickPlaySingleplayer}", "")
-        .replace("${quickPlayMultiplayer}", "")
-        .replace("${quickPlayRealms}", "")
+fn slot_value<'a>(name: &str, meta: &'a LaunchMetadata) -> Option<Cow<'a, str>> {
+    Some(match name {
+        "auth_player_name" => meta.player_name.as_str().into(),
+        "auth_uuid" => meta.uuid.as_str().into(),
+        "auth_access_token" => meta.access_token.as_str().into(),
+        // Versions up to 1.6 take both in one argument.
+        "auth_session" => format!("token:{}:{}", meta.access_token, meta.uuid).into(),
+        "user_type" => meta.user_type.as_str().into(),
+        "user_properties" => "{}".into(),
+        "auth_xuid" => "xuid".into(),
+        "clientid" => "minecraft".into(),
+        "version_name" => meta.version_id.as_str().into(),
+        "version_type" => meta.version_type.as_str().into(),
+        "game_directory" => meta.game_directory.as_str().into(),
+        "assets_root" => meta.assets_root.as_str().into(),
+        "assets_index_name" => meta.asset_index.as_str().into(),
+        // Old versions read the assets by name, not by hash.
+        "game_assets" => format!("{}/virtual/{}", meta.assets_root, meta.asset_index).into(),
+        "library_directory" => meta.library_directory.as_str().into(),
+        "natives_directory" => meta.natives_directory.as_str().into(),
+        "classpath" => meta.classpath.as_str().into(),
+        "classpath_separator" => if cfg!(windows) { ";" } else { ":" }.into(),
+        "launcher_name" => "Noxmera Launcher".into(),
+        "launcher_version" => env!("CARGO_PKG_VERSION").into(),
+        // Only a starting size: the instance's own window options come after.
+        "resolution_width" => "854".into(),
+        "resolution_height" => "480".into(),
+        // Quick Play is not offered, so its rules never ask for these.
+        "quickPlayPath" | "quickPlaySingleplayer" | "quickPlayMultiplayer" | "quickPlayRealms" => {
+            "".into()
+        }
+        _ => return None,
+    })
 }
 
 pub fn parse_args_list(args: &[ArgumentValue], meta: &LaunchMetadata) -> Vec<String> {
@@ -450,8 +467,38 @@ mod tests {
     }
 
     #[test]
-    fn macos_jvm_options_and_paths_with_spaces_survive_expansion() {
-        let meta = LaunchMetadata {
+    fn the_system_version_is_read_behind_any_translated_label() {
+        for (output, version) in [
+            (
+                &b"\r\nMicrosoft Windows [Version 10.0.26100.9711]\r\n"[..],
+                "10.0.26100.9711",
+            ),
+            // Spanish Windows, code page 850.
+            (
+                b"\r\nMicrosoft Windows [Versi\xa2n 10.0.22631.4317]\r\n",
+                "10.0.22631.4317",
+            ),
+            (b"14.7.1\n", "14.7.1"),
+            (b"6.8.1-arch1-1\n", "6.8.1-arch1-1"),
+        ] {
+            assert_eq!(version_number(output).as_deref(), Some(version));
+        }
+        assert_eq!(version_number(b"Microsoft Windows"), None);
+        let rules: Option<Vec<Rule>> = serde_json::from_str(
+            r#"[{"action":"allow","os":{"name":"windows","version":"^10\\."}}]"#,
+        )
+        .unwrap();
+        let spanish = version_number(b"Microsoft Windows [Versi\xa2n 10.0.22631.4317]");
+        assert!(rules_match_version(
+            &rules,
+            "windows",
+            "x86_64",
+            spanish.as_deref()
+        ));
+    }
+
+    fn metadata() -> LaunchMetadata {
+        LaunchMetadata {
             player_name: "Player".into(),
             uuid: "uuid".into(),
             access_token: "token".into(),
@@ -467,7 +514,28 @@ mod tests {
             library_directory: "/a b".into(),
             version_type: "release".into(),
             architecture: "aarch64",
-        };
+        }
+    }
+
+    #[test]
+    fn slots_are_filled_once_and_unknown_ones_stay() {
+        let mut meta = metadata();
+        meta.game_directory = "/games/${classpath}".into();
+        assert_eq!(
+            expand_string("--gameDir=${game_directory}", &meta),
+            "--gameDir=/games/${classpath}"
+        );
+        assert_eq!(
+            expand_string("${auth_session}|${new_slot}|${user_type}${", &meta),
+            "token:token:uuid|${new_slot}|msa${"
+        );
+        assert_eq!(expand_string("plain", &meta), "plain");
+        assert_eq!(expand_string("${quickPlayPath}", &meta), "");
+    }
+
+    #[test]
+    fn macos_jvm_options_and_paths_with_spaces_survive_expansion() {
+        let meta = metadata();
         let args: Vec<ArgumentValue> = serde_json::from_str(
             r#"[
             {"rules":[{"action":"allow","os":{"name":"osx"}}],"value":["-XstartOnFirstThread"]},

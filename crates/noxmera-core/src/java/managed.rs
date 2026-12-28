@@ -1,3 +1,5 @@
+//! The Java installations found on this computer, and those the launcher downloaded, which are
+//! the only ones it may delete.
 use super::*;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;

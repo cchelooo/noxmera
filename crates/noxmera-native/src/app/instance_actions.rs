@@ -68,33 +68,15 @@ impl Launcher {
     pub(super) fn launch(&mut self, name: String, cx: &mut Context<Self>) {
         self.launch_checked(name, true, cx);
     }
-    /// After the CurseForge files: ask once about memory when the instance has less
-    /// than its modpack recommends, then launch.
+    /// After the CurseForge files: what there is to ask about memory, then launch.
     fn advise_then_launch(&mut self, name: String, cx: &mut Context<Self>) {
-        let store = self.store.clone();
-        let read = (store.clone(), name.clone());
-        let work = cx
-            .background_executor()
-            .spawn(async move { crate::memory_advice::advice(&read.0, &read.1) });
-        cx.spawn(async move |this, cx| {
-            let advice = work.await;
-            let _ = this.update(cx, |this, cx| {
-                let Some(advice) = advice else {
-                    this.launch_checked(name, false, cx);
-                    return;
-                };
-                let target = cx.entity().downgrade();
-                crate::memory_advice::open(
-                    store,
-                    advice,
-                    Box::new(move |cx| {
-                        let _ = target.update(cx, |this, cx| this.launch_checked(name, false, cx));
-                    }),
-                    cx,
-                );
-            });
-        })
-        .detach();
+        let target = cx.entity().downgrade();
+        let launching = name.clone();
+        let launch = move |_, cx: &mut gpui::App| {
+            let _ = target.update(cx, |this, cx| this.launch_checked(launching, false, cx));
+        };
+        let (store, game) = (self.store.clone(), self.game.clone());
+        crate::memory_advice::before_launch(store, game, name, launch, cx);
     }
     /// `check`: first look for CurseForge-only files a modpack still needs.
     pub(crate) fn launch_checked(&mut self, name: String, check: bool, cx: &mut Context<Self>) {
@@ -164,27 +146,52 @@ impl Launcher {
             let settings = match policy.await {
                 Ok(settings) => settings,
                 Err(error) => {
-                    let _ = this.update(cx, |this, cx| { this.launching = None; this.message = Some(crate::i18n::message(cx, &error)); cx.notify(); });
+                    let _ = this.update(cx, |this, cx| {
+                        this.launching = None;
+                        this.message = Some(crate::i18n::message(cx, &error));
+                        cx.notify();
+                    });
                     return;
                 }
             };
             let _ = this.update(cx, |this, cx| {
-                if settings.console().show_on_launch { this.open_editor(name.clone(), Some(true), cx); }
+                if settings.console().show_on_launch {
+                    this.open_editor(name.clone(), Some(true), cx);
+                }
             });
             let mut request = runtime.spawn(async move {
-                game.launch(store, launching_name, Arc::new(move |message| { let _ = sender.send(message); })).await
+                let report = Arc::new(move |message| {
+                    let _ = sender.send(message);
+                });
+                game.launch(store, launching_name, report).await
             });
             while progress.changed().await.is_ok() {
                 let message = progress.borrow_and_update().clone();
-                if this.update(cx, |this, cx| { this.launch_fraction = message.fraction; if let Some(handle) = this.editors.get(&name) { let _ = handle.update(cx, |editor, _, cx| editor.console_progress(message, cx)); } cx.notify(); }).is_err() { return; }
+                let shown = this.update(cx, |this, cx| {
+                    this.launch_fraction = message.fraction;
+                    if let Some(handle) = this.editors.get(&name) {
+                        let _ = handle.update(cx, |editor, _, cx| {
+                            editor.console_progress(message, cx);
+                        });
+                    }
+                    cx.notify();
+                });
+                if shown.is_err() {
+                    return;
+                }
             }
             let result = (&mut request.handle).await;
             let started = match result {
                 Ok(Ok(started)) => Some(started),
                 result => {
-                    let error = match result { Ok(Err(error)) => error, _ => "La preparación del juego se interrumpió".into() };
-                    let _ = this.update(cx, |this, cx| { this.launching = None;
-                        this.launch_failed(name.clone(), settings.clone(), error, cx); });
+                    let error = match result {
+                        Ok(Err(error)) => error,
+                        _ => "La preparación del juego se interrumpió".into(),
+                    };
+                    let _ = this.update(cx, |this, cx| {
+                        this.launching = None;
+                        this.launch_failed(name.clone(), settings.clone(), error, cx);
+                    });
                     None
                 }
             };
@@ -196,7 +203,13 @@ impl Launcher {
                     if let Some(handle) = this.editors.get(&name) {
                         let _ = handle.update(cx, |editor, _, cx| editor.console_started(cx));
                     }
-                    this.console_message(&name, crate::i18n::localized_format!(cx, "Minecraft started (PID {})", "Minecraft iniciado (PID {})", started.pid), false, cx);
+                    let message = crate::i18n::localized_format!(
+                        cx,
+                        "Minecraft started (PID {})",
+                        "Minecraft iniciado (PID {})",
+                        started.pid
+                    );
+                    this.console_message(&name, message, false, cx);
                     cx.notify();
                 });
                 cx.spawn(async move |cx| {
@@ -205,14 +218,24 @@ impl Launcher {
                         let _ = this.update(cx, |this, cx| {
                             let message = match result {
                                 Ok(0) => format!("{name} cerrado"),
-                                Ok(code) => crate::i18n::localized_format!(cx, "{name} exited with code {code}. Check noxmera-launch.log in its folder", "{name} terminó con código {code}. Revisa noxmera-launch.log en su carpeta", name = name, code = code),
+                                Ok(code) => crate::i18n::localized_format!(
+                                    cx,
+                                    "{name} exited with code {code}. {hint}",
+                                    "{name} terminó con código {code}. {hint}",
+                                    hint = crate::i18n::tr(
+                                        cx,
+                                        "Check noxmera-launch.log in its folder",
+                                        "Revisa noxmera-launch.log en su carpeta"
+                                    )
+                                ),
                                 Err(error) => error,
                             };
                             this.console_message(&name, message, false, cx);
                             cx.notify();
                         });
                     }
-                }).detach();
+                })
+                .detach();
             }
         }));
         cx.notify();
@@ -935,9 +958,10 @@ impl Launcher {
                 } else {
                     panel.child(div().child(crate::i18n::localized_format!(
                         cx,
-                        "Delete “{name}”? It will be moved to the Recycle Bin.",
-                        "¿Eliminar «{name}»? Se moverá a la papelera de reciclaje.",
-                        name = name
+                        "Delete “{name}”? It will be moved to the {trash}.",
+                        "¿Eliminar «{name}»? Se moverá a la {trash}.",
+                        name = name,
+                        trash = crate::platform::trash(cx)
                     )))
                 }
             }

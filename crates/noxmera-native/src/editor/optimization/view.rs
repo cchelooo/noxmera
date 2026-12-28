@@ -1,4 +1,4 @@
-//! Drawing of Editar → Ajustes → Optimizar instancia: suggestions, hardware
+//! Drawing of Edit → Settings → Optimize instance: suggestions, hardware
 //! card and the install plan.
 use super::*;
 

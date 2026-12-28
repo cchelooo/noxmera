@@ -1,8 +1,9 @@
-//! Window sizes by role, stored in logical pixels; no positions, instance names or idle polling.
+//! How big each kind of window was and where it was closed, by role and in logical pixels;
+//! no instance names or idle polling.
 use gpui::AppContext;
 use gpui::{
-    App, Bounds, Context, DisplayId, Entity, Global, Pixels, Render, Size, Task, Window,
-    WindowBounds, WindowHandle, WindowId, WindowOptions, px, size,
+    App, Bounds, Context, DisplayId, Entity, Global, Pixels, PlatformDisplay, Point, Render, Size,
+    Task, Window, WindowBounds, WindowHandle, WindowId, WindowOptions, point, px, size,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -10,36 +11,49 @@ use std::{
     fs,
     io::{Read, Write},
     path::{Path, PathBuf},
+    rc::Rc,
     time::Duration,
 };
 const LIMIT: u64 = 32768;
-const KEYS: &[&str] = &[
-    "main",
-    "settings",
-    "editor",
-    "instance-icons",
-    "java-manager",
-    "java-download",
-    "content-download",
-    "download-confirm",
-    "pack-merge",
-    "world-datapacks",
-    "minecraft-settings",
-    "sodium-mods-settings",
-    "xaero-settings",
-    "jei-settings",
-    "rei-settings",
-    "emi-settings",
-    "keyboard-shortcuts",
-];
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-struct SavedSize {
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct SavedWindow {
     width: f32,
     height: f32,
     maximized: bool,
+    /// Launchers before 1.4.0 only wrote the size.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    place: Option<Place>,
 }
-impl SavedSize {
-    fn valid(self) -> bool {
+/// The corner of a window, counted from the one of its monitor: where that monitor is among
+/// the others may change.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct Place {
+    display: String,
+    x: f32,
+    y: f32,
+}
+impl Place {
+    fn of(corner: Point<Pixels>, display: &dyn PlatformDisplay) -> Option<Self> {
+        let from = corner - display.bounds().origin;
+        let place = Self {
+            display: display.uuid().ok()?.to_string(),
+            x: f32::from(from.x),
+            y: f32::from(from.y),
+        };
+        place.valid().then_some(place)
+    }
+    fn valid(&self) -> bool {
+        let near = |value: f32| value.is_finite() && value.abs() <= 16384.;
+        near(self.x) && near(self.y) && self.display.len() <= 64
+    }
+    fn is_on(&self, display: &dyn PlatformDisplay) -> bool {
+        display
+            .uuid()
+            .is_ok_and(|id| id.to_string() == self.display)
+    }
+}
+impl SavedWindow {
+    fn valid(&self) -> bool {
         self.width.is_finite()
             && self.height.is_finite()
             && (160. ..=16384.).contains(&self.width)
@@ -49,32 +63,29 @@ impl SavedSize {
 #[derive(Serialize, Deserialize)]
 struct Saved {
     schema: u32,
-    sizes: BTreeMap<String, SavedSize>,
+    sizes: BTreeMap<String, SavedWindow>,
 }
 pub struct WindowState {
     path: PathBuf,
-    sizes: BTreeMap<String, SavedSize>,
+    sizes: BTreeMap<String, SavedWindow>,
     dirty: bool,
 }
 impl Global for WindowState {}
-/// Live locations are separate from persisted sizes. Bounds notifications run
-/// after GPUI updates the display on move (including a change of DPI). Keeping
-/// the ID also works while the event's window is temporarily leased out of App.
+/// The windows that are open, apart from what is saved. Asking here also works while the
+/// window of an event is temporarily leased out of App.
 #[derive(Default)]
-struct WindowLocations {
-    displays: HashMap<WindowId, DisplayId>,
-    main: Option<WindowId>,
+struct OpenWindows(HashMap<WindowId, OpenWindow>);
+struct OpenWindow {
+    key: &'static str,
+    display: Option<DisplayId>,
+    corner: Point<Pixels>,
 }
-impl Global for WindowLocations {}
+impl Global for OpenWindows {}
 fn source_display(cx: &App) -> Option<DisplayId> {
-    let locations = cx.try_global::<WindowLocations>()?;
-    cx.active_window()
-        .and_then(|window| locations.displays.get(&window.window_id()).copied())
-        .or_else(|| {
-            locations
-                .main
-                .and_then(|id| locations.displays.get(&id).copied())
-        })
+    let open = &cx.try_global::<OpenWindows>()?.0;
+    let active = cx.active_window();
+    let active = active.and_then(|window| open.get(&window.window_id())?.display);
+    active.or_else(|| open.values().find(|window| window.key == "main")?.display)
 }
 impl WindowState {
     pub fn load(root: &Path) -> Self {
@@ -101,7 +112,11 @@ impl WindowState {
                 saved
                     .sizes
                     .into_iter()
-                    .filter(|(k, v)| KEYS.contains(&k.as_str()) && v.valid())
+                    .filter(|(_, saved)| saved.valid())
+                    .map(|(key, mut saved)| {
+                        saved.place = saved.place.filter(Place::valid);
+                        (key, saved)
+                    })
                     .collect(),
             )
         })();
@@ -111,14 +126,15 @@ impl WindowState {
             dirty: false,
         }
     }
-    fn record(&mut self, key: &str, bounds: WindowBounds) -> bool {
+    fn record(&mut self, key: &str, bounds: WindowBounds, place: Option<Place>) -> bool {
         let rect = bounds.get_bounds();
-        let next = SavedSize {
+        let next = SavedWindow {
             width: f32::from(rect.size.width),
             height: f32::from(rect.size.height),
             maximized: matches!(bounds, WindowBounds::Maximized(_)),
+            place,
         };
-        if !KEYS.contains(&key) || !next.valid() || self.sizes.get(key) == Some(&next) {
+        if !next.valid() || self.sizes.get(key) == Some(&next) {
             return false;
         }
         self.sizes.insert(key.into(), next);
@@ -154,37 +170,59 @@ pub fn flush(cx: &mut App) {
         log::warn!("Window sizes: {error}");
     }
 }
-fn restore(key: &str, options: &mut WindowOptions, cx: &App) {
-    let saved = cx
-        .try_global::<WindowState>()
-        .and_then(|s| s.sizes.get(key))
-        .copied();
-    let requested = options
-        .display_id
-        .or_else(|| (key != "main").then(|| source_display(cx)).flatten());
-    let display = requested
-        .and_then(|id| cx.displays().into_iter().find(|display| display.id() == id))
-        .or_else(|| cx.primary_display());
-    if saved.is_none() && requested.is_none() {
-        return;
+/// Decides where a window opens: where one of its kind was closed, or else in the middle of
+/// the monitor of the active one. `true` when it goes to one side of another that is open.
+fn restore(key: &str, options: &mut WindowOptions, cx: &App) -> bool {
+    let saved = cx.try_global::<WindowState>();
+    let saved = saved.and_then(|state| state.sizes.get(key)).cloned();
+    let displays = cx.displays();
+    let place = saved.as_ref().and_then(|saved| saved.place.as_ref());
+    let home = place.filter(|_| options.display_id.is_none());
+    let home = home.and_then(|place| {
+        let mut displays = displays.iter();
+        let display = displays.find(|display| place.is_on(&***display))?;
+        let corner = display.bounds().origin + point(px(place.x), px(place.y));
+        Some((display.clone(), corner))
+    });
+    let (display, mut corner) = match home {
+        Some((display, corner)) => (Some(display), Some(corner)),
+        None => {
+            let requested = options
+                .display_id
+                .or_else(|| (key != "main").then(|| source_display(cx)).flatten());
+            if saved.is_none() && requested.is_none() {
+                return false;
+            }
+            let mut displays = displays.into_iter();
+            let display = displays.find(|display| Some(display.id()) == requested);
+            (display.or_else(|| cx.primary_display()), None)
+        }
+    };
+    let mut beside = false;
+    if let (Some(corner), Some(open)) = (&mut corner, cx.try_global::<OpenWindows>()) {
+        let same = |a: Pixels, b: Pixels| f32::from(a - b).abs() < 8.;
+        for _ in 0..open.0.len() {
+            let mut others = open.0.values().filter(|window| window.key == key);
+            if others.any(|other| same(other.corner.x, corner.x) && same(other.corner.y, corner.y))
+            {
+                *corner += point(px(32.), px(32.));
+                beside = true;
+            }
+        }
     }
     options.display_id = display.as_ref().map(|display| display.id());
     let available = display
         .map(|d| d.visible_bounds())
         .unwrap_or(Bounds::new(Default::default(), size(px(1920.), px(1080.))));
-    place(options, saved, available);
+    place_in(options, saved.as_ref(), corner, available);
+    beside
 }
-fn place(options: &mut WindowOptions, saved: Option<SavedSize>, available: Bounds<Pixels>) {
-    let max = size(
-        (available.size.width - px(32.)).max(px(160.)),
-        (available.size.height - px(64.)).max(px(120.)),
-    );
-    let minimum = options.window_min_size.unwrap_or(size(px(160.), px(120.)));
-    let minimum = Size {
-        width: minimum.width.min(max.width),
-        height: minimum.height.min(max.height),
-    };
-    options.window_min_size = Some(minimum);
+fn place_in(
+    options: &mut WindowOptions,
+    saved: Option<&SavedWindow>,
+    corner: Option<Point<Pixels>>,
+    available: Bounds<Pixels>,
+) {
     let initial = options
         .window_bounds
         .unwrap_or(WindowBounds::Windowed(Bounds::new(
@@ -194,14 +232,32 @@ fn place(options: &mut WindowOptions, saved: Option<SavedSize>, available: Bound
     let desired = saved.map_or(initial.get_bounds().size, |saved| {
         size(px(saved.width), px(saved.height))
     });
+    // What was there fits again, up to the edges: it may be half of the screen.
+    let corner = corner.filter(|_| {
+        desired.width <= available.size.width + px(1.)
+            && desired.height <= available.size.height + px(1.)
+    });
+    let max = if corner.is_some() {
+        available.size
+    } else {
+        size(
+            (available.size.width - px(32.)).max(px(160.)),
+            (available.size.height - px(64.)).max(px(120.)),
+        )
+    };
+    let minimum = options.window_min_size.unwrap_or(size(px(160.), px(120.)));
+    let minimum = Size {
+        width: minimum.width.min(max.width),
+        height: minimum.height.min(max.height),
+    };
+    options.window_min_size = Some(minimum);
     let restored = size(
         desired.width.max(minimum.width).min(max.width),
         desired.height.max(minimum.height).min(max.height),
     );
-    let bounds = Bounds::new(
-        available.origin + ((available.size - restored) / 2.).into(),
-        restored,
-    );
+    let middle = available.origin + ((available.size - restored) / 2.).into();
+    let corner = corner.map_or(middle, |corner| within_reach(corner, restored, available));
+    let bounds = Bounds::new(corner, restored);
     options.window_bounds = Some(
         if saved.map_or(matches!(initial, WindowBounds::Maximized(_)), |saved| {
             saved.maximized
@@ -212,9 +268,25 @@ fn place(options: &mut WindowOptions, saved: Option<SavedSize>, available: Bound
         },
     );
 }
+/// The same corner, unless the title bar or more than half of the window would be out of
+/// the monitor: GPUI puts those somewhere else.
+fn within_reach(corner: Point<Pixels>, size: Size<Pixels>, area: Bounds<Pixels>) -> Point<Pixels> {
+    let half = size / 2.;
+    let last = area.bottom_right() - point(half.width + px(1.), half.height + px(1.));
+    point(
+        corner.x.min(last.x).max(area.left() - half.width),
+        corner.y.min(last.y).max(area.top()),
+    )
+}
 struct Tracker {
     key: &'static str,
     task: Option<Task<()>>,
+    /// It was opened to one side of another one. That step is not the player's, so it is not
+    /// saved: each time it would go further.
+    beside: bool,
+    untouched: Option<(WindowBounds, Option<Place>)>,
+    /// What to save when it closes: another one of its kind may have saved its own since.
+    last: Option<(WindowBounds, Option<Place>)>,
     #[cfg(target_os = "windows")]
     icon: crate::platform::WindowIcon,
 }
@@ -222,24 +294,32 @@ impl Tracker {
     fn capture(&mut self, window: &Window, cx: &mut Context<Self>) {
         #[cfg(target_os = "windows")]
         self.icon.sync(window, cx);
-        let id = window.window_handle().window_id();
-        let display = window.display(cx).map(|display| display.id());
-        let locations = cx.global_mut::<WindowLocations>();
-        if self.key == "main" {
-            locations.main = Some(id);
-        }
-        if let Some(display) = display {
-            locations.displays.insert(id, display);
-        } else {
-            locations.displays.remove(&id);
-        }
-        if !cx.has_global::<WindowState>() {
+        let bounds = crate::platform::shown_bounds(window);
+        let corner = bounds.get_bounds().origin;
+        let display = window.display(cx);
+        cx.global_mut::<OpenWindows>().0.insert(
+            window.window_handle().window_id(),
+            OpenWindow {
+                key: self.key,
+                display: display.as_ref().map(|display| display.id()),
+                corner,
+            },
+        );
+        let place = display.and_then(|display: Rc<_>| Place::of(corner, &*display));
+        self.save(bounds, place, cx);
+    }
+    fn save(&mut self, bounds: WindowBounds, place: Option<Place>, cx: &mut Context<Self>) {
+        let now = (bounds, place);
+        if std::mem::take(&mut self.beside) {
+            self.untouched = Some(now);
             return;
         }
-        if !cx
-            .global_mut::<WindowState>()
-            .record(self.key, window.window_bounds())
-        {
+        if self.untouched.as_ref() == Some(&now) {
+            return;
+        }
+        self.untouched = None;
+        self.last = Some(now);
+        if !self.write_down(cx) {
             return;
         }
         self.task = Some(cx.spawn(async move |this, cx| {
@@ -248,6 +328,15 @@ impl Tracker {
                 .await;
             let _ = this.update(cx, |_, cx| flush(cx));
         }));
+    }
+    fn write_down(&self, cx: &mut Context<Self>) -> bool {
+        let Some((bounds, place)) = self.last.clone() else {
+            return false;
+        };
+        cx.has_global::<WindowState>()
+            && cx
+                .global_mut::<WindowState>()
+                .record(self.key, bounds, place)
     }
 }
 /// Windows asked for that do not exist yet, by role and title.
@@ -322,33 +411,20 @@ fn request<T: Render + 'static>(
     mut options: WindowOptions,
     build: impl FnOnce(&mut Window, &mut App) -> Entity<T> + 'static,
 ) -> gpui::Task<gpui::Result<WindowHandle<T>>> {
-    restore(key, &mut options, cx);
+    let beside = restore(key, &mut options, cx);
     crate::platform::titlebar_options(&mut options);
-    if !cx.has_global::<WindowLocations>() {
-        cx.set_global(WindowLocations::default());
-    }
-    #[cfg(target_os = "windows")]
-    let initial_size = match options.window_bounds {
-        Some(WindowBounds::Windowed(bounds)) => Some(bounds.size),
-        _ => None,
-    };
+    cx.default_global::<OpenWindows>();
     cx.open_window(options, move |window, cx| {
         let view = build(window, cx);
-        // Windows can scale SetWindowPlacement again when creation first lands
-        // on a monitor with a different DPI. Now that the window has reached its
-        // target display, GPUI's queued resize uses its final scale factor.
-        #[cfg(target_os = "windows")]
-        if let Some(initial_size) = initial_size
-            && !window.is_maximized()
-            && !window.is_fullscreen()
-            && window.bounds().size != initial_size
-        {
-            window.resize(initial_size);
-        }
         let id = window.window_handle().window_id();
         {
             let tracker = cx.new(|cx| {
                 cx.observe_window_bounds(window, |this: &mut Tracker, window, cx| {
+                    this.capture(window, cx)
+                })
+                .detach();
+                // GPUI knows about a new monitor after the move that took it there.
+                cx.observe_window_display(window, |this: &mut Tracker, window, cx| {
                     this.capture(window, cx)
                 })
                 .detach();
@@ -379,18 +455,20 @@ fn request<T: Render + 'static>(
                 Tracker {
                     key,
                     task: None,
+                    beside,
+                    untouched: None,
+                    last: None,
                     #[cfg(target_os = "windows")]
                     icon: Default::default(),
                 }
             });
             tracker.update(cx, |this, cx| this.capture(window, cx));
             cx.observe_release(&view, move |_, cx| {
-                tracker.update(cx, |this, _| this.task = None);
-                let locations = cx.global_mut::<WindowLocations>();
-                locations.displays.remove(&id);
-                if locations.main == Some(id) {
-                    locations.main = None;
-                }
+                tracker.update(cx, |this, cx| {
+                    this.task = None;
+                    this.write_down(cx);
+                });
+                cx.global_mut::<OpenWindows>().0.remove(&id);
                 if cx.has_global::<WindowState>() {
                     flush(cx);
                 }
@@ -413,10 +491,11 @@ mod tests {
             let area = Bounds::new(gpui::point(px(x), px(y)), size(px(width), px(height)));
             for saved in [
                 None,
-                Some(SavedSize {
+                Some(SavedWindow {
                     width: 16000.,
                     height: 16000.,
                     maximized: true,
+                    place: None,
                 }),
             ] {
                 let mut options = WindowOptions {
@@ -427,7 +506,9 @@ mod tests {
                     ))),
                     ..Default::default()
                 };
-                place(&mut options, saved, area);
+                // Where it was says nothing when it does not fit any more.
+                let corner = saved.is_some().then_some(area.origin);
+                place_in(&mut options, saved.as_ref(), corner, area);
                 let bounds = options.window_bounds.unwrap();
                 assert_eq!(
                     matches!(bounds, WindowBounds::Maximized(_)),
@@ -459,9 +540,8 @@ mod tests {
             assert_eq!(source_display(cx), Some(primary));
             // A moved window replaces its live display without persisting it.
             let secondary = DisplayId::new(900);
-            cx.global_mut::<WindowLocations>()
-                .displays
-                .insert(id, secondary);
+            let open = &mut cx.global_mut::<OpenWindows>().0;
+            open.get_mut(&id).unwrap().display = Some(secondary);
             assert_eq!(source_display(cx), Some(secondary));
             let mut options = WindowOptions::default();
             // A disconnected display safely falls back to the primary.
@@ -500,9 +580,7 @@ mod tests {
         .unwrap();
         cx.run_until_parked();
         cx.update(|cx| {
-            let locations = cx.global::<WindowLocations>();
-            assert!(locations.displays.is_empty());
-            assert!(locations.main.is_none());
+            assert!(cx.global::<OpenWindows>().0.is_empty());
         });
     }
     #[gpui::test]
@@ -551,14 +629,16 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let mut state = WindowState::load(root.path());
         let bounds = Bounds::new(gpui::point(px(1.), px(2.)), size(px(910.), px(610.)));
-        assert!(state.record("editor", WindowBounds::Windowed(bounds)));
+        assert!(state.record("editor", WindowBounds::Windowed(bounds), None));
         state.record(
             "download-confirm",
             WindowBounds::Maximized(Bounds::new(Default::default(), size(px(700.), px(500.)))),
+            None,
         );
         assert!(!state.record(
             "editor",
-            WindowBounds::Windowed(Bounds::new(Default::default(), size(px(0.), px(0.))))
+            WindowBounds::Windowed(Bounds::new(Default::default(), size(px(0.), px(0.)))),
+            None,
         ));
         state.flush().unwrap();
         let loaded = WindowState::load(root.path());
@@ -631,6 +711,7 @@ mod tests {
                     Default::default(),
                     size(px(16000.), px(16000.)),
                 )),
+                None,
             );
             cx.set_global(state);
             let mut options = WindowOptions::default();
@@ -643,5 +724,134 @@ mod tests {
             assert!(bounds.get_bounds().size.width < display.width);
             assert!(bounds.get_bounds().size.height < display.height);
         });
+    }
+
+    /// Where the window is now, from the corner of the only monitor there is in tests.
+    fn corner(handle: WindowHandle<Probe>, cx: &mut gpui::TestAppContext) -> (f32, f32) {
+        let at = |_: gpui::AnyView, window: &mut Window, _: &mut App| {
+            let corner = window.window_bounds().get_bounds().origin;
+            (f32::from(corner.x), f32::from(corner.y))
+        };
+        cx.update_window(handle.into(), at).unwrap()
+    }
+    fn opens(key: &'static str, cx: &mut gpui::TestAppContext) -> WindowHandle<Probe> {
+        let options = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                point(px(560.), px(240.)),
+                size(px(800.), px(600.)),
+            ))),
+            ..Default::default()
+        };
+        let window = cx.update(|cx| request(key, cx, options, |_, cx| cx.new(|_| Probe)));
+        finish(cx, window)
+    }
+    fn closes(handle: WindowHandle<Probe>, cx: &mut gpui::TestAppContext) {
+        cx.update_window(handle.into(), |_, window, _| window.remove_window())
+            .unwrap();
+        cx.run_until_parked();
+    }
+    /// The player leaves a window at this corner.
+    fn leaves(key: &str, x: f32, y: f32, cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            let display = cx.primary_display().unwrap();
+            let corner = point(px(x), px(y));
+            let bounds = Bounds::new(corner, size(px(800.), px(600.)));
+            let place = Place::of(corner, &*display);
+            let state = cx.global_mut::<WindowState>();
+            state.record(key, WindowBounds::Windowed(bounds), place);
+        });
+    }
+    #[gpui::test]
+    fn any_window_opens_where_it_was_closed(cx: &mut gpui::TestAppContext) {
+        let root = tempfile::tempdir().unwrap();
+        cx.update(|cx| cx.set_global(WindowState::load(root.path())));
+        let first = opens("a-window-of-tomorrow", cx);
+        assert_eq!(
+            corner(first, cx),
+            (560., 240.),
+            "the first time, in the middle"
+        );
+        closes(first, cx);
+        leaves("a-window-of-tomorrow", 37., 5., cx);
+        cx.update(|cx| {
+            flush(cx);
+            cx.set_global(WindowState::load(root.path()));
+        });
+        for _ in 0..3 {
+            let again = opens("a-window-of-tomorrow", cx);
+            assert_eq!(corner(again, cx), (37., 5.));
+            closes(again, cx);
+        }
+        // Another kind has its own place.
+        let other = opens("settings", cx);
+        assert_eq!(corner(other, cx), (560., 240.));
+        closes(other, cx);
+        // Its monitor is not connected: in the middle of the one there is.
+        let state = root.path().join("window-sizes.json");
+        let text = fs::read_to_string(&state).unwrap();
+        let monitor = cx.update(|cx| cx.primary_display().unwrap().uuid().unwrap().to_string());
+        fs::write(&state, text.replace(&monitor, "another")).unwrap();
+        cx.update(|cx| cx.set_global(WindowState::load(root.path())));
+        let elsewhere = opens("a-window-of-tomorrow", cx);
+        assert_eq!(corner(elsewhere, cx), (560., 240.));
+    }
+    #[gpui::test]
+    fn two_windows_of_a_kind_do_not_hide_each_other_nor_walk_away(cx: &mut gpui::TestAppContext) {
+        let root = tempfile::tempdir().unwrap();
+        cx.update(|cx| cx.set_global(WindowState::load(root.path())));
+        leaves("editor", 100., 50., cx);
+        for _ in 0..3 {
+            let windows = [(); 3].map(|_| opens("editor", cx));
+            let corners = windows.map(|window| corner(window, cx));
+            assert_eq!(corners, [(100., 50.), (132., 82.), (164., 114.)]);
+            for window in windows {
+                closes(window, cx);
+            }
+        }
+        // The last one to close says where, even if another one moved after it.
+        let window = opens("editor", cx);
+        leaves("editor", 500., 200., cx);
+        closes(window, cx);
+        let window = opens("editor", cx);
+        assert_eq!(corner(window, cx), (100., 50.));
+    }
+    #[test]
+    fn a_window_that_would_be_out_of_reach_is_brought_back() {
+        let area = Bounds::new(point(px(-1920.), px(40.)), size(px(1920.), px(1000.)));
+        let own = size(px(800.), px(600.));
+        let at = |x: f32, y: f32| {
+            let corner = within_reach(point(px(x), px(y)), own, area);
+            (f32::from(corner.x), f32::from(corner.y))
+        };
+        assert_eq!(at(-1500., 300.), (-1500., 300.));
+        // Partly outside, as it was left.
+        assert_eq!(at(-2200., 700.), (-2200., 700.));
+        assert_eq!(at(-9000., -500.), (-2320., 40.));
+        assert_eq!(at(9000., 9000.), (-401., 739.));
+        // Half of the screen, from edge to edge.
+        let mut options = WindowOptions::default();
+        let half = SavedWindow {
+            width: 960.,
+            height: 1000.,
+            maximized: false,
+            place: None,
+        };
+        place_in(&mut options, Some(&half), Some(area.origin), area);
+        let bounds = options.window_bounds.unwrap().get_bounds();
+        assert_eq!(bounds, Bounds::new(area.origin, size(px(960.), px(1000.))));
+    }
+    #[test]
+    fn sizes_saved_without_a_place_are_kept_and_a_broken_place_is_not() {
+        let root = tempfile::tempdir().unwrap();
+        let size = r#""width":900.0,"height":700.0,"maximized":false"#;
+        let broken = r#""place":{"display":"x","x":-32000.0,"y":-32000.0}"#;
+        let text = format!(
+            r#"{{"schema":1,"sizes":{{"editor":{{{size}}},"settings":{{{size},{broken}}}}}}}"#
+        );
+        fs::write(root.path().join("window-sizes.json"), text).unwrap();
+        let sizes = WindowState::load(root.path()).sizes;
+        for key in ["editor", "settings"] {
+            assert_eq!((sizes[key].width, sizes[key].place.clone()), (900., None));
+        }
     }
 }

@@ -1,4 +1,6 @@
-//! Pack combination uses the same provider/manual-download flow, with an explicit review.
+//! Adding a modpack to an instance that already exists. The pack is first installed whole in a
+//! temporary [`Workspace`]; comparing it with the instance gives a [`Plan`], and nothing
+//! changes in the instance until the player has reviewed it.
 use super::*;
 use crate::ui::scrollbars::ScrollbarExt as _;
 use gpui::{Div, div, px, rgb, uniform_list};
@@ -12,6 +14,7 @@ mod tests;
 
 pub(super) struct Session {
     instances: Vec<noxmera_core::Instance>,
+    /// Positions in `instances` that match the search.
     visible: Vec<usize>,
     query: Entity<TextInput>,
     game_versions: Vec<String>,
@@ -20,6 +23,7 @@ pub(super) struct Session {
     choice: ChosenMod,
     file: mod_catalog::DownloadFile,
     optional: bool,
+    /// Ready to review. Until then the window shows the list of instances.
     pub(super) plan: Option<Plan>,
     scroll: UniformListScrollHandle,
     cards_scroll: UniformListScrollHandle,
@@ -50,6 +54,8 @@ enum Downloaded {
 }
 
 impl ModBrowser {
+    /// Closes the window and deletes the workspace, away from the interface thread: a pack
+    /// can have thousands of files.
     pub(super) fn dismiss_merge(&mut self, cx: &mut gpui::App) {
         if let Some(handle) = self.merge_window.take() {
             cx.defer(move |cx| {
@@ -229,6 +235,7 @@ impl ModBrowser {
                 }
             },
             |this, result, cx| match result {
+                // Closed while downloading.
                 result if this.merge.is_none() => {
                     cx.background_executor()
                         .spawn(async move {
@@ -332,7 +339,7 @@ impl ModBrowser {
                         "Modpack añadido a {name}.",
                         name = instance.name
                     ));
-                    cx.emit(BrowserEvent::Installed(1));
+                    cx.emit(BrowserEvent::Installed(1, None));
                     this.refresh_instances(cx);
                 }
                 Err(error) => this.status = Some(crate::i18n::catalog_error(cx, &error)),
@@ -344,12 +351,34 @@ impl ModBrowser {
     pub(super) fn merge_panel(&self, width: f32, cx: &mut Context<Self>) -> Div {
         let session = self.merge.as_ref().unwrap();
         let p = theme::palette(cx);
-        let mut panel=div().debug_selector(||"pack-merge-panel".into()).flex_1().min_h(px(180.)).min_w_0().flex().flex_col().gap_2()
-            .child(div().font_weight(gpui::FontWeight::BOLD).child(crate::i18n::localized_format!(cx,"Add {pack} to an existing instance","Añadir {pack} a una instancia existente",pack=session.choice.title)))
-            .child(div().text_size(crate::ui::typography::xs()).text_color(rgb(p.muted)).child(crate::i18n::localized_format!(cx,
-                "Choose an instance with the same Minecraft version and modloader. Review the changes before applying them.",
-                "Elige una instancia con la misma versión de Minecraft y modloader. Revisa los cambios antes de aplicarlos.")));
+        let title = crate::i18n::localized_format!(
+            cx,
+            "Add {pack} to an existing instance",
+            "Añadir {pack} a una instancia existente",
+            pack = session.choice.title
+        );
+        let hint = crate::i18n::localized_format!(
+            cx,
+            "Choose an instance with the same Minecraft version and modloader. Review the changes before applying them.",
+            "Elige una instancia con la misma versión de Minecraft y modloader. Revisa los cambios antes de aplicarlos."
+        );
+        let mut panel = div()
+            .debug_selector(|| "pack-merge-panel".into())
+            .flex_1()
+            .min_h(px(180.))
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(div().font_weight(gpui::FontWeight::BOLD).child(title))
+            .child(
+                div()
+                    .text_size(crate::ui::typography::xs())
+                    .text_color(rgb(p.muted))
+                    .child(hint),
+            );
         if session.plan.is_none() {
+            // Cards of 140 px with a gap of 12.
             let columns = ((width + 12.) / 152.).floor().max(1.) as usize;
             let rows = session.visible.len().div_ceil(columns);
             panel = panel.child(session.query.clone()).child(

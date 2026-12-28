@@ -448,6 +448,7 @@ impl ModBrowser {
         self.planning = false;
         self.plan_error = None;
         self.plan = None;
+        self.decision = None;
         self.queue.clear();
         self.version_names.clear();
         for (_, image) in self.review_icons.drain() {
@@ -936,12 +937,19 @@ impl ModBrowser {
         {
             root = root.child(
                 div()
-                    .id("catalog-status")
-                    .role(Role::Label)
-                    .aria_label(crate::i18n::text(cx, status))
-                    .text_size(crate::ui::typography::xs())
-                    .text_color(rgb(p.warning))
-                    .child(crate::i18n::text(cx, status)),
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        div()
+                            .id("catalog-status")
+                            .role(Role::Label)
+                            .aria_label(crate::i18n::text(cx, status))
+                            .text_size(crate::ui::typography::xs())
+                            .text_color(rgb(p.warning))
+                            .child(crate::i18n::text(cx, status)),
+                    )
+                    .children(self.undo_button(cx)),
             );
         }
         let footer = self.bottom_controls(footer, install, cx);

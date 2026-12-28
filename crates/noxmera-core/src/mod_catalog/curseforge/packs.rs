@@ -99,11 +99,7 @@ impl CatalogApi {
                     .await?
                     .json(&serde_json::json!({"modIds": ids})),
             );
-            let page = tokio::select! {
-                biased;
-                _ = control.cancelled() => return Err(DOWNLOAD_ABORTED.into()),
-                page = request => page?,
-            };
+            let page = control.run(request).await??;
             if page.data.len() != ids.len() {
                 return Err("Faltan proyectos del manifiesto CurseForge".into());
             }
@@ -125,11 +121,7 @@ impl CatalogApi {
                     .await?
                     .json(&serde_json::json!({"fileIds": file_ids})),
             );
-            let page = tokio::select! {
-                biased;
-                _ = control.cancelled() => return Err(DOWNLOAD_ABORTED.into()),
-                page = request => page?,
-            };
+            let page = control.run(request).await??;
             if page.data.len() != ids.len() {
                 return Err("Faltan archivos del manifiesto CurseForge".into());
             }

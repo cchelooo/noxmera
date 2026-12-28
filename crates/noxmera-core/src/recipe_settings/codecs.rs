@@ -1,3 +1,4 @@
+//! Reads and writes the files of JEI, REI and EMI, keeping whatever the launcher does not know.
 use super::text::Document;
 use super::*;
 use serde::de::{MapAccess, SeqAccess, Visitor};

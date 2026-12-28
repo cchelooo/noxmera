@@ -1051,7 +1051,7 @@ mod tests {
             });
             browser.version = Some("v1".into());
             // Nothing may reach the network thread while GPUI's test scheduler is
-            // active (flaky in CI, 7/12): no catalog client to name the dependency
+            // active, or the test turns flaky: no catalog client to name the dependency
             // and no gallery picture downloads.
             browser.api = None;
             browser.images_suspended = true;
@@ -1242,7 +1242,7 @@ mod tests {
         view.read_with(cx, |this, _| assert_eq!(this.zones.cursor, Some(2)))
             .unwrap();
         // Tab leaves the results in one step (rows are not tab stops) and
-        // passes over the project page (12/12: it is for the mouse).
+        // passes over the project page.
         cx.update_window(view.into(), |_, window, cx| {
             crate::ui::zone::focus_next(window, cx)
         })

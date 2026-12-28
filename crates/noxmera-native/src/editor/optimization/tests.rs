@@ -203,6 +203,7 @@ fn nvidium_requires_opt_in_and_exact_sodium_pair_without_replacing_installed_fil
         },
         required: Vec::new(),
         installed: None,
+        replaces: vec![],
     };
     let pin = |project: &str, version: &str| mod_catalog::Dependency {
         project: Some(project.into()),
@@ -368,7 +369,7 @@ fn the_last_change_can_be_undone_and_the_instance_copied(cx: &mut gpui::TestAppC
         this.settings_page = super::super::SettingsPage::Optimization;
         this.optimization.hardware = Some(Arc::new(Hardware::default()));
         this.optimization.suggestions = Some(Suggestions {
-            change: Some(OptimizationChange {
+            change: Some(ModChange {
                 id: 1,
                 added: vec![],
                 replaced: vec![],
@@ -410,7 +411,8 @@ fn the_last_change_can_be_undone_and_the_instance_copied(cx: &mut gpui::TestAppC
 }
 
 /// Real Modrinth: Nvidium pairs and VulkanMod builds are found per version, with no
-/// list in the code. Expectations as of 17/12/2026; newer builds may change the IDs.
+/// list in the code. The expected IDs are from December 2026; newer builds may
+/// change them.
 #[test]
 #[ignore = "queries Modrinth"]
 fn live_nvidium_and_vulkan_mod_are_found_for_each_version() {

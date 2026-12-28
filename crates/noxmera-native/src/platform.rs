@@ -4,6 +4,15 @@
 mod icon;
 #[cfg(target_os = "windows")]
 pub use icon::WindowIcon;
+#[cfg(target_os = "windows")]
+mod placement;
+#[cfg(target_os = "windows")]
+pub use placement::shown_bounds;
+/// Where the window is, as it has to be asked for to have it there again.
+#[cfg(not(target_os = "windows"))]
+pub fn shown_bounds(window: &gpui::Window) -> gpui::WindowBounds {
+    window.window_bounds()
+}
 pub mod display;
 
 /// The launcher draws its own 48 px title bar (`ui::titlebar`) over a transparent
@@ -42,6 +51,20 @@ pub fn titlebar_options(options: &mut gpui::WindowOptions) {
     #[cfg(not(target_os = "macos"))]
     let _ = options;
 }
+/// Where deleted files go, with the name each system shows for it.
+pub fn trash(cx: &gpui::App) -> &'static str {
+    let (english, spanish) = if cfg!(target_os = "windows") {
+        ("Recycle Bin", "papelera de reciclaje")
+    } else {
+        ("Trash", "papelera")
+    };
+    if crate::i18n::is_english(cx) {
+        english
+    } else {
+        spanish
+    }
+}
+
 #[cfg(target_os = "windows")]
 mod single;
 #[cfg(target_os = "windows")]
@@ -54,9 +77,9 @@ pub use single::{Startup, single_instance};
 pub fn open_file(path: &std::path::Path, cx: &mut gpui::App) -> gpui::Task<Result<(), String>> {
     #[cfg(all(target_os = "windows", not(test)))]
     {
-        // ShellExecute runs a message loop and expects COM. On the UI thread, inside a
-        // GPUI update, it re-entered GPUI ("RefCell already borrowed") and nothing
-        // opened (17/12): it gets a thread of its own.
+        // ShellExecute runs a message loop and expects COM. Inside a GPUI update it
+        // re-enters GPUI ("RefCell already borrowed") and nothing opens, so it gets a
+        // thread of its own.
         let path = path.to_path_buf();
         let (sender, receiver) = futures::channel::oneshot::channel();
         let spawned = std::thread::Builder::new()
@@ -77,7 +100,7 @@ pub fn open_file(path: &std::path::Path, cx: &mut gpui::App) -> gpui::Task<Resul
     #[cfg(any(not(target_os = "windows"), test))]
     {
         let Ok(url) = gpui::http_client::Url::from_file_path(path) else {
-            return gpui::Task::ready(Err("Windows could not open this file".to_owned()));
+            return gpui::Task::ready(Err("Could not open this file".to_owned()));
         };
         cx.open_url(url.as_str());
         gpui::Task::ready(Ok(()))
@@ -109,7 +132,7 @@ fn open_file_windows(path: &std::path::Path) -> Result<(), String> {
     let wide = |value: &OsStr| value.encode_wide().chain(Some(0)).collect::<Vec<u16>>();
     let file = wide(path.as_os_str());
     // The default verb, as Explorer's double-click: some programs register only
-    // "edit" (Paint on Windows LTSC), so asking for "open" failed with NOASSOC (17/12).
+    // "edit" (Paint on Windows LTSC), and asking those for "open" fails with NOASSOC.
     let run = |verb: Option<&str>| {
         let verb = verb.map(|verb| wide(OsStr::new(verb)));
         // SAFETY: the strings are NUL-terminated and outlive the call; a null verb

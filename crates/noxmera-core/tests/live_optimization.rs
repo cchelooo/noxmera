@@ -116,7 +116,7 @@ async fn live_sodium_and_more_culling_only_update_together_and_can_be_undone() {
         .unwrap();
     println!("updated: {:#?}", files());
     assert_ne!(files(), start);
-    let change = mods.last_optimization().unwrap().unwrap();
-    mods.undo_optimization(change.id).unwrap();
+    let change = mods.last_change().unwrap().unwrap();
+    mods.undo_change(change.id).unwrap();
     assert_eq!(files(), start);
 }

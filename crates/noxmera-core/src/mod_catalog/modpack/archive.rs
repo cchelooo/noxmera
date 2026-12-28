@@ -1,3 +1,5 @@
+//! Reads a `.mrpack` or CurseForge ZIP. Its paths come from outside, so each one is checked
+//! before anything is extracted.
 use super::*;
 use crate::instance_import::archive::{bounded_archive, validate_path};
 use std::{

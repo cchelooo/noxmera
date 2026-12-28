@@ -1,3 +1,4 @@
+//! What an instance keeps about its Global publication, and the snapshot compared with it.
 use super::*;
 use crate::{InstanceStore, instance_files, mod_catalog::DownloadControl, storage::safe_relative};
 use serde::{Deserialize, Serialize};

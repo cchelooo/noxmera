@@ -30,6 +30,7 @@ mod icons;
 mod menu;
 mod pack_issue;
 mod pack_update;
+mod question;
 #[cfg(test)]
 mod sort_tests;
 mod status;
@@ -78,8 +79,10 @@ pub struct ModManager {
     offset: usize,
     total: usize,
     busy: bool,
-    status_warning: Option<status::StatusWarning>,
+    question: Option<question::Question>,
     message: Option<String>,
+    /// The last download from the catalog, while nothing else changed here.
+    undo: Option<u32>,
     /// Files the last "Add" left out (`added`).
     skipped: Option<noxmera_core::mods::Added>,
     detail_file: Option<String>,
@@ -217,8 +220,9 @@ impl ModManager {
             offset: 0,
             total: 0,
             busy: false,
-            status_warning: None,
+            question: None,
             message: None,
+            undo: None,
             skipped: None,
             detail_file: None,
             detail_icon: None,
@@ -305,14 +309,14 @@ impl ModManager {
                             this.browser_subscription = Some(cx.subscribe(
                                 &browser,
                                 |this, _, event: &BrowserEvent, cx| {
-                                    if let BrowserEvent::Installed(count) = event {
-                                        this.refresh(this.offset, cx);
-                                        this.message = Some(crate::i18n::localized_format!(
+                                    if let BrowserEvent::Installed(count, undo) = event {
+                                        let text = crate::i18n::localized_format!(
                                             cx,
-                                            "{count} files installed",
-                                            "{count} archivos instalados",
+                                            "Files installed: {count}",
+                                            "Archivos instalados: {count}",
                                             count = count
-                                        ));
+                                        );
+                                        this.changed(text, *undo, cx);
                                     } else {
                                         this.browser = None;
                                         this.browser_subscription = None;
@@ -330,7 +334,7 @@ impl ModManager {
             },
         );
     }
-    fn render_summary(&self, cx: &gpui::App) -> gpui::Div {
+    fn render_summary(&self, cx: &mut Context<Self>) -> gpui::Div {
         let p = theme::palette(cx);
         let count = crate::i18n::localized_format!(
             cx,
@@ -367,6 +371,48 @@ impl ModManager {
                         .child(label),
                 )
             })
+            .when_some(self.undo.filter(|_| !self.busy), |view, id| {
+                view.child(
+                    div().flex().child(
+                        crate::ui::button::button(
+                            "mods-undo",
+                            crate::i18n::tr(cx, "Undo", "Deshacer"),
+                            self.game.is_active(&self.name),
+                            move |this: &mut Self, _, cx| this.undo_change(id, cx),
+                            cx,
+                        )
+                        .w_full()
+                        .debug_selector(|| "mods-undo".into()),
+                    ),
+                )
+            })
+    }
+    /// Another window changed the mods: read them again, and offer to undo it.
+    pub(crate) fn changed(&mut self, text: String, undo: Option<u32>, cx: &mut Context<Self>) {
+        self.refresh(self.offset, cx);
+        self.undo = undo;
+        self.message = Some(text);
+        cx.notify();
+    }
+    /// The change that «Deshacer» would take back now.
+    pub(crate) fn undoable(&self) -> Option<u32> {
+        self.undo
+    }
+    /// Takes back the last download: what it replaced returns.
+    fn undo_change(&mut self, id: u32, cx: &mut Context<Self>) {
+        self.mutate(
+            move |store| store.undo_change(id),
+            |this, _, cx| {
+                this.message = Some(crate::i18n::tr(
+                    cx,
+                    "The last change was undone.",
+                    "Se deshizo el último cambio.",
+                ));
+            },
+            false,
+            false,
+            cx,
+        );
     }
     pub fn release_thumbnails(&mut self, cx: &mut Context<Self>) {
         self.cancel_icons();
@@ -502,7 +548,7 @@ impl ModManager {
     }
     /// The folder changed outside the launcher; `false` to be told again later.
     pub(crate) fn folder_changed(&mut self, cx: &mut Context<Self>) -> bool {
-        if self.busy || self.loading || self.menu.is_some() || self.status_warning.is_some() {
+        if self.busy || self.loading || self.menu.is_some() || self.question.is_some() {
             return false;
         }
         self.refresh_current(cx);
@@ -727,7 +773,7 @@ impl ModManager {
     /// Add and Delete work with Minecraft open (see `status::request_change`),
     /// but not while the instance is being prepared or changed elsewhere.
     fn can_mutate(&mut self, cx: &mut Context<Self>) -> bool {
-        if self.busy || self.status_warning.is_some() {
+        if self.busy || self.question.is_some() {
             return false;
         }
         if !self.can_change_files() {
@@ -748,6 +794,7 @@ impl ModManager {
         if !self.can_mutate(cx) {
             return;
         }
+        self.undo = None;
         let store = self.store.clone();
         let game = self.game.clone();
         let name = self.name.clone();
@@ -861,27 +908,57 @@ impl ModManager {
             return;
         }
         let names: Vec<_> = self.selected.iter().cloned().collect();
-        // With Minecraft open, the warning asks once and also confirms the deletion.
-        if self.game_running() && self.warns_live_changes(cx) {
-            self.request_change(status::LiveChange::Remove(names), cx);
+        if self.store.kind() != ContentKind::Mod {
+            let answer = Self::delete_prompt(&names, window, cx);
+            self.delete_when(answer, names, cx);
             return;
         }
-        let prompt = crate::ui::delete_prompt::confirm(
-            window,
-            names
-                .first()
-                .filter(|_| names.len() == 1)
-                .map(String::as_str),
-            names.len(),
+        // Other mods may need them, or stay behind without use: that dialog also
+        // confirms the deletion, like the one for an open Minecraft.
+        let window = window.window_handle();
+        let change = status::LiveChange::Remove {
+            names: names.clone(),
+            disable: vec![],
+        };
+        self.look_ahead(
+            change,
+            move |this, change, ahead, cx| {
+                if !ahead.after.is_empty() || this.game_running() && this.warns_live_changes(cx) {
+                    this.ask_or_run(change, ahead, cx);
+                    return;
+                }
+                let answer =
+                    window.update(cx, |_, window, cx| Self::delete_prompt(&names, window, cx));
+                if let Ok(answer) = answer {
+                    this.delete_when(answer, names, cx);
+                }
+            },
             cx,
         );
+    }
+    fn delete_prompt(
+        names: &[String],
+        window: &mut Window,
+        cx: &mut gpui::App,
+    ) -> futures::channel::oneshot::Receiver<usize> {
+        let name = names.first().filter(|_| names.len() == 1);
+        crate::ui::delete_prompt::confirm(window, name.map(String::as_str), names.len(), cx)
+    }
+    fn delete_when(
+        &mut self,
+        answer: futures::channel::oneshot::Receiver<usize>,
+        names: Vec<String>,
+        cx: &mut Context<Self>,
+    ) {
         self.busy = true;
         self.task = Some(cx.spawn(async move |this, cx| {
-            let answer = prompt.await;
+            let answer = answer.await;
             let _ = this.update(cx, |this, cx| {
                 this.busy = false;
                 if answer == Ok(crate::ui::delete_prompt::DELETE) {
-                    this.request_change(status::LiveChange::Remove(names), cx);
+                    let disable = vec![];
+                    let change = status::LiveChange::Remove { names, disable };
+                    this.ask_or_run(change, Default::default(), cx);
                 }
                 if this.search.pending && !this.busy {
                     this.refresh(0, cx);
@@ -967,20 +1044,21 @@ impl Focusable for ModManager {
     }
 }
 impl Render for ModManager {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.focus_question(window, cx);
         crate::ui::list_menu::ListMenu::close_if_gone(&mut self.menu, |menu| &menu.list);
         if self.image_activity.is_none() {
-            cx.defer_in(_window, |this, window, cx| this.watch_window(window, cx));
+            cx.defer_in(window, |this, window, cx| this.watch_window(window, cx));
         }
         let palette = theme::palette(cx);
         let detail_file = self.detail_row().map(|row| &row.entry.file_name);
         if !self.images_suspended && self.detail_file.as_ref() != detail_file {
-            cx.defer_in(_window, |this, _, cx| this.update_detail(cx));
+            cx.defer_in(window, |this, _, cx| this.update_detail(cx));
         }
         let width = if self.view_width > 0. {
             self.view_width
         } else {
-            (f32::from(_window.viewport_size().width) - self.columns.navigation - 32.).max(1.)
+            (f32::from(window.viewport_size().width) - self.columns.navigation - 32.).max(1.)
         };
         let compact = !self.shared_search && width < 620.;
         let table_width = width
@@ -1001,7 +1079,7 @@ impl Render for ModManager {
         let height = if self.view_height > 0. {
             self.view_height
         } else {
-            (f32::from(_window.viewport_size().height) - 134.).max(1.)
+            (f32::from(window.viewport_size().height) - 134.).max(1.)
         };
         let action_height = (action_count.div_ceil(action_columns) as f32 * 48. + 48.)
             .min((height * 0.28).clamp(80., 174.));
@@ -1160,7 +1238,7 @@ impl Render for ModManager {
             );
         }
         let sort_columns = Self::sort_columns(version, date_column, author);
-        let header = self.render_header(&sort_columns, _window, cx);
+        let header = self.render_header(&sort_columns, window, cx);
         let table = div()
             .debug_selector(|| "mods-table".into())
             .drag_over::<gpui::ExternalPaths>(move |style, _, _, _| {
@@ -1642,7 +1720,7 @@ impl Render for ModManager {
                     )
                     .child(actions),
             )
-            .children(self.render_status_warning(cx))
+            .children(self.render_question(cx))
             .children(self.render_menu(cx))
     }
 }

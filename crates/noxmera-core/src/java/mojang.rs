@@ -215,10 +215,12 @@ pub(super) async fn install(
     }
     let reporter = Reporter::new(progress);
     reporter.phase(JavaPhase::Resolving, &release.version.name, 0);
-    let bytes = tokio::select! { biased;
-        _=control.cancelled()=>return Err(crate::mod_catalog::DOWNLOAD_ABORTED.into()),
-        bytes=crate::network::response_bytes(crate::network::client().get(&release.manifest.url).timeout(Duration::from_secs(30)),2*1024*1024)=>bytes?,
-    };
+    let request = crate::network::client()
+        .get(&release.manifest.url)
+        .timeout(Duration::from_secs(30));
+    let bytes = control
+        .run(crate::network::response_bytes(request, 2 * 1024 * 1024))
+        .await??;
     let manifest = validated_manifest(&bytes, &release.manifest)?;
     if !runtime_only(&manifest) {
         return Err("El paquete Mojang contiene un JDK; elige un JRE de otro proveedor".into());

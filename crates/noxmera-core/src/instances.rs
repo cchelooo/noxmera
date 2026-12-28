@@ -1,3 +1,4 @@
+//! Instances on disk: a folder each, described by its `instance.json`.
 use crate::{LauncherPaths, memory, storage::validate_name};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -548,6 +549,38 @@ impl InstanceStore {
         document.instance.launch_settings = settings.launch_settings.clone();
         write_config(&directory.join("instance.json"), &document.instance)?;
         self.load(name)
+    }
+
+    /// Gives `name` back what `before` had of what «Ayer funcionaba» compares: the
+    /// loader's version, Java and memory, and with `pack` the version of its modpack.
+    #[cfg(feature = "network")]
+    pub(crate) fn return_to(
+        &self,
+        name: &str,
+        before: &Instance,
+        pack: bool,
+    ) -> Result<(), InstanceError> {
+        let _lock = self.lock_mutations()?;
+        let directory = self.directory(name)?;
+        let mut now = self.load(name)?.instance;
+        if now.loader == before.loader {
+            now.loader_version = before.loader_version.clone();
+        }
+        now.java_bin = before.java_bin.clone();
+        now.min_memory = before.min_memory;
+        now.max_memory = before.max_memory;
+        let arguments = &before.launch_settings;
+        now.launch_settings.java_arguments = arguments.java_arguments.clone();
+        now.launch_settings.override_java_arguments = arguments.override_java_arguments;
+        if pack {
+            now.modpack_version = before.modpack_version.clone();
+            let receipt = before.extra.get(crate::mod_catalog::modpack::RECEIPT);
+            if let Some(receipt) = receipt {
+                let key = crate::mod_catalog::modpack::RECEIPT.to_owned();
+                now.extra.insert(key, receipt.clone());
+            }
+        }
+        write_config(&directory.join("instance.json"), &now)
     }
 
     /// The answer to a memory recommendation: the instance's own maximum memory, when the

@@ -621,8 +621,7 @@ async fn plan_rejects_incompatibility_with_an_active_installed_mod() {
             "{error}"
         );
     }
-    // A disabled copy cannot conflict at launch, and releases without declared
-    // incompatibilities never trigger the local identification.
+    // A disabled copy cannot conflict at launch.
     std::fs::rename(
         folder.join("renamed-b.jar"),
         folder.join("renamed-b.jar.disabled"),
@@ -642,22 +641,6 @@ async fn plan_rejects_incompatibility_with_an_active_installed_mod() {
             )
             .await
             .is_ok()
-    );
-    let server = Server::new(routes(
-        json!({"project_id":"c","dependency_type":"optional"}),
-    ));
-    server
-        .api()
-        .plan(store, "test".into(), compat(), vec![chosen("a", "a")])
-        .await
-        .unwrap();
-    assert!(
-        !server
-            .requests
-            .lock()
-            .unwrap()
-            .iter()
-            .any(|r| r.starts_with("POST /version_files "))
     );
 }
 #[tokio::test]
@@ -1133,6 +1116,7 @@ async fn installed_older_dependency_is_reused_by_hash_and_graph_is_shared() {
                 release("base", "baseNew", "2026-02-01", json!([]))
             ]),
         ),
+        ("/version_files".into(), json!({})),
         ("/version/baseOld".into(), old),
         (
             "/project/base".into(),

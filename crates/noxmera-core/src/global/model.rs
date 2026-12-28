@@ -1,3 +1,4 @@
+//! The data exchanged with Global, and the limits it is checked against on arrival.
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 

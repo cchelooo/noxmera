@@ -380,21 +380,11 @@ async fn run(
     loaded.map(|()| elapsed)
 }
 
-#[tokio::test(flavor = "multi_thread")]
-#[ignore = "Downloads several GB and opens real Minecraft windows; run explicitly"]
-async fn live_launch_matrix() {
-    let temporary = tempfile::tempdir().unwrap();
-    let root = std::env::var_os("NOXMERA_LAUNCH_MATRIX_DIR")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| temporary.path().to_path_buf());
-    std::fs::create_dir_all(&root).unwrap();
-    let settings = crate::launcher_settings::LauncherSettings::load(&root).unwrap();
-    let paths = LauncherPaths::new(&root).with_folders(settings.folders.clone());
-    let store = InstanceStore::new(paths.clone());
+/// The folder's account, or a local fake profile.
+fn sign_in(paths: &LauncherPaths, stop: &Arc<AtomicBool>) -> AuthService {
     let accounts = AccountStore::new(paths.clone());
     let snapshot = accounts.load().unwrap();
-    let stop = Arc::new(AtomicBool::new(false));
-    let auth = if snapshot.profile.is_some() {
+    if snapshot.profile.is_some() {
         println!("using the folder's signed-in account");
         AuthService::default()
     } else {
@@ -411,7 +401,22 @@ async fn live_launch_matrix() {
             )
             .unwrap();
         AuthService::profile_at(profile_server(stop.clone()))
-    };
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "Downloads several GB and opens real Minecraft windows; run explicitly"]
+async fn live_launch_matrix() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = std::env::var_os("NOXMERA_LAUNCH_MATRIX_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| temporary.path().to_path_buf());
+    std::fs::create_dir_all(&root).unwrap();
+    let settings = crate::launcher_settings::LauncherSettings::load(&root).unwrap();
+    let paths = LauncherPaths::new(&root).with_folders(settings.folders.clone());
+    let store = InstanceStore::new(paths.clone());
+    let stop = Arc::new(AtomicBool::new(false));
+    let auth = sign_in(&paths, &stop);
     let launcher = GameLauncher::default();
     let only: Vec<String> = std::env::var("NOXMERA_LAUNCH_MATRIX_ONLY")
         .map(|v| v.split(',').map(|s| s.trim().to_owned()).collect())
@@ -1177,4 +1182,191 @@ fn close_normally(pid: u32) {
     let _ = std::process::Command::new("kill")
         .args(["-TERM", &pid.to_string()])
         .status();
+}
+
+/// Opt-in, about four minutes: a session that closes well is remembered, one that does not
+/// load tells what changed, and going back makes it load again. With real Minecraft, closed
+/// as a person does.
+#[cfg(windows)]
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "Opens real Minecraft windows; run explicitly"]
+async fn live_last_good() {
+    use crate::last_good::{Choice, Kind, compare, restore};
+    let root = std::path::PathBuf::from(
+        std::env::var_os("NOXMERA_LAUNCH_MATRIX_DIR").expect("NOXMERA_LAUNCH_MATRIX_DIR"),
+    );
+    let paths = LauncherPaths::new(&root);
+    let store = InstanceStore::new(paths.clone());
+    let stop = Arc::new(AtomicBool::new(false));
+    let auth = sign_in(&paths, &stop);
+    let launcher = GameLauncher::default();
+    // A copy of a big pack tells more: its mods write their settings at every start.
+    let (name, gone) = if let Ok(name) = std::env::var("NOXMERA_LAST_GOOD_NAME") {
+        let mods = store.directory(&name).unwrap().join("mods");
+        let files = std::fs::read_dir(mods).unwrap().flatten();
+        let mut files = files.map(|entry| entry.file_name().into_string().unwrap());
+        (
+            name,
+            files.find(|file| file.starts_with("lithium")).unwrap(),
+        )
+    } else {
+        let mut instance = Instance::new("Matrix last good".into(), "1.21.1".into());
+        let versions = crate::loaders::versions(crate::loaders::Loader::Fabric, "1.21.1").await;
+        instance.loader = Some("fabric".into());
+        instance.loader_version = versions.unwrap().into_iter().next();
+        let name = store.create_unique(&instance).unwrap().name;
+        for project in ["sodium", "modmenu"] {
+            let file = add_mod(&store, &name, project, "1.21.1", "fabric", 0).await;
+            file.unwrap();
+        }
+        // The other two carry the parts of it they use: they load without it.
+        let api = add_mod(&store, &name, "fabric-api", "1.21.1", "fabric", 0).await;
+        (name, api.unwrap())
+    };
+    let folder = store.directory(&name).unwrap();
+    // Ends as when the person closes the window.
+    let close = |pid: u32| {
+        let script = format!("(Get-Process -Id {pid}).CloseMainWindow()");
+        let _ = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-Command", &script])
+            .output();
+    };
+    let session = async |least: Duration| {
+        let since = SystemTime::now() - Duration::from_secs(2);
+        let start = Instant::now();
+        let mut game = launch(&launcher, &store, &auth, &name).await.unwrap();
+        let mut asked = Instant::now();
+        loop {
+            if let Ok(result) = game.exit.try_recv() {
+                println!("  closed with {result:?} after {:?}", start.elapsed());
+                return (result, outcome(&folder, since));
+            }
+            assert!(
+                start.elapsed() < Duration::from_secs(300),
+                "{}",
+                tail(&folder)
+            );
+            // Fabric's error window has to be closed too.
+            let failed = tail(&folder).contains("Incompatible mods found");
+            let ready = failed || outcome(&folder, since).is_some();
+            if ready && start.elapsed() > least && asked.elapsed() > Duration::from_secs(5) {
+                asked = Instant::now();
+                close(game.pid);
+            }
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+    };
+    let long = super::SETTLED + Duration::from_secs(8);
+    let (result, loaded) = session(long).await;
+    assert_eq!((result, loaded), (Ok(0), Some(Ok(()))));
+    let good = compare(&store, &name).unwrap().unwrap();
+    println!("  after the good one: {good:?}");
+    assert!(good.is_empty());
+
+    std::fs::remove_file(folder.join("mods").join(&gone)).unwrap();
+    let broken = std::fs::File::create(folder.join("mods/broken.jar")).unwrap();
+    let mut broken = zip::ZipWriter::new(broken);
+    broken
+        .start_file("fabric.mod.json", zip::write::SimpleFileOptions::default())
+        .unwrap();
+    let metadata =
+        br#"{"schemaVersion":1,"id":"broken","version":"1.0","depends":{"nowhere":"*"}}"#;
+    broken.write_all(metadata).unwrap();
+    broken.finish().unwrap();
+    let (result, _) = session(Duration::ZERO).await;
+    assert_ne!(result, Ok(0));
+    assert!(crate::crash_analysis::analyze(&folder, true).failed(true));
+    let found = compare(&store, &name).unwrap().unwrap();
+    let kinds: Vec<_> = found
+        .mods
+        .iter()
+        .map(|m| (m.kind, m.can_return()))
+        .collect();
+    println!("  after the bad one: {kinds:?}, files {:?}", found.files);
+    assert_eq!(kinds, [(Kind::Added, true), (Kind::Removed, true)]);
+
+    restore(&store, &name, &Choice::Everything).unwrap();
+    assert!(folder.join("mods").join(&gone).is_file());
+    let (result, loaded) = session(Duration::ZERO).await;
+    assert_eq!((result, loaded), (Ok(0), Some(Ok(()))));
+    // What the game writes by itself is not a change.
+    let found = compare(&store, &name).unwrap().unwrap();
+    println!("  after loading again: files {:?}", found.files);
+    stop.store(true, Ordering::Relaxed);
+}
+
+/// Opt-in, about two minutes each: how much memory an instance takes while it loads and
+/// inside a world, which is what the warning about little free memory is based on.
+/// `NOXMERA_MEMORY_NAME` says what to open; with several, separated by `|`, each one opens
+/// when the one before is in its world. Their auto-join chooses the world.
+#[cfg(windows)]
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "Opens real Minecraft windows; run explicitly"]
+async fn live_memory_use() {
+    let root = std::path::PathBuf::from(
+        std::env::var_os("NOXMERA_LAUNCH_MATRIX_DIR").expect("NOXMERA_LAUNCH_MATRIX_DIR"),
+    );
+    let names = std::env::var("NOXMERA_MEMORY_NAME").expect("NOXMERA_MEMORY_NAME");
+    // The computer is not to be left without memory.
+    let number = |key: &str, usual: u64| {
+        let value = std::env::var(format!("NOXMERA_MEMORY_{key}"));
+        value.map_or(usual, |value| value.parse().unwrap())
+    };
+    let (floor, stay) = (number("FLOOR", 700), number("STAY", 75));
+    let paths = LauncherPaths::new(&root);
+    let store = InstanceStore::new(paths.clone());
+    let stop = Arc::new(AtomicBool::new(false));
+    let auth = sign_in(&paths, &stop);
+    let launcher = GameLauncher::default();
+    let start = Instant::now();
+    let mut games = vec![];
+    let mut short = false;
+    for name in names.split('|') {
+        let before = crate::memory::computer().unwrap();
+        println!("{name}, before: {before:?}");
+        println!("  open: {:?}", launcher.memory_in_use());
+        println!(
+            "  told: {:?}",
+            crate::memory::shortage(&store, name, before)
+        );
+        let mut game = launch(&launcher, &store, &auth, name).await.unwrap();
+        let folder = store.directory(name).unwrap();
+        let opened = Instant::now();
+        let mut joined: Option<Instant> = None;
+        let mut lowest = crate::memory::computer().unwrap();
+        loop {
+            let now = crate::memory::computer().unwrap();
+            lowest.free = lowest.free.min(now.free);
+            lowest.promised = lowest.promised.min(now.promised);
+            if let Ok(result) = game.exit.try_recv() {
+                println!("  {name} closed by itself: {result:?}\n{}", tail(&folder));
+                break;
+            }
+            let log = folder.join("noxmera-launch.log");
+            let log = std::fs::read_to_string(log).unwrap_or_default();
+            if joined.is_none() && log.contains("joined the game") {
+                joined = Some(Instant::now());
+                println!("  in the world after {:?}", opened.elapsed());
+            }
+            if opened.elapsed().as_secs().is_multiple_of(10) {
+                println!("  {:>3} s {now:?}", start.elapsed().as_secs());
+            }
+            short = now.free < floor || now.promised < 1500;
+            let settled = joined.is_some_and(|since| since.elapsed() > Duration::from_secs(stay));
+            if short || settled || opened.elapsed() > Duration::from_secs(300) {
+                println!("  done (short: {short}), lowest {lowest:?}");
+                games.push((name, game));
+                break;
+            }
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+        if short {
+            break;
+        }
+    }
+    for (name, game) in games {
+        let _ = launcher.kill(name).await;
+        let _ = tokio::time::timeout(Duration::from_secs(30), game.exit).await;
+    }
+    stop.store(true, Ordering::Relaxed);
 }

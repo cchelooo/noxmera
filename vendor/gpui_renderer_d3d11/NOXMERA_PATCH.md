@@ -9,9 +9,13 @@ Changes, each marked `Noxmera:` or described here:
 
 - `directx_atlas.rs`: shared atlas pages start at 512² instead of 1024². Atlases
   are per window and every BGRA/RGBA page reserved 4 MiB even for a few glyphs and
-  icons. Content above 512 px already gets a texture of its own size upstream, and
-  full pages keep adding pages as before. The reuse test uses 240 px tiles so it
-  still exercises one shared page.
+  icons. Full pages keep adding pages as before. The reuse test uses 240 px tiles so
+  it still exercises one shared page.
+- `directx_atlas.rs` `dedicated_threshold`: on a GPU, images above 256 px (512
+  upstream) get a texture of their own size. Two 320×180 screenshots filled a 1 MiB
+  page. With 24 screenshots, NVIDIA: 3.7 MiB less private memory while open, 3.1 less
+  after closing and 4 MB less GPU memory. WARP keeps 512: it saved 2.7 MiB while open
+  but kept 1.7 more after closing (six rounds on WARP, two on NVIDIA).
 - `directx_devices.rs`: logs only the adapter actually selected, as
   `Selected GPU: <name>; vendor_id=…; device_id=…`, instead of `Using GPU:` for
   every adapter tried. `noxmera-native/src/diagnostics.rs` strips that line from
@@ -23,6 +27,12 @@ Changes, each marked `Noxmera:` or described here:
   Either falls back to the hardware adapters if WARP cannot be created. Measured at
   rest: NVIDIA 66 MiB private, WARP 22, Intel Arc 204–212
   (docs/performance/RAM_OTHER_LAUNCHERS_2026-12-11.md).
+- `directx_devices.rs` `get_device`: GPUs are created with
+  `D3D11_CREATE_DEVICE_PREVENT_INTERNAL_THREADING_OPTIMIZATIONS`, so the driver starts
+  no worker threads. NVIDIA at rest: 2.4 MiB less private and resident memory and 22
+  threads instead of 38; the time per frame does not change. Never on WARP, which
+  rasterizes with those threads: a normal scene took 216 ms instead of 95, a heavy one
+  1250 instead of 250.
 - `directx_renderer.rs`, `shaders.hlsl`, `build.rs`: no depth buffer. Upstream 0.3.0
   gives every window a D32 depth buffer and draws opaque rectangles first, front to
   back, so covered pixels are not painted twice. At 944×632 that cost 8.8 MB of GPU

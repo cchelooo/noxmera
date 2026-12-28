@@ -58,6 +58,10 @@ impl ModManager {
             }));
         }
     }
+    pub(super) fn cached_icon(&self, entry: &ModEntry) -> Option<&Arc<RenderImage>> {
+        let cached = self.icon_cache.get(&entry.file_name)?;
+        cached.image.as_ref().filter(|_| cached.matches(entry))
+    }
     pub(super) fn cancel_icons(&mut self) {
         if let Some(cancel) = self.icon_cancel.take() {
             cancel.store(true, Ordering::Relaxed);
@@ -84,21 +88,39 @@ impl ModManager {
         if self.icon_task.is_some() {
             return;
         }
-        let mut entries = self
-            .rows
-            .iter()
-            .enumerate()
-            .filter(|(_, row)| {
-                row.image.is_none()
-                    && (row.entry.icon_path.is_some() || self.remote_icon(&row.entry).is_some())
-                    && !self
-                        .icon_cache
-                        .get(&row.entry.file_name)
-                        .is_some_and(|c| c.matches(&row.entry))
+        let wanted = |entry: &ModEntry| {
+            let cached = self.icon_cache.get(&entry.file_name);
+            !cached.is_some_and(|cached| cached.matches(entry))
+                && (entry.icon_path.is_some() || self.remote_icon(entry).is_some())
+        };
+        // The dialog on top goes first; a search may hide the rows of its mods.
+        let asked = self.question.iter().flat_map(|question| &question.entries);
+        let asked: Vec<_> = asked.filter(|entry| wanted(entry)).cloned().collect();
+        let rows = self.rows.iter().enumerate().filter(|(_, row)| {
+            row.image.is_none()
+                && wanted(&row.entry)
+                && !asked
+                    .iter()
+                    .any(|entry| entry.file_name == row.entry.file_name)
+        });
+        let mut rows: Vec<_> = rows
+            .map(|(index, row)| (index, row.entry.clone()))
+            .collect();
+        rows.sort_by_key(|(index, _)| !range.contains(index));
+        let asked = asked.into_iter().map(|entry| {
+            let row = self
+                .rows
+                .iter()
+                .position(|row| row.entry.file_name == entry.file_name);
+            (row.unwrap_or(usize::MAX), entry)
+        });
+        let entries: Vec<_> = asked
+            .chain(rows)
+            .map(|(index, entry)| {
+                let remote = self.remote_icon(&entry);
+                (index, entry, remote)
             })
-            .map(|(index, row)| (index, row.entry.clone(), self.remote_icon(&row.entry)))
-            .collect::<Vec<_>>();
-        entries.sort_by_key(|(index, ..)| !range.contains(index));
+            .collect();
         if entries.is_empty() {
             return;
         }

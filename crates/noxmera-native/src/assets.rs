@@ -288,22 +288,15 @@ pub fn logo_variant(
 ) -> Div {
     let source = if mode == crate::theme::LogoMode::Color {
         gpui::ImageSource::from("icons/noxmera.png")
-    } else if let Some(art) = cx
-        .try_global::<crate::logo::Artwork>()
-        .and_then(|art| art.0.as_ref())
-    {
-        gpui::ImageSource::from(if edge <= 48. {
-            let physical = (edge * window.scale_factor()).round() as u32;
-            art.ui
-                .iter()
-                .min_by_key(|(size, _)| size.abs_diff(physical))
-                .map(|(_, image)| image.clone())
-                .unwrap_or_else(|| art.header.clone())
-        } else {
-            art.header.clone()
-        })
     } else {
-        gpui::ImageSource::from("icons/noxmera-monochrome.png")
+        let physical = (edge * window.scale_factor()).round() as u32;
+        cx.try_global::<crate::logo::Artwork>()
+            .and_then(|art| art.0.as_ref()?.nearest(physical))
+            .map_or_else(
+                // Not rendered yet: the same logo in the dark theme's colors.
+                || gpui::ImageSource::from("icons/noxmera-monochrome.png"),
+                gpui::ImageSource::from,
+            )
     };
     div()
         .size(px(edge))

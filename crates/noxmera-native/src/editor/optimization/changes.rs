@@ -87,7 +87,7 @@ impl InstanceEditor {
         self.busy = true;
         let work = cx.background_executor().spawn(async move {
             let _reservation = game.reserve_modification(&name)?;
-            mods.undo_optimization(id)
+            mods.undo_change(id)
         });
         self.task = Some(cx.spawn(async move |this, cx| {
             let result = work.await;

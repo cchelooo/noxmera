@@ -1,11 +1,15 @@
 param(
     [string]$Executable = 'target/release/noxmera-native.exe',
     [string]$OutputDirectory,
-    [ValidateSet('Idle', 'Views', 'Catalog', 'CloseMain')][string]$Scenario = 'Views',
+    [ValidateSet('Idle', 'Views', 'Screenshots', 'Catalog', 'CloseMain')][string]$Scenario = 'Views',
     [ValidateRange(640, 3840)][int]$Width = 960,
     [ValidateRange(480, 2160)][int]$Height = 640,
     [ValidateRange(1, 30)][int]$Samples = 5,
-    [ValidateRange(1, 10)][int]$Cycles = 3
+    [ValidateRange(1, 10)][int]$Cycles = 3,
+    # Width and Height in logical pixels, for screens that are not at 100 %. The layout
+    # is then the usual one, but the window has more pixels: compare only runs made at
+    # the same scale.
+    [switch]$Logical
 )
 # Real native windows, isolated generated data; never starts Java/Minecraft.
 # Catalog explicitly opts into public Modrinth requests. No downloads/installs.
@@ -91,6 +95,19 @@ if ($Scenario -eq 'Views') {
         } finally { $zip.Dispose() }
     }
 }
+if ($Scenario -eq 'Screenshots') {
+    Add-Type -AssemblyName System.Drawing
+    $screenshots = Join-Path $instance 'screenshots'
+    $null = New-Item -ItemType Directory -Path $screenshots
+    for ($i = 0; $i -lt 24; $i++) {
+        $bitmap = [Drawing.Bitmap]::new(1280,720)
+        $graphics = [Drawing.Graphics]::FromImage($bitmap)
+        try {
+            $graphics.Clear([Drawing.Color]::FromArgb(40,(10*$i),200))
+            $bitmap.Save((Join-Path $screenshots ('fixture-{0:D2}.png' -f $i)),[Drawing.Imaging.ImageFormat]::Png)
+        } finally { $graphics.Dispose(); $bitmap.Dispose() }
+    }
+}
 $previousData = $env:NOXMERA_DATA_DIR
 $env:NOXMERA_DATA_DIR = $root
 $appProcess = $null
@@ -129,7 +146,7 @@ function Measure-Stage([string]$Name) {
         $bounds = [NoxmeraMemoryWindow+Rect]::new()
         $null = [NoxmeraMemoryWindow]::GetWindowRect($main,[ref]$bounds)
         if ($bounds.Right-$bounds.Left -ne $Width -or $bounds.Bottom-$bounds.Top -ne $Height) {
-            throw 'Initial window placement did not settle to the requested size; do not compare this run.'
+            throw "The window settled at $($bounds.Right-$bounds.Left)x$($bounds.Bottom-$bounds.Top), not $($Width)x$($Height). With a display scale other than 100 %, use -Logical."
         }
     }
     $rows = @()
@@ -174,6 +191,16 @@ function Measure-Stage([string]$Name) {
     $measurements.Add($entry)
     Write-Host ('{0}: private {1:N2} MiB; working set {2:N2} MiB; CPU {3:N1} ms' -f $Name,($entry.private_median_bytes/1MB),($entry.working_set_median_bytes/1MB),$cpu)
 }
+function Open-Editor {
+    $card = Find-Name $main 'Memory Fixture'
+    $rect = $card.Current.BoundingRectangle
+    [NoxmeraMemoryWindow]::RightClickElement($main,$rect.X+$rect.Width/2,$rect.Y+$rect.Height/2)
+    Start-Sleep -Milliseconds 200
+    Click-Name $main 'Edit'
+    $editor = Wait-Window 'Editor: Memory Fixture'
+    Start-Sleep -Milliseconds 500
+    return $editor
+}
 function Close-OwnWindow([IntPtr]$Handle) {
     $null = [NoxmeraMemoryWindow]::PostMessage($Handle,0x10,[IntPtr]::Zero,[IntPtr]::Zero)
     Start-Sleep -Milliseconds 600
@@ -185,6 +212,11 @@ try {
     # GPUI restores its initial placement asynchronously. Resize after that work,
     # then verify actual bounds before collecting any samples.
     Start-Sleep -Seconds 1
+    if ($Logical) {
+        $scale = [NoxmeraMemoryWindow]::GetDpiForWindow($main) / 96
+        $Width = [int][Math]::Round($Width * $scale)
+        $Height = [int][Math]::Round($Height * $scale)
+    }
     # SWP_NOACTIVATE | SWP_NOZORDER | SWP_SHOWWINDOW; never moves the cursor.
     $null = [NoxmeraMemoryWindow]::SetWindowPos($main,[IntPtr]::Zero,30,30,$Width,$Height,0x54)
     $null = [NoxmeraMemoryWindow]::PostMessage($main,6,[IntPtr]1,[IntPtr]::Zero)
@@ -198,13 +230,7 @@ try {
             Measure-Stage "settings-closed-$cycle"
         }
         for ($cycle = 1; $cycle -le $Cycles; $cycle++) {
-            $card = Find-Name $main 'Memory Fixture'
-            $rect = $card.Current.BoundingRectangle
-            [NoxmeraMemoryWindow]::RightClickElement($main,$rect.X+$rect.Width/2,$rect.Y+$rect.Height/2)
-            Start-Sleep -Milliseconds 200
-            Click-Name $main 'Edit'
-            $editor = Wait-Window 'Editor: Memory Fixture'
-            Start-Sleep -Milliseconds 500
+            $editor = Open-Editor
             Click-Name $editor 'Mods'
             $null = Find-Name $editor 'Select Memory mod 0'
             Measure-Stage "editor-open-$cycle"
@@ -215,13 +241,23 @@ try {
         Measure-Stage 'skins'
         Click-Name $main 'Instances'
         Measure-Stage 'back-from-skins'
-        # The other pages of the main window (30/11): Global, Import and Sync.
+        # The other pages of the main window: Global, Import and Sync.
         foreach ($page in @(@('Global instances', 'global'), @('Import', 'import'), @('Sync', 'sync'))) {
             Click-Name $main $page[0]
             Measure-Stage $page[1]
         }
         Click-Name $main 'Instances'
         Measure-Stage 'back-from-pages'
+    }
+    if ($Scenario -eq 'Screenshots') {
+        $editor = Open-Editor
+        Measure-Stage 'editor-open'
+        Click-Name $editor 'Screenshots'
+        # The gallery starts with the newest one.
+        $null = Find-Name $editor 'fixture-23.png'
+        Measure-Stage 'screenshots'
+        Close-OwnWindow $editor
+        Measure-Stage 'editor-closed'
     }
     if ($Scenario -eq 'Catalog') {
         Click-Name $main 'Modrinth'
@@ -256,7 +292,7 @@ try {
     if (-not $appProcess.WaitForExit(10000) -or $appProcess.ExitCode -ne 0) { throw 'Launcher did not close normally.' }
     $stderr = (Get-Item -LiteralPath (Join-Path $root 'stderr.log')).Length
     $errors = @(Get-ChildItem -LiteralPath (Join-Path $root 'logs') -Filter 'launcher-*.log' | Select-String -Pattern 'ERROR gpui')
-    [ordered]@{executable=$exe;sha256=$hash;scenario=$Scenario;fixture='generated instance; Views includes 120 synthetic mod JARs; no accounts or Minecraft process';requested_window_pixels=@($Width,$Height);activation='WM_ACTIVATE to own HWND; no explicit foreground/cursor manipulation';metrics='private commit and resident working set; GPU counters separate, may overlap RAM';exit_code=$appProcess.ExitCode;stderr_bytes=$stderr;gpui_error_count=$errors.Count;measurements=$measurements.ToArray()} | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $root 'measurements.json') -Encoding utf8
+    [ordered]@{executable=$exe;sha256=$hash;scenario=$Scenario;fixture='generated instance; Views includes 120 synthetic mod JARs, Screenshots 24 images; no accounts or Minecraft process';requested_window_pixels=@($Width,$Height);activation='WM_ACTIVATE to own HWND; no explicit foreground/cursor manipulation';metrics='private commit and resident working set; GPU counters separate, may overlap RAM';exit_code=$appProcess.ExitCode;stderr_bytes=$stderr;gpui_error_count=$errors.Count;measurements=$measurements.ToArray()} | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $root 'measurements.json') -Encoding utf8
     Write-Host "Evidence: $root"
     if ($stderr -ne 0 -or $errors.Count) { throw 'Native errors; measurements saved, inspect isolated logs.' }
 } finally {

@@ -12,11 +12,15 @@ pub mod modpack;
 mod version_cache;
 pub use install::{install, install_controlled, save_download, save_download_controlled};
 mod progress;
+mod repair;
 mod reuse;
 mod transfer_hash;
+mod update;
 pub use progress::{
     DOWNLOAD_ABORTED, DownloadControl, DownloadPhase, DownloadProgress, DownloadProgressCallback,
 };
+pub use repair::{Repair, install_missing, plan_repair};
+pub use update::{Change, Decision, Outcome, Replaced, install_reviewed};
 mod modrinth;
 mod pack_mods;
 mod pack_version;
@@ -24,6 +28,8 @@ pub use pack_mods::{MAX_PACK_MODS, ModSide, PackMod, PackMods};
 pub use pack_version::{PackVersion, replace_pack};
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod update_tests;
 use crate::{LauncherPaths, content::ContentKind, network};
 use reqwest::{Client, RequestBuilder, header::HeaderValue};
 use std::{
@@ -333,17 +339,28 @@ pub struct PlannedMod {
     pub file: DownloadFile,
     pub required: Vec<ModKey>,
     pub installed: Option<crate::mods::ExistingFile>,
+    /// Other versions of the same mod that this file takes the place of.
+    pub replaces: Vec<Replaced>,
 }
 #[derive(Clone)]
 pub struct InstallPlan {
     pub files: Vec<PlannedMod>,
+    /// Mods of the instance that it turns on: nothing to download.
+    pub enables: Vec<crate::mods::review::TurnedOff>,
     pub compatibility: Compatibility,
     pub(crate) name: String,
     pub(crate) revision: Vec<u8>,
     mod_snapshot: Option<crate::mods::InstalledModIds>,
-    /// Set by `CatalogApi::plan_optimization`: what it replaces or disables. The whole
-    /// change can be undone (`ModStore::undo_optimization`).
+    /// Set by `CatalogApi::plan_optimization`: what it replaces or disables.
     pub optimization: Option<crate::mods::Leaving>,
+    /// Whether what the new mods require is resolved and checked.
+    dependencies: bool,
+    /// What the player left out of the plan.
+    omitted: std::collections::HashSet<ModKey>,
+    /// The instance came from a modpack, whose author chose its versions.
+    pub from_modpack: bool,
+    /// The instance is linked to Global.
+    pub linked: bool,
 }
 
 pub type ModKey = (Provider, String);
@@ -354,6 +371,8 @@ struct MetadataCache {
     releases: std::collections::HashMap<(Provider, String), Release>,
     versions: VersionCache,
     projects: std::collections::HashMap<ModKey, Project>,
+    /// Who publishes each local file, by SHA-1; `None` when the provider does not know it.
+    identified: std::collections::HashMap<(Provider, String), Option<installed::Identity>>,
 }
 #[derive(Clone)]
 pub struct CatalogApi {

@@ -1,4 +1,6 @@
-//! Native Markdown/HTML descriptions, with inert text and bounded inline images.
+//! Mod descriptions from the catalogs, which mix Markdown and HTML, as plain blocks of text
+//! and pictures. Nothing in them runs, and only pictures and links that
+//! `network::media_url` accepts are kept.
 use pulldown_cmark::{Event, Parser, Tag, TagEnd};
 use regex::Regex;
 use std::sync::LazyLock;
@@ -34,9 +36,11 @@ struct Document {
     text: String,
     heading: bool,
     code: bool,
+    /// Inside a `<script>` or similar, whose text is skipped until it closes.
     hidden: Option<String>,
     links: Vec<Option<String>>,
     images: usize,
+    /// Pictures with the same row are drawn side by side, as badges usually are.
     row: u32,
     containers: Vec<(String, Alignment)>,
 }
@@ -148,6 +152,7 @@ impl Document {
                 "p" | "div" | "center" | "li" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "pre" => {
                     self.boundary();
                     if closing {
+                        // Closes anything left open inside too: authors forget tags.
                         if let Some(index) =
                             self.containers.iter().rposition(|(tag, _)| tag == &name)
                         {

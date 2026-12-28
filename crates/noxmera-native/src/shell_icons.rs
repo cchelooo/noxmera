@@ -444,6 +444,8 @@ mod tests {
             logo::init(cx);
             init_with_shortcuts(root.path().to_owned(), false, cx);
         });
+        // The artwork must exist already for the monochrome job to start at once.
+        cx.update(logo::preview);
         cx.run_until_parked();
         let before = cx.read(|cx| cx.global::<Ready>().revision);
         assert!(before > 0);

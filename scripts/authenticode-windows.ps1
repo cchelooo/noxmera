@@ -1,11 +1,11 @@
-# Authenticode (firma de código de Windows) para Noxmera.exe y el instalador.
-# Es distinta de la firma Ed25519 del updater: esta es la que leen SmartScreen y
-# Smart App Control. El certificado vive en el almacén del usuario (token,
-# SimplySign/eSigner o PFX importado); aquí solo se guarda su huella.
+# Authenticode (Windows code signing) for Noxmera.exe and the installer.
+# Not the updater's Ed25519 signature: this is the one SmartScreen and Smart App
+# Control read. The certificate stays in the user's store (token, SimplySign/eSigner
+# or an imported PFX); only its thumbprint is used here.
 #
-#   NOXMERA_SIGN_CERT_SHA1      Huella SHA-1 del certificado en Cert:\CurrentUser\My (obligatoria).
-#   NOXMERA_SIGN_TIMESTAMP_URL  Servidor RFC 3161 (por defecto http://timestamp.digicert.com).
-#   NOXMERA_SIGN_ALLOW_UNTRUSTED=1  Solo para pruebas con certificados autofirmados.
+#   NOXMERA_SIGN_CERT_SHA1      SHA-1 thumbprint of the certificate in Cert:\CurrentUser\My (required).
+#   NOXMERA_SIGN_TIMESTAMP_URL  RFC 3161 server (http://timestamp.digicert.com by default).
+#   NOXMERA_SIGN_ALLOW_UNTRUSTED=1  Only for tests with self-signed certificates.
 
 $script:NoxmeraSignDescription = 'Noxmera Launcher'
 
@@ -58,7 +58,7 @@ function Invoke-NoxmeraAuthenticode {
     Write-Host "Firmado (Authenticode): $Path"
 }
 
-# Argumento /S de ISCC: Inno firma con él Setup y el desinstalador ($q = comillas, $f = archivo).
+# ISCC's /S argument, which Inno signs Setup and the uninstaller with ($q = quote, $f = file).
 function Get-NoxmeraInnoSignToolArgument {
     param([Parameter(Mandatory = $true)]$Signing)
     $command = '$q{0}$q sign /sha1 {1} /fd SHA256 /tr {2} /td SHA256 /d $q{3}$q $f' -f $Signing.SignTool, $Signing.Thumbprint, $Signing.TimestampUrl, $script:NoxmeraSignDescription

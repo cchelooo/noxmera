@@ -65,7 +65,7 @@ impl Launcher {
         self.catalog_subscription = Some(cx.subscribe(
             &catalog,
             |this, _, event: &crate::mod_browser::BrowserEvent, cx| {
-                if let crate::mod_browser::BrowserEvent::Installed(_) = event {
+                if let crate::mod_browser::BrowserEvent::Installed(..) = event {
                     this.reload_library(cx);
                 }
             },

@@ -1,4 +1,6 @@
-//! Signed Windows installer updates, independent of GitHub credentials or login.
+//! Signed updates of the Windows installer, from the public GitHub releases and without an
+//! account. GitHub only hosts the files: what decides is the Ed25519 signature on the
+//! manifest, and the size and SHA-256 written in it.
 use ed25519_dalek::{Signature, VerifyingKey};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -30,6 +32,7 @@ pub struct Manifest {
     pub notes: String,
 }
 
+/// Keeps the signed bytes as they came, to check them again when the installer runs.
 #[derive(Clone, Debug)]
 pub struct AvailableUpdate {
     pub manifest: Manifest,
@@ -50,6 +53,8 @@ pub enum CheckResult {
     Available(Box<AvailableUpdate>),
 }
 
+/// A verified download. Its folder is deleted on drop, unless [`Self::keep`] hands it to
+/// the helper that installs it.
 #[derive(Debug)]
 pub struct PreparedUpdate {
     directory: tempfile::TempDir,
@@ -85,6 +90,7 @@ fn version(text: &str) -> Result<semver::Version, String> {
     }
     Ok(version)
 }
+/// The only address accepted for each file, instead of trusting the one in the API answer.
 fn asset_url(version: &str, name: &str) -> String {
     format!("https://github.com/{REPOSITORY}/releases/download/v{version}/{name}")
 }
@@ -170,6 +176,7 @@ fn client() -> Result<reqwest::Client, String> {
     .map_err(|_| "No se pudo preparar la conexión de actualizaciones".into())
 }
 
+/// Reads at most `limit` bytes, whether or not the server says how many it sends.
 async fn bounded(
     request: reqwest::RequestBuilder,
     limit: usize,
@@ -355,6 +362,8 @@ async fn download_with_client(
     Ok(PreparedUpdate { directory, update })
 }
 
+/// Deletes the folders of finished updates (the helper leaves a `result.txt`). A folder
+/// with anything unexpected in it is left alone.
 fn prune_finished(cache: &Path) {
     let Ok(entries) = std::fs::read_dir(cache) else {
         return;
@@ -409,6 +418,8 @@ fn prune_finished(cache: &Path) {
     }
 }
 
+/// Everything again, right before running the installer: the download may have been sitting
+/// on disk since another session.
 pub fn verify_prepared(directory: &Path, current: &str) -> Result<Manifest, String> {
     verify_prepared_with_key(directory, current, PUBLIC_KEY)
 }

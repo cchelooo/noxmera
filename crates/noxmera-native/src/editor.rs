@@ -1,6 +1,8 @@
 //! Independent instance editor, opening on the console.
+mod conflicts;
 mod crash_card;
 mod java_recovery;
+mod last_good;
 mod pack_update;
 mod review_card;
 use crate::ui::scrollbars::ScrollbarExt as _;
@@ -139,16 +141,13 @@ pub struct InstanceEditor {
     launching: bool,
     killing: bool,
     kill_task: Option<Task<()>>,
-    /// What the last session left: its crash cause or a Mojang 429 notice.
-    crash: Option<noxmera_core::crash_analysis::Analysis>,
-    crash_failed: bool,
-    crash_task: Option<Task<()>>,
-    /// Catalog releases for the dependencies the last crash reported missing.
-    crash_downloads: Vec<noxmera_core::crash_analysis::Download>,
+    crash: crash_card::Crash,
     /// Instance review of the mods folder (Mods section).
     review: Vec<noxmera_core::mods::review::Finding>,
     review_fingerprint: Option<Vec<(String, u64)>>,
     review_task: Option<Task<()>>,
+    conflicts: conflicts::Conflicts,
+    last_good: last_good::LastGood,
 }
 impl InstanceEditor {
     /// The Resource packs or Shader packs pane, created (and reading its
@@ -459,7 +458,7 @@ impl InstanceEditor {
         });
         let observer = cx.observe(&mods, |this: &mut Self, _, cx| {
             // The review reruns only if the mods folder really changed.
-            if this.section == Section::Mods {
+            if this.section == Section::Mods || this.crash.is_told() {
                 this.schedule_review(cx);
             }
             cx.notify();
@@ -529,8 +528,11 @@ impl InstanceEditor {
         // Launch waits for / offers the library's Global check.
         input_observers
             .push(cx.observe_global::<crate::global::launch_gate::LaunchGate>(|_, cx| cx.notify()));
-        cx.on_release(|this, cx| this.optimization.hide(cx))
-            .detach();
+        cx.on_release(|this, cx| {
+            this.optimization.hide(cx);
+            this.forget_crash(cx);
+        })
+        .detach();
         let mut this = Self {
             focus: cx.focus_handle(),
             nav_focus: cx.focus_handle().tab_stop(true),
@@ -591,13 +593,12 @@ impl InstanceEditor {
             launching: false,
             killing: false,
             kill_task: None,
-            crash: None,
-            crash_failed: false,
-            crash_task: None,
-            crash_downloads: Vec::new(),
+            crash: Default::default(),
             review: Vec::new(),
             review_fingerprint: None,
             review_task: None,
+            conflicts: Default::default(),
+            last_good: Default::default(),
         };
         this.reload(name, cx);
         this.check_litematica(cx);
@@ -608,6 +609,8 @@ impl InstanceEditor {
     fn watched_folder(&self, cx: &gpui::App) -> Option<crate::folder_watch::Locate> {
         match self.section {
             Section::Mods => Some(self.mods.read(cx).watched_folder()),
+            // The notice of a crash follows the mods too.
+            Section::Console if self.crash.is_told() => Some(self.mods.read(cx).watched_folder()),
             Section::Resources => Some(self.resources.as_ref()?.read(cx).watched_folder()),
             Section::Shaders => Some(self.shaders.as_ref()?.read(cx).watched_folder()),
             Section::Worlds => Some(self.worlds.as_ref()?.read(cx).watched_folder()),
@@ -625,6 +628,12 @@ impl InstanceEditor {
                     self.check_litematica(cx);
                 }
                 done
+            }
+            Section::Console => {
+                if self.crash.is_told() {
+                    self.schedule_review(cx);
+                }
+                true
             }
             Section::Resources => Self::pane_changed(&self.resources, cx),
             Section::Shaders => Self::pane_changed(&self.shaders, cx),
@@ -754,6 +763,15 @@ impl InstanceEditor {
         let name = editor.document.instance.name.clone();
         let revision = editor.document.revision().to_vec();
         let loader_version = editor.document.instance.loader_version.clone();
+        let of_java = |instance: &noxmera_core::Instance| {
+            let settings = &instance.launch_settings;
+            (
+                (instance.java_distro.clone(), instance.java_bin.clone()),
+                (instance.min_memory, instance.max_memory),
+                settings.java_arguments.clone(),
+            )
+        };
+        let java = of_java(&editor.document.instance);
         let settings = match self.collected_settings(cx) {
             Ok(settings) => settings,
             Err(error) => {
@@ -776,6 +794,7 @@ impl InstanceEditor {
                 {
                     panel.update(cx, |panel, _| panel.invalidate_catalog());
                 }
+                this.crash_settings_saved(of_java(&document.instance) != java, cx);
                 this.set_document(document, cx);
                 this.message = Some("Configuración guardada".into());
             },
@@ -1144,7 +1163,7 @@ impl Render for InstanceEditor {
                         .flex_shrink_0(),
                 ),
             Section::Mods => content
-                .children(self.review_card(cx))
+                .children(self.conflicts_bar(cx))
                 .child(self.mods.clone()),
             Section::Resources => content.children(self.resources.clone()),
             Section::Shaders => content.children(self.shaders.clone()),

@@ -1,3 +1,4 @@
+//! Exports the Sync profiles to a file, and imports them from one or from an instance.
 use super::*;
 use noxmera_core::{
     InstanceStore,
@@ -488,22 +489,120 @@ impl SyncPanel {
                     .collect::<Vec<_>>()
             })
             .unwrap_or_default();
-        Some(div().id("sync-transfer-modal").track_focus(&self.transfer.focus).absolute().inset_0().p_4().occlude().bg(crate::ui::panels::modal_scrim())
-            .flex().items_center().justify_center()
-            .on_mouse_down(gpui::MouseButton::Left, cx.listener(|_, _, _, cx| cx.stop_propagation()))
-            .on_mouse_down(gpui::MouseButton::Right, cx.listener(|_, _, _, cx| cx.stop_propagation()))
-            .on_scroll(cx.listener(|_, _, _, cx| cx.stop_propagation()))
-            .on_action(cx.listener(|this, _: &crate::CloseWindow, _, cx| { if !this.transfer.busy { this.transfer.choosing = false; this.transfer.drafts = None; } cx.stop_propagation(); cx.notify(); }))
-            .child(div().id("sync-transfer-dialog").debug_selector(|| "sync-transfer-dialog".into()).w(px(620.)).max_w_full().max_h_full().p_4().border_1().border_color(rgb(p.border)).bg(rgb(p.panel)).flex().flex_col().gap_3()
-                .child(div().text_size(crate::ui::typography::lg()).child(tr(cx, "Import Sync", "Importar Sync")))
-                .when(self.transfer.choosing, |d| d.child(self.transfer.instance.clone()))
-                .child(div().text_size(crate::ui::typography::sm()).child(tr(cx, "Save replaces the selected Sync profiles. Components without settings to import start unchecked. Existing instances are only changed when you apply Sync to them.", "Guardar reemplaza los perfiles de Sync seleccionados. Los componentes sin ajustes para importar empiezan desmarcados. Las instancias existentes solo cambian cuando les aplicas Sync.")))
-                .child(div().id("sync-preview-list").min_h_0().overflow_y_scroll().with_scrollbars().flex().flex_col().gap_3().children(rows))
-                .when(busy, |d| d.child(div().text_size(crate::ui::typography::sm()).child(tr(cx, "Working…", "Procesando…"))))
-                .children(self.error.clone().map(|e| div().text_size(crate::ui::typography::sm()).child(e)))
-                .child(div().flex().flex_wrap().flex_shrink_0().justify_end().gap_2()
-                    .child(button("cancel-sync-import", crate::i18n::text(cx, "Cancel"), busy, |this, _, cx| { this.transfer.choosing = false; this.transfer.drafts = None; cx.notify(); }, cx).debug_selector(|| "cancel-sync-import".into()))
-                    .when(has_drafts, |d| d.child(button("save-imported-sync", tr(cx, "Save selected", "Guardar seleccionados"), busy || !can_save, |this, _, cx| this.save_imported_sync(cx), cx).debug_selector(|| "save-imported-sync".into()))))))
+        let note = tr(
+            cx,
+            "Save replaces the selected Sync profiles. Components without settings to import start unchecked. Existing instances are only changed when you apply Sync to them.",
+            "Guardar reemplaza los perfiles de Sync seleccionados. Los componentes sin ajustes para importar empiezan desmarcados. Las instancias existentes solo cambian cuando les aplicas Sync.",
+        );
+        let buttons = div()
+            .flex()
+            .flex_wrap()
+            .flex_shrink_0()
+            .justify_end()
+            .gap_2()
+            .child(
+                button(
+                    "cancel-sync-import",
+                    crate::i18n::text(cx, "Cancel"),
+                    busy,
+                    |this, _, cx| {
+                        this.transfer.choosing = false;
+                        this.transfer.drafts = None;
+                        cx.notify();
+                    },
+                    cx,
+                )
+                .debug_selector(|| "cancel-sync-import".into()),
+            )
+            .when(has_drafts, |d| {
+                d.child(
+                    button(
+                        "save-imported-sync",
+                        tr(cx, "Save selected", "Guardar seleccionados"),
+                        busy || !can_save,
+                        |this, _, cx| this.save_imported_sync(cx),
+                        cx,
+                    )
+                    .debug_selector(|| "save-imported-sync".into()),
+                )
+            });
+        let dialog = div()
+            .id("sync-transfer-dialog")
+            .debug_selector(|| "sync-transfer-dialog".into())
+            .w(px(620.))
+            .max_w_full()
+            .max_h_full()
+            .p_4()
+            .border_1()
+            .border_color(rgb(p.border))
+            .bg(rgb(p.panel))
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(div().text_size(crate::ui::typography::lg()).child(tr(
+                cx,
+                "Import Sync",
+                "Importar Sync",
+            )))
+            .when(self.transfer.choosing, |d| {
+                d.child(self.transfer.instance.clone())
+            })
+            .child(div().text_size(crate::ui::typography::sm()).child(note))
+            .child(
+                div()
+                    .id("sync-preview-list")
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .with_scrollbars()
+                    .flex()
+                    .flex_col()
+                    .gap_3()
+                    .children(rows),
+            )
+            .when(busy, |d| {
+                d.child(div().text_size(crate::ui::typography::sm()).child(tr(
+                    cx,
+                    "Working…",
+                    "Procesando…",
+                )))
+            })
+            .children(
+                self.error
+                    .clone()
+                    .map(|e| div().text_size(crate::ui::typography::sm()).child(e)),
+            )
+            .child(buttons);
+        Some(
+            div()
+                .id("sync-transfer-modal")
+                .track_focus(&self.transfer.focus)
+                .absolute()
+                .inset_0()
+                .p_4()
+                .occlude()
+                .bg(crate::ui::panels::modal_scrim())
+                .flex()
+                .items_center()
+                .justify_center()
+                .on_mouse_down(
+                    gpui::MouseButton::Left,
+                    cx.listener(|_, _, _, cx| cx.stop_propagation()),
+                )
+                .on_mouse_down(
+                    gpui::MouseButton::Right,
+                    cx.listener(|_, _, _, cx| cx.stop_propagation()),
+                )
+                .on_scroll(cx.listener(|_, _, _, cx| cx.stop_propagation()))
+                .on_action(cx.listener(|this, _: &crate::CloseWindow, _, cx| {
+                    if !this.transfer.busy {
+                        this.transfer.choosing = false;
+                        this.transfer.drafts = None;
+                    }
+                    cx.stop_propagation();
+                    cx.notify();
+                }))
+                .child(dialog),
+        )
     }
 }
 

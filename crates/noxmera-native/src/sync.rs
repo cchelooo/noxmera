@@ -1266,24 +1266,55 @@ impl Render for MinecraftSettings {
                     }
                 },
             ));
+        let future = checkbox(
+            "inherit-settings",
+            crate::i18n::text(cx, "Apply to new instances"),
+            self.profile.enabled,
+            self.busy,
+            |this, _, cx| {
+                this.profile.enabled = !this.profile.enabled;
+                cx.notify();
+            },
+            cx,
+        );
+        let existing = checkbox(
+            "apply-existing-settings",
+            crate::i18n::text(cx, "Apply to already created instances"),
+            self.apply_existing,
+            self.busy,
+            |this, _, cx| {
+                this.apply_existing = !this.apply_existing;
+                cx.notify();
+            },
+            cx,
+        );
+        let options = live::options(
+            live::hinted(future, live::new_hint(cx)),
+            live::hinted(existing, live::existing_hint(cx)),
+            self.live.clone(),
+        );
+        let existing_note = crate::i18n::text(
+            cx,
+            "On Save, applies this profile to existing instances. Running instances are skipped.",
+        );
         root = root
-            .when(!crate::platform::OWN_TITLEBAR, |root| root.child(
-                div().text_size(crate::ui::typography::xl()).child(crate::i18n::text(cx, "Minecraft Settings")),
-            ))
+            .when(!crate::platform::OWN_TITLEBAR, |root| {
+                root.child(
+                    div()
+                        .text_size(crate::ui::typography::xl())
+                        .child(crate::i18n::text(cx, "Minecraft Settings")),
+                )
+            })
             .child(crate::sync::layout::header(cx))
-            .child(crate::ui::zone::zone(live::options(live::hinted(checkbox(
-                "inherit-settings",
-                crate::i18n::text(cx, "Apply to new instances"),
-                self.profile.enabled,
-                self.busy,
-                |this, _, cx| {
-                    this.profile.enabled = !this.profile.enabled;
-                    cx.notify();
-                },
-                cx,
-            ), live::new_hint(cx)), live::hinted(checkbox("apply-existing-settings", crate::i18n::text(cx, "Apply to already created instances"), self.apply_existing, self.busy,
-                |this, _, cx| { this.apply_existing = !this.apply_existing; cx.notify(); }, cx), live::existing_hint(cx)), self.live.clone()), &self.zones.options))
-            .when(self.apply_existing, |root| root.child(div().text_size(crate::ui::typography::xs()).text_color(rgb(palette.muted)).child(crate::i18n::text(cx, "On Save, applies this profile to existing instances. Running instances are skipped."))));
+            .child(crate::ui::zone::zone(options, &self.zones.options))
+            .when(self.apply_existing, |root| {
+                root.child(
+                    div()
+                        .text_size(crate::ui::typography::xs())
+                        .text_color(rgb(palette.muted))
+                        .child(existing_note),
+                )
+            });
         let categories = [
             (Category::Controls, "Controls"),
             (Category::Keybinds, "Keybinds"),

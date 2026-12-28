@@ -1,3 +1,4 @@
+//! The Modrinth catalog, translated to the launcher's own types.
 use super::*;
 use serde::Deserialize;
 #[derive(Deserialize)]

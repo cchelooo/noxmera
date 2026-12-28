@@ -1,5 +1,5 @@
 //! Reuse exact catalog files, never names or guessed version compatibility.
-use super::{DOWNLOAD_ABORTED, DownloadControl, DownloadFile};
+use super::{DownloadControl, DownloadFile};
 use crate::{InstanceStore, content::ContentKind, storage::safe_relative};
 use sha1::{Digest, Sha1};
 use std::{
@@ -52,11 +52,13 @@ impl LocalFiles {
         sha512: Option<&str>,
     ) -> Result<bool, String> {
         control.check()?;
-        if let Ok(source) = self.cache_path(file)
-            && copy_verified_with_sha512(&source, target, file, control, sha512).await?
-        {
-            crate::cache::touch(&source);
-            return Ok(true);
+        if let Ok(source) = self.cache_path(file) {
+            if copy_verified_with_sha512(&source, target, file, control, sha512).await? {
+                crate::cache::touch(&source);
+                return Ok(true);
+            }
+            // Damaged: `remember` leaves alone what is there.
+            let _ = tokio::fs::remove_file(&source).await;
         }
         if self.found.is_none() {
             let store = self.store.clone();
@@ -88,6 +90,12 @@ impl LocalFiles {
         control.check()?;
         let _ = async {
             let path = self.cache_path(file)?;
+            // It came from there, or an earlier step of the same change saved it.
+            let saved = tokio::fs::symlink_metadata(&path).await;
+            if saved.is_ok_and(|saved| saved.is_file() && saved.len() == file.size) {
+                crate::cache::touch(&path);
+                return Ok(());
+            }
             let parent = path.parent().ok_or("Ruta inválida")?;
             tokio::fs::create_dir_all(parent)
                 .await
@@ -259,10 +267,8 @@ async fn copy_verified_with_sha512(
     let mut buffer = vec![0; 64 * 1024];
     loop {
         control.check()?;
-        let count = tokio::select! {
-            biased;
-            _ = control.cancelled() => return Err(DOWNLOAD_ABORTED.into()),
-            count = input.read(&mut buffer) => match count { Ok(count) => count, Err(_) => return Ok(false) },
+        let Ok(count) = control.run(input.read(&mut buffer)).await? else {
+            return Ok(false);
         };
         if count == 0 {
             break;
@@ -328,6 +334,35 @@ mod tests {
             read_bytes, 16,
             "Read each requested hash once despite 24 installed copies and one unresolved size"
         );
+    }
+
+    #[tokio::test]
+    async fn what_is_cached_is_not_written_again_and_a_damaged_file_is_replaced() {
+        let root = tempfile::tempdir().unwrap();
+        let store = InstanceStore::new(crate::LauncherPaths::new(root.path()));
+        let file = DownloadFile {
+            name: "mod.jar".into(),
+            url: String::new(),
+            size: 8,
+            sha1: hex::encode(Sha1::digest(b"content1")),
+        };
+        let mut local = LocalFiles::new(store, ContentKind::Mod, std::slice::from_ref(&file));
+        let control = DownloadControl::default();
+        let cached = local.cache_path(&file).unwrap();
+        let source = root.path().join("source.jar");
+        std::fs::write(&source, b"content1").unwrap();
+        // Other bytes of the same size tell whether it is written.
+        std::fs::create_dir_all(cached.parent().unwrap()).unwrap();
+        std::fs::write(&cached, b"content2").unwrap();
+        local.remember(&file, &source, &control).await.unwrap();
+        assert_eq!(std::fs::read(&cached).unwrap(), b"content2");
+
+        let target = root.path().join("staged.jar");
+        assert!(!local.copy(&file, &target, &control).await.unwrap());
+        assert!(!cached.exists());
+        local.remember(&file, &source, &control).await.unwrap();
+        assert_eq!(std::fs::read(&cached).unwrap(), b"content1");
+        assert!(local.copy(&file, &target, &control).await.unwrap());
     }
 
     #[tokio::test]

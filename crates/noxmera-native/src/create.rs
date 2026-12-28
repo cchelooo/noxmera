@@ -1,3 +1,5 @@
+//! The "New instance" page. Choosing a Minecraft version starts two lookups at once, the Java
+//! it needs and the versions of the loader; the button can be pressed before they answer.
 use crate::{
     runtime::NetworkRuntime,
     theme,
@@ -21,6 +23,7 @@ pub enum CreationEvent {
     Created(String),
     Cancelled,
 }
+/// What is about to be saved, kept while the player picks a Java to download.
 struct Pending {
     instance: Instance,
     requirement: RuntimeRequirement,
@@ -50,6 +53,7 @@ pub struct CreateInstance {
     loading_loader: bool,
     busy: bool,
     saving: bool,
+    /// "Create" was pressed with lookups still running; the last one to end resumes it.
     create_requested: bool,
     pending: Option<Pending>,
     packages: Vec<RuntimePackage>,
@@ -64,6 +68,7 @@ pub struct CreateInstance {
     create_task: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
+
 impl EventEmitter<CreationEvent> for CreateInstance {}
 impl CreateInstance {
     pub fn new(store: InstanceStore, runtime: NetworkRuntime, cx: &mut Context<Self>) -> Self {
@@ -134,6 +139,8 @@ impl CreateInstance {
         this.load_versions(cx);
         this
     }
+    /// Runs `future` on the network thread and `apply` back here. Dropping the task cancels
+    /// it, so storing a new one in the same field replaces the request in flight.
     fn run<T: Send + 'static>(
         &self,
         future: impl Future<Output = Result<T, String>> + Send + 'static,
@@ -183,6 +190,8 @@ impl CreateInstance {
         ));
         cx.notify();
     }
+    /// The versions the two checkboxes allow. If that hides the chosen one, the newest
+    /// one left takes its place and its Java and loader are looked up again.
     fn update_options(&mut self, cx: &mut Context<Self>) {
         let items: Vec<_> = self
             .versions
@@ -223,6 +232,7 @@ impl CreateInstance {
         self.minecraft_select
             .update(cx, |select, cx| select.set_items(items, selected, cx));
     }
+    /// An empty name means the version, so the field shows it.
     fn update_name_placeholder(&mut self, cx: &mut Context<Self>) {
         let placeholder = self
             .minecraft
@@ -232,6 +242,7 @@ impl CreateInstance {
             .update(cx, |name, cx| name.set_placeholder(placeholder, cx));
     }
 
+    /// Any change to the form makes what was prepared (and its Java choices) obsolete.
     fn clear_preparation(&mut self) {
         self.create_requested = false;
         self.pending = None;
@@ -348,6 +359,8 @@ impl CreateInstance {
         }
     }
 
+    /// Checks the form and looks for a Java that is already installed. Only without one
+    /// does the player get the list to download from.
     fn prepare(&mut self, cx: &mut Context<Self>) {
         if self.busy {
             return;
@@ -508,6 +521,7 @@ impl CreateInstance {
     pub fn name_focus(&self, cx: &gpui::App) -> gpui::FocusHandle {
         gpui::Focusable::focus_handle(self.name.read(cx), cx)
     }
+    /// Stops at any point, except while the instance is being written.
     pub fn cancel(&mut self, cx: &mut Context<Self>) {
         if self.saving {
             return;

@@ -336,7 +336,7 @@ fn tab_moves_between_zones_and_arrows_move_inside(cx: &mut gpui::TestAppContext)
     })
     .unwrap();
     // Touching the mouse hides the ring (the zone keeps its focus): a click on
-    // an empty spot must not light up a card (29/11).
+    // an empty spot must not light up a card.
     cx.update_window(view.into(), |_, window, cx| {
         window.dispatch_event(
             gpui::PlatformInput::MouseMove(gpui::MouseMoveEvent {

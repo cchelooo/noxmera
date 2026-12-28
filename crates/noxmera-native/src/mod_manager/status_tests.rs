@@ -27,13 +27,13 @@ fn warning_cancel_and_confirm_preserve_files_and_persist_only_the_warning_choice
     });
     cx.run_until_parked();
     view.update(cx, |this, _, cx| {
-        this.status_warning = Some(status::StatusWarning {
-            change: status::LiveChange::Status {
-                names: vec!["example.jar".into()],
-                enabled: false,
-            },
-            hide: false,
-        });
+        let change = status::LiveChange::Status {
+            names: vec!["example.jar".into()],
+            enabled: false,
+        };
+        let mut question = question::Question::new(change, true, true, Default::default(), cx);
+        question.hide = false;
+        this.question = Some(question);
         cx.notify();
     })
     .unwrap();
@@ -57,13 +57,13 @@ fn warning_cancel_and_confirm_preserve_files_and_persist_only_the_warning_choice
             .warn_live_file_changes
     );
     view.update(cx, |this, _, cx| {
-        this.status_warning = Some(status::StatusWarning {
-            change: status::LiveChange::Status {
-                names: vec!["example.jar".into()],
-                enabled: false,
-            },
-            hide: true,
-        });
+        let change = status::LiveChange::Status {
+            names: vec!["example.jar".into()],
+            enabled: false,
+        };
+        let mut question = question::Question::new(change, true, true, Default::default(), cx);
+        question.hide = true;
+        this.question = Some(question);
         cx.notify();
     })
     .unwrap();
@@ -489,7 +489,7 @@ fn running_game_changes_packs_directly_and_asks_once_before_changing_mods(
     .unwrap();
     cx.run_until_parked();
     assert!(folder.join("a.zip.disabled").is_file());
-    view.read_with(cx, |this, _| assert!(this.status_warning.is_none()))
+    view.read_with(cx, |this, _| assert!(this.question.is_none()))
         .unwrap();
     assert!(running(&game), "the change must keep the running game");
     cx.update_window(view.into(), |_, window, _| window.remove_window())
@@ -509,8 +509,8 @@ fn running_game_changes_packs_directly_and_asks_once_before_changing_mods(
         "nothing changes before confirming"
     );
     view.update(cx, |this, _, cx| {
-        assert!(this.status_warning.is_some());
-        this.confirm_status_warning(cx);
+        assert!(this.question.is_some());
+        this.confirm_question(cx);
     })
     .unwrap();
     cx.run_until_parked();
@@ -518,11 +518,15 @@ fn running_game_changes_packs_directly_and_asks_once_before_changing_mods(
     view.update(cx, |this, window, cx| {
         this.selected = ["m.jar.disabled".to_owned()].into_iter().collect();
         this.delete(window, cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    view.update(cx, |this, _, cx| {
         assert!(matches!(
-            this.status_warning.as_ref().map(|warning| &warning.change),
-            Some(status::LiveChange::Remove(_))
+            this.question.as_ref().map(|warning| &warning.change),
+            Some(status::LiveChange::Remove { .. })
         ));
-        this.confirm_status_warning(cx);
+        this.confirm_question(cx);
     })
     .unwrap();
     cx.run_until_parked();
@@ -566,4 +570,60 @@ fn refresh_keeps_rows_and_selection_on_screen_until_the_new_read_arrives(
     cx.update_window(view.into(), |_, window, _| window.remove_window())
         .unwrap();
     cx.run_until_parked();
+}
+
+/// The button that a download from the catalog leaves in the list.
+#[gpui::test]
+fn undo_after_a_download_brings_back_what_it_replaced(cx: &mut gpui::TestAppContext) {
+    let root = tempfile::tempdir().unwrap();
+    let instances = InstanceStore::new(noxmera_core::LauncherPaths::new(root.path()));
+    instances
+        .create(&noxmera_core::Instance::new("test".into(), "26.3".into()))
+        .unwrap();
+    let store = ModStore::new(instances.clone(), "test".into());
+    let folder = store.folder(false).unwrap();
+    let change = instances
+        .directory("test")
+        .unwrap()
+        .join(".noxmera-optimization/3");
+    std::fs::create_dir_all(change.join("files")).unwrap();
+    std::fs::write(change.join("files/old.jar"), b"old").unwrap();
+    std::fs::write(
+        change.join("change.json"),
+        br#"{"schema":1,"added":[],"replaced":["old.jar"],"disabled":[]}"#,
+    )
+    .unwrap();
+    cx.update(|cx| {
+        cx.set_global(theme::Theme::default_at(root.path()));
+        cx.set_global(crate::settings::Preferences(Default::default()));
+    });
+    let game = GameLauncher::default();
+    let view = cx.open_window(gpui::size(px(960.), px(640.)), |_, cx| {
+        ModManager::new(
+            instances,
+            "test".into(),
+            game.clone(),
+            NetworkRuntime::new().unwrap(),
+            cx,
+        )
+    });
+    cx.run_until_parked();
+    view.update(cx, |this, _, cx| {
+        this.undo = Some(3);
+        cx.notify();
+    })
+    .unwrap();
+    cx.update_window(view.into(), |_, window, cx| window.draw(cx).clear(cx))
+        .unwrap();
+    let mut visual = gpui::VisualTestContext::from_window(view.into(), cx);
+    let button = visual.debug_bounds("mods-undo").unwrap();
+    visual.simulate_click(button.center(), gpui::Modifiers::default());
+    cx.run_until_parked();
+    assert_eq!(std::fs::read(folder.join("old.jar")).unwrap(), b"old");
+    assert!(!change.exists());
+    view.update(cx, |this, _, _| {
+        assert!(this.undo.is_none(), "it can be undone once");
+        assert_eq!(this.rows.len(), 1);
+    })
+    .unwrap();
 }

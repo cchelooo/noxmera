@@ -1,6 +1,6 @@
 //! Real Metal/text rendering without native windows, network or user data.
 //! cargo run --release -p noxmera-native --example memory_probe -- /tmp/probe 20
-//! The optional final argument is `paths` to exercise MSAA path rendering.
+//! The optional final argument is `paths` to draw vector paths too.
 //! Measurements describe this fixture, not the full AppKit launcher.
 // It borrows the app's source files and uses a small part of each.
 #![cfg_attr(target_os = "macos", allow(dead_code))]
@@ -55,6 +55,7 @@ mod probe {
         Context, HeadlessAppContext, PathBuilder, Render, RenderImage, Window, canvas, div, img,
         point, prelude::*, px, rgb, size,
     };
+    use objc2_metal::{MTLCreateSystemDefaultDevice, MTLDevice};
     use std::{path::PathBuf, sync::Arc, time::Duration};
 
     struct Fixture {
@@ -241,9 +242,9 @@ mod probe {
                     .unwrap();
             });
         }
-        let allocated = metal::Device::system_default()
+        let allocated = MTLCreateSystemDefaultDevice()
             .expect("Metal device required")
-            .current_allocated_size();
+            .currentAllocatedSize();
         let resources = serde_json::json!({
             "metal_device_allocated_bytes": allocated,
             "fixture": if stress { "stress" } else if paths { "paths" } else { "plain" },

@@ -5,7 +5,7 @@ use std::{
     collections::BTreeMap,
     fs,
     hash::{DefaultHasher, Hash, Hasher},
-    io::{Cursor, Read},
+    io::Read,
     path::{Path, PathBuf},
 };
 
@@ -160,14 +160,12 @@ impl CustomPacks {
             return Err("File too large".into());
         }
         if cat {
-            let reader =
-                image::ImageReader::with_format(Cursor::new(&bytes), image::ImageFormat::Png);
-            let (w, h) = reader.into_dimensions().map_err(|_| "Invalid PNG")?;
-            if w == 0 || h == 0 || w > 1024 || h > 1024 {
-                return Err("PNG exceeds 1024 x 1024".into());
-            }
-            image::load_from_memory_with_format(&bytes, image::ImageFormat::Png)
-                .map_err(|_| "Invalid PNG")?;
+            noxmera_core::png::decode(&bytes, 1024, 1024, 64 * 1024 * 1024).map_err(|error| {
+                match error {
+                    image::ImageError::Limits(_) => "PNG exceeds 1024 x 1024",
+                    _ => "Invalid PNG",
+                }
+            })?;
         } else {
             crate::instance_icons::validate_svg(&bytes)?;
             usvg::Tree::from_data(&bytes, &usvg::Options::default()).map_err(|_| "Invalid SVG")?;
@@ -386,7 +384,7 @@ mod tests {
         let png = include_bytes!("../../../static/catpacks/kitteh.png");
         fs::write(folder.join("b valid.png.png"), png).unwrap();
         // Other formats are not silently interpreted as PNG, even if named .png.
-        let mut jpeg = Cursor::new(Vec::new());
+        let mut jpeg = std::io::Cursor::new(Vec::new());
         image::DynamicImage::new_rgb8(1, 1)
             .write_to(&mut jpeg, image::ImageFormat::Jpeg)
             .unwrap();

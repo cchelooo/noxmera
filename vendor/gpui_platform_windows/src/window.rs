@@ -539,6 +539,11 @@ impl WindowsWindow {
         }
         .or_else(WindowsDisplay::primary_monitor)
         .context("failed to find any monitor")?;
+        let bounds = device_bounds_on(display, params.bounds);
+        // Noxmera: the window is created on its own display. Upstream lets Windows choose
+        // (`CW_USEDEFAULT`, the primary one), and taking it from there to a display with
+        // another DPI scales the bounds of its placement once more.
+        let first = bounds.intersect(&display.physical_bounds());
         let appearance = system_appearance().unwrap_or_default();
         let mut context = WindowCreateContext {
             inner: None,
@@ -569,10 +574,10 @@ impl WindowsWindow {
                 WINDOW_CLASS_NAME,
                 &window_name,
                 dwstyle,
-                CW_USEDEFAULT,
-                CW_USEDEFAULT,
-                CW_USEDEFAULT,
-                CW_USEDEFAULT,
+                first.origin.x.0,
+                first.origin.y.0,
+                first.size.width.0.max(1),
+                first.size.height.0.max(1),
                 parent_hwnd,
                 None,
                 Some(hinstance.into()),
@@ -593,8 +598,7 @@ impl WindowsWindow {
             hide_dwm_border(hwnd, windows_build_number);
         }
         this.state.border_offset.update(hwnd)?;
-        let placement =
-            retrieve_window_placement(hwnd, display, params.bounds, &this.state.border_offset)?;
+        let placement = retrieve_window_placement(hwnd, bounds, &this.state.border_offset)?;
         if params.show {
             let mut placement = placement;
             if !params.focus {
@@ -1570,7 +1574,12 @@ pub(crate) struct WindowBorderOffset {
 }
 
 impl WindowBorderOffset {
+    /// Noxmera: it is the border of the window when it is neither maximized nor minimized,
+    /// as in the placement it is used with. In those states another one would be measured.
     pub(crate) fn update(&self, hwnd: HWND) -> anyhow::Result<()> {
+        if unsafe { IsZoomed(hwnd).as_bool() || IsIconic(hwnd).as_bool() } {
+            return Ok(());
+        }
         let window_rect = unsafe {
             let mut rect = std::mem::zeroed();
             GetWindowRect(hwnd, &mut rect)?;
@@ -1586,6 +1595,13 @@ impl WindowBorderOffset {
         self.height_offset
             .set((window_rect.bottom - window_rect.top) - (client_rect.bottom - client_rect.top));
         Ok(())
+    }
+
+    /// Noxmera: for a maximized window that changes of DPI, whose border cannot be measured.
+    pub(crate) fn scale(&self, by: f32) {
+        for offset in [&self.width_offset, &self.height_offset] {
+            offset.set((offset.get() as f32 * by).round() as i32);
+        }
     }
 }
 
@@ -1766,17 +1782,11 @@ fn calculate_client_rect(
     }
 }
 
-fn retrieve_window_placement(
-    hwnd: HWND,
+/// Noxmera: apart from `retrieve_window_placement`, to have them before the window exists.
+fn device_bounds_on(
     display: WindowsDisplay,
     initial_bounds: Bounds<Pixels>,
-    border_offset: &WindowBorderOffset,
-) -> Result<WINDOWPLACEMENT> {
-    let mut placement = WINDOWPLACEMENT {
-        length: std::mem::size_of::<WINDOWPLACEMENT>() as u32,
-        ..Default::default()
-    };
-    unsafe { GetWindowPlacement(hwnd, &mut placement)? };
+) -> Bounds<DevicePixels> {
     // the bounds may be not inside the display
     let bounds = if display.check_given_bounds(initial_bounds) {
         initial_bounds
@@ -1784,13 +1794,20 @@ fn retrieve_window_placement(
         display.default_bounds()
     };
     // `bounds` is expressed in logical pixels for `display`, so it must be converted
-    // to device pixels using that display's own scale factor. The window's current
-    // scale factor can't be used here: `CreateWindowExW` was called with
-    // `CW_USEDEFAULT`, so at this point the window may still be sitting on whichever
-    // monitor Windows picked by default, which can have a different DPI than `display`
-    // and would otherwise throw off the physical position (e.g. leaving the window
-    // partially off-screen when moved to a monitor with a different scale factor).
-    let bounds = bounds.to_device_pixels(display.scale_factor());
+    // to device pixels using that display's own scale factor.
+    bounds.to_device_pixels(display.scale_factor())
+}
+
+fn retrieve_window_placement(
+    hwnd: HWND,
+    bounds: Bounds<DevicePixels>,
+    border_offset: &WindowBorderOffset,
+) -> Result<WINDOWPLACEMENT> {
+    let mut placement = WINDOWPLACEMENT {
+        length: std::mem::size_of::<WINDOWPLACEMENT>() as u32,
+        ..Default::default()
+    };
+    unsafe { GetWindowPlacement(hwnd, &mut placement)? };
     placement.rcNormalPosition = calculate_window_rect(bounds, border_offset);
     Ok(placement)
 }

@@ -36,9 +36,61 @@ fn accounts_from_the_previous_client_id_read_signed_out_until_the_next_sign_in()
         let snapshot = reopened.load().unwrap();
         assert_eq!(snapshot.accounts.len(), 1);
         assert_eq!(snapshot.profile.unwrap().uuid, "ABC-123");
-        let data: serde_json::Value =
-            serde_json::from_slice(&fs::read(store.path()).unwrap()).unwrap();
-        assert_eq!(data["schema"], 3);
+        assert_ne!(fs::read(store.path()).unwrap(), original);
+    }
+}
+#[cfg(windows)]
+#[test]
+fn sessions_are_encrypted_and_older_plain_ones_are_converted_without_signing_out() {
+    let root = tempfile::tempdir().unwrap();
+    let store = AccountStore::new(LauncherPaths::new(root.path()));
+    let leaks = || {
+        let file = String::from_utf8(fs::read(store.path()).unwrap()).unwrap();
+        ["FAKE-", "Player", "first", "schema"].map(|text| file.contains(text))
+    };
+    // As 1.1.0 to 1.3.2 saved them.
+    let plain = serde_json::to_vec_pretty(
+        &serde_json::json!({"schema":3,"active":"first","accounts":[profile("first"),profile("second")]}),
+    )
+    .unwrap();
+    fs::write(store.path(), &plain).unwrap();
+    let converted = store.load().unwrap();
+    assert_eq!(converted.profile.as_ref().unwrap().uuid, "first");
+    assert_eq!(converted.accounts.len(), 2);
+    assert_eq!(leaks(), [false; 4]);
+    // Reading again changes nothing, and the first read's revision is still good to save with.
+    let bytes = fs::read(store.path()).unwrap();
+    assert!(converted.revision == store.load().unwrap().revision);
+    assert_eq!(fs::read(store.path()).unwrap(), bytes);
+    store.save(&profile("third"), &converted.revision).unwrap();
+    assert_eq!(leaks(), [false; 4]);
+    let saved = store.load().unwrap();
+    assert_eq!(saved.accounts.len(), 3);
+    assert_eq!(saved.accounts[1].access_token, "FAKE-TOKEN");
+    assert_eq!(
+        saved.accounts[1].refresh_token.as_deref(),
+        Some("FAKE-REFRESH")
+    );
+    assert_eq!(
+        fs::read_dir(root.path()).unwrap().count(),
+        2,
+        "only the accounts and their lock: no copy is left behind"
+    );
+}
+#[test]
+fn accounts_encrypted_elsewhere_read_signed_out_and_allow_signing_in_again() {
+    let root = tempfile::tempdir().unwrap();
+    let store = AccountStore::new(LauncherPaths::new(root.path()));
+    for original in [
+        br#"{"windows_protected":"AQAAANCMnd8BFdERjHoAwE/Cl+s="}"#.as_slice(),
+        br#"{"windows_protected":"not base64"}"#,
+    ] {
+        fs::write(store.path(), original).unwrap();
+        let snapshot = store.load().unwrap();
+        assert!(snapshot.profile.is_none() && snapshot.accounts.is_empty());
+        assert_eq!(fs::read(store.path()).unwrap(), original);
+        store.save(&profile("first"), &snapshot.revision).unwrap();
+        assert_eq!(store.load().unwrap().profile.unwrap().uuid, "first");
     }
 }
 #[test]

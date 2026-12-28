@@ -10,12 +10,13 @@ use windows::Win32::{
         },
         Direct3D11::{
             D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_CREATE_DEVICE_DEBUG,
+            D3D11_CREATE_DEVICE_PREVENT_INTERNAL_THREADING_OPTIMIZATIONS,
             D3D11_FEATURE_D3D10_X_HARDWARE_OPTIONS, D3D11_FEATURE_DATA_D3D10_X_HARDWARE_OPTIONS,
             D3D11_SDK_VERSION, D3D11CreateDevice, ID3D11Device, ID3D11DeviceContext,
         },
         Dxgi::{
             CreateDXGIFactory2, DXGI_ADAPTER_FLAG_SOFTWARE, DXGI_CREATE_FACTORY_DEBUG,
-            DXGI_CREATE_FACTORY_FLAGS, IDXGIAdapter1, IDXGIFactory6,
+            DXGI_CREATE_FACTORY_FLAGS, IDXGIAdapter1, IDXGIDevice, IDXGIFactory6,
         },
     },
 };
@@ -153,7 +154,9 @@ fn get_adapter(
     let choice = renderer_choice();
     if choice == "cpu" {
         // Back to the GPU if WARP cannot be created.
-        if let Some(found) = warp_device(dxgi_factory, debug_layer_available, "chosen in Settings").log_err() {
+        if let Some(found) =
+            warp_device(dxgi_factory, debug_layer_available, "chosen in Settings").log_err()
+        {
             return Ok(found);
         }
     }
@@ -189,14 +192,34 @@ fn get_adapter(
         .log_err()
         {
             if let Ok(desc) = unsafe { adapter.GetDesc1() } {
-                let name=String::from_utf16_lossy(&desc.Description);
-                log::info!("Selected GPU: {}; vendor_id=0x{:04x}; device_id=0x{:04x}",name.trim_matches(char::from(0)),desc.VendorId,desc.DeviceId);
+                let name = String::from_utf16_lossy(&desc.Description);
+                log::info!(
+                    "Selected GPU: {}; vendor_id=0x{:04x}; device_id=0x{:04x}",
+                    name.trim_matches(char::from(0)),
+                    desc.VendorId,
+                    desc.DeviceId
+                );
             }
             return Ok((adapter, device, context.unwrap(), feature_level));
         }
     }
 
     unreachable!()
+}
+
+/// Noxmera: whether the processor draws (WARP) instead of a GPU.
+pub(crate) fn is_software(adapter: &IDXGIAdapter1) -> bool {
+    unsafe { adapter.GetDesc1() }
+        .is_ok_and(|desc| desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0)
+}
+
+/// Noxmera: [`is_software`] for the adapter `device` was created on.
+pub(crate) fn is_software_device(device: &ID3D11Device) -> bool {
+    device
+        .cast::<IDXGIDevice>()
+        .and_then(|device| unsafe { device.GetAdapter() })
+        .and_then(|adapter| adapter.cast())
+        .is_ok_and(|adapter| is_software(&adapter))
 }
 
 #[inline]
@@ -207,11 +230,15 @@ fn get_device(
     debug_layer_available: bool,
 ) -> Result<ID3D11Device> {
     let mut device: Option<ID3D11Device> = None;
-    let device_flags = if debug_layer_available {
-        D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_DEBUG
-    } else {
-        D3D11_CREATE_DEVICE_BGRA_SUPPORT
-    };
+    let mut device_flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
+    if debug_layer_available {
+        device_flags |= D3D11_CREATE_DEVICE_DEBUG;
+    }
+    // Noxmera: without its worker threads (16 on NVIDIA) the driver takes ~2.4 MiB less,
+    // and frames cost the same. WARP draws with those threads: one would be 2–5× slower.
+    if !is_software(adapter) {
+        device_flags |= D3D11_CREATE_DEVICE_PREVENT_INTERNAL_THREADING_OPTIMIZATIONS;
+    }
     unsafe {
         D3D11CreateDevice(
             adapter,

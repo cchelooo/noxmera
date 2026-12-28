@@ -1,3 +1,4 @@
+//! Settings → Appearance: editing, naming, importing and exporting color themes.
 use super::*;
 use theme::{
     NamedTheme, Palette,

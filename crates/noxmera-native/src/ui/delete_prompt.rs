@@ -5,15 +5,9 @@ use gpui::{App, PromptLevel, Window};
 /// Answer index of the "Delete" button.
 pub(crate) const DELETE: usize = 1;
 
-/// Asks to delete `count` items (or the one named `name`). Resolves to
-/// `Ok(DELETE)` when the user confirms.
-pub(crate) fn confirm(
-    window: &mut Window,
-    name: Option<&str>,
-    count: usize,
-    cx: &mut App,
-) -> futures::channel::oneshot::Receiver<usize> {
-    let title = match name {
+/// The question itself, for `count` items or the one named `name`.
+pub(crate) fn title(name: Option<&str>, count: usize, cx: &App) -> String {
+    match name {
         Some(name) => crate::i18n::localized_format!(
             cx,
             "Delete “{name}”?",
@@ -26,11 +20,23 @@ pub(crate) fn confirm(
             "¿Eliminar {count} elemento(s)?",
             count = count
         ),
-    };
+    }
+}
+
+/// Asks to delete `count` items (or the one named `name`). Resolves to
+/// `Ok(DELETE)` when the user confirms.
+pub(crate) fn confirm(
+    window: &mut Window,
+    name: Option<&str>,
+    count: usize,
+    cx: &mut App,
+) -> futures::channel::oneshot::Receiver<usize> {
+    let title = title(name, count, cx);
     let detail = crate::i18n::localized_format!(
         cx,
-        "They will be moved to the Recycle Bin.",
-        "Se moverán a la papelera de reciclaje."
+        "They will be moved to the {trash}.",
+        "Se moverán a la {trash}.",
+        trash = crate::platform::trash(cx)
     );
     window.prompt(
         PromptLevel::Warning,

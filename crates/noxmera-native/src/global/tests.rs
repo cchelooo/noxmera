@@ -232,15 +232,24 @@ fn a_clock_two_minutes_off_explains_how_to_fix_it(cx: &mut gpui::TestAppContext)
         assert_eq!(clock_warning(Some(119), cx), None);
         assert_eq!(clock_warning(Some(-119), cx), None);
         cx.global_mut::<theme::Theme>().language = theme::Language::English;
+        let behind = clock_warning(Some(100 * 60 + 20), cx).unwrap();
+        assert!(behind.starts_with("Your computer's clock is 100 min behind. Turn on "));
         assert_eq!(
-            clock_warning(Some(100 * 60 + 20), cx).as_deref(),
-            Some(
-                "Your computer's clock is 100 min behind. Turn on \"Set time automatically\" in Windows Settings → Time & language."
-            )
+            behind.contains("Windows Settings"),
+            cfg!(target_os = "windows"),
+            "{behind}"
         );
-        assert!(clock_warning(Some(-180), cx).unwrap().contains("3 min ahead"));
+        assert!(
+            clock_warning(Some(-180), cx)
+                .unwrap()
+                .contains("3 min ahead")
+        );
         cx.global_mut::<theme::Theme>().language = theme::Language::Spanish;
-        assert!(clock_warning(Some(150), cx).unwrap().starts_with("El reloj de tu PC va 3 min atrasado"));
+        assert!(
+            clock_warning(Some(150), cx)
+                .unwrap()
+                .starts_with("El reloj de tu PC va 3 min atrasado")
+        );
     });
 }
 

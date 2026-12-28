@@ -5,15 +5,18 @@ use super::*;
 use noxmera_core::search::Query;
 use std::collections::HashMap;
 
-/// A file change waiting for the "Minecraft is running" confirmation.
+/// A file change; some wait for an answer first (`question`).
 pub(super) enum LiveChange {
-    Status { names: Vec<String>, enabled: bool },
+    Status {
+        names: Vec<String>,
+        enabled: bool,
+    },
     Add(Vec<std::path::PathBuf>),
-    Remove(Vec<String>),
-}
-pub(super) struct StatusWarning {
-    pub(super) change: LiveChange,
-    pub(super) hide: bool,
+    /// `disable` are the mods that would not load without `names`.
+    Remove {
+        names: Vec<String>,
+        disable: Vec<String>,
+    },
 }
 struct Rename {
     from: String,
@@ -31,25 +34,25 @@ impl ModManager {
         self.request_change(LiveChange::Status { names, enabled }, cx);
     }
 
-    /// Runs `change`, first asking when Minecraft is open and the change
-    /// touches mods. Preparation or another operation still blocks it.
+    /// Runs `change`, first asking when Minecraft is open and the change touches mods, or
+    /// when others need the ones that leave. Preparation or another operation still
+    /// blocks it.
     pub(super) fn request_change(&mut self, change: LiveChange, cx: &mut Context<Self>) {
         if !self.can_change_files() {
             return;
         }
-        let running = self.game_running();
-        if running && self.warns_live_changes(cx) {
-            self.status_warning = Some(StatusWarning {
-                change,
-                hide: false,
-            });
-            cx.notify();
-            return;
+        let leaving = !matches!(
+            change,
+            LiveChange::Add(_) | LiveChange::Status { enabled: true, .. }
+        );
+        if leaving && self.store.kind() == ContentKind::Mod {
+            self.look_ahead(change, Self::ask_or_run, cx);
+        } else {
+            self.ask_or_run(change, Default::default(), cx);
         }
-        self.run_change(change, running, false, cx);
     }
 
-    fn run_change(
+    pub(super) fn run_change(
         &mut self,
         change: LiveChange,
         allow_running: bool,
@@ -70,8 +73,8 @@ impl ModManager {
                     cx,
                 )
             }
-            LiveChange::Remove(names) => self.mutate(
-                move |store| store.remove(&names),
+            LiveChange::Remove { names, disable } => self.mutate(
+                move |store| store.remove_and_disable(&names, &disable),
                 |_, (), _| {},
                 allow_running,
                 hide_warning,
@@ -99,57 +102,11 @@ impl ModManager {
     /// file operation runs.
     pub(super) fn can_change_files(&self) -> bool {
         !self.busy
-            && self.status_warning.is_none()
+            && self.question.is_none()
             && matches!(
                 self.game.state(&self.name),
                 None | Some(noxmera_core::game::GameState::Running { .. })
             )
-    }
-
-    pub(super) fn confirm_status_warning(&mut self, cx: &mut Context<Self>) {
-        let Some(warning) = self.status_warning.take() else {
-            return;
-        };
-        if self.can_change_files() {
-            self.run_change(warning.change, true, warning.hide, cx);
-        }
-        cx.notify();
-    }
-
-    pub(super) fn render_status_warning(
-        &self,
-        cx: &mut Context<Self>,
-    ) -> Option<gpui::Stateful<gpui::Div>> {
-        let warning = self.status_warning.as_ref()?;
-        let p = theme::palette(cx);
-        let removal = match &warning.change {
-            LiveChange::Remove(names) => Some(crate::i18n::localized_format!(
-                cx,
-                "{} file(s) will be moved to the Recycle Bin.",
-                "Se moverán {} archivo(s) a la papelera de reciclaje.",
-                names.len()
-            )),
-            _ => None,
-        };
-        let confirm = if removal.is_some() {
-            crate::i18n::text(cx, "Eliminar")
-        } else {
-            crate::i18n::localized_format!(cx, "Continue", "Continuar").into()
-        };
-        Some(crate::ui::panels::modal_blocker(|_, _, _| {}, cx)
-            .bg(crate::ui::panels::modal_scrim()).flex().items_center().justify_center().p_4()
-            .child(div().max_w(px(500.)).w_full().p_4().bg(rgb(p.panel)).border_1().border_color(rgb(p.border))
-                .flex().flex_col().gap_3()
-                .child(crate::i18n::localized_format!(cx, "Minecraft is running", "Minecraft está abierto"))
-                .children(removal)
-                .child(crate::i18n::localized_format!(cx,
-                    "Changing files while Minecraft is running may cause errors or crashes. Mods already loaded stay active until you restart the game. Continue?",
-                    "Cambiar archivos con Minecraft abierto puede causar errores o cierres inesperados. Los mods ya cargados siguen activos hasta reiniciar el juego. ¿Continuar?"))
-                .child(crate::ui::button::checkbox("status-warning-hide", crate::i18n::localized_format!(cx, "Don't show again", "No volver a mostrar"), warning.hide, false,
-                    |this: &mut Self, _, cx| { if let Some(warning) = &mut this.status_warning { warning.hide = !warning.hide; } cx.notify(); }, cx).debug_selector(|| "status-warning-hide".into()))
-                .child(div().flex().justify_end().gap_2()
-                    .child(button("status-warning-cancel", crate::i18n::text(cx, "Cancelar"), false, |this: &mut Self, _, cx| { this.status_warning = None; cx.notify(); }, cx).debug_selector(|| "status-warning-cancel".into()))
-                    .child(button("status-warning-confirm", confirm, false, |this: &mut Self, _, cx| this.confirm_status_warning(cx), cx).debug_selector(|| "status-warning-confirm".into())))))
     }
 
     /// Persists "Don't show again" from the background job of the change.

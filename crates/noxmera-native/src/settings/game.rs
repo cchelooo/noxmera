@@ -3,6 +3,8 @@ use super::*;
 use crate::ui::panels as form;
 use gpui::Stateful;
 
+/// In this order everywhere: width, height, initial and maximum memory, Java arguments and
+/// Java executable.
 pub(super) fn inputs(
     draft: &LauncherSettings,
     cx: &mut Context<Settings>,
@@ -39,6 +41,8 @@ pub(super) fn inputs(
         cx.new(|cx| {
             let mut input = TextInput::new(crate::i18n::text(cx, label), limit, cx);
             if label == "Java executable" {
+                // Keeps the Java written here from being deleted before it is saved.
+                // Only while the box is checked.
                 let protection = noxmera_core::java::DraftProtection::default();
                 input.observe_value(move |value| protection.set(value));
                 input.enable_value_observer(draft.java.executable.is_some());
@@ -255,9 +259,21 @@ impl Settings {
                 |s| s.minecraft.always_hours = !s.minecraft.always_hours,
                 cx,
             ));
-        div().flex().flex_col().gap_4().w_full().min_w_0()
-            .child(form::note(tr(cx,"Defaults for instances without custom settings. Changes take effect on the next launch.","Valores para instancias sin ajustes personalizados. Se aplican al siguiente lanzamiento."),cx))
-            .child(window).child(console).child(time)
+        let note = tr(
+            cx,
+            "Defaults for instances without custom settings. Changes take effect on the next launch.",
+            "Valores para instancias sin ajustes personalizados. Se aplican al siguiente lanzamiento.",
+        );
+        div()
+            .flex()
+            .flex_col()
+            .gap_4()
+            .w_full()
+            .min_w_0()
+            .child(form::note(note, cx))
+            .child(window)
+            .child(console)
+            .child(time)
     }
     pub(super) fn java(&self, cx: &mut Context<Self>) -> Div {
         let custom = self.draft.java.executable.is_some();
@@ -290,7 +306,14 @@ impl Settings {
                     cx,
                 ));
         } else {
-            java = java.child(form::note(tr(cx,"Automatically selects an installed Java matching the Minecraft version and architecture.","Selecciona automáticamente un Java instalado compatible con la versión y arquitectura de Minecraft."),cx));
+            java = java.child(form::note(
+                tr(
+                    cx,
+                    "Automatically selects an installed Java matching the Minecraft version and architecture.",
+                    "Selecciona automáticamente un Java instalado compatible con la versión y arquitectura de Minecraft.",
+                ),
+                cx,
+            ));
         }
         let mut memory = form::card(tr(cx, "Memory", "Memoria"), div(), cx);
         for (index, label) in [
@@ -353,12 +376,29 @@ impl Settings {
             ),
             cx,
         ));
-        let args = form::card(tr(cx,"Java arguments","Argumentos de Java"),div(),cx)
-            .child(form::field(&self.game_inputs[4],!self.busy,cx).w_full())
-            .child(form::note(tr(cx,"Extra JVM options. Quote arguments containing spaces; configure -Xms/-Xmx above.","Opciones JVM adicionales. Usa comillas para argumentos con espacios; configura -Xms/-Xmx arriba."),cx));
-        div().flex().flex_col().gap_4().w_full().min_w_0()
-            .child(form::note(tr(cx,"Instance Java, memory and argument overrides take priority over these defaults.","Los ajustes propios de Java, memoria y argumentos de cada instancia tienen prioridad."),cx))
-            .child(java).child(memory).child(args)
+        let args_note = tr(
+            cx,
+            "Extra JVM options. Quote arguments containing spaces; configure -Xms/-Xmx above.",
+            "Opciones JVM adicionales. Usa comillas para argumentos con espacios; configura -Xms/-Xmx arriba.",
+        );
+        let args = form::card(tr(cx, "Java arguments", "Argumentos de Java"), div(), cx)
+            .child(form::field(&self.game_inputs[4], !self.busy, cx).w_full())
+            .child(form::note(args_note, cx));
+        let note = tr(
+            cx,
+            "Instance Java, memory and argument overrides take priority over these defaults.",
+            "Los ajustes propios de Java, memoria y argumentos de cada instancia tienen prioridad.",
+        );
+        div()
+            .flex()
+            .flex_col()
+            .gap_4()
+            .w_full()
+            .min_w_0()
+            .child(form::note(note, cx))
+            .child(java)
+            .child(memory)
+            .child(args)
     }
     fn change_memory(&mut self, index: usize, up: bool, cx: &mut Context<Self>) {
         let current = self.game_inputs[index]

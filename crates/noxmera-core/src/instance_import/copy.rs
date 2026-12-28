@@ -1,3 +1,5 @@
+//! Copies an instance from another launcher, or duplicates one of ours. Files go to a temporary
+//! folder first, so what is published is always a complete copy.
 use super::{DetectedInstance, is_link, read_instance, regular_dir};
 use crate::{Instance, InstanceStore};
 use std::{
@@ -199,7 +201,6 @@ fn copy_files(
             let (large, small, next_large, next_small, stop) =
                 (&large, &small, &next_large, &next_small, &stop);
             scope.spawn(move || {
-                // Bounded heap buffer per worker: fewer read/write calls.
                 let mut buffer = vec![0u8; 1024 * 1024];
                 loop {
                     if stop.load(Ordering::Relaxed) || cancel.load(Ordering::Relaxed) {
@@ -361,9 +362,8 @@ impl FileTimings {
     }
 }
 
-/// Same checks as the sequential copy: metadata before/after, exact size,
-/// `create_new` destination and cancellation between reads. Timings record
-/// attempted operations too, before an IO error is propagated.
+/// Copies one file, checking before and after that the original is still the one that was
+/// listed. The times include the operation that failed, if any.
 fn copy_one<'a>(
     source: &Path,
     staged: &Path,

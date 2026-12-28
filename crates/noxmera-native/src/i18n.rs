@@ -798,7 +798,8 @@ fn message_table() -> &'static MessageTable {
     })
 }
 
-fn message_for(english: bool, text: &str) -> String {
+/// [`message`] without an app, for the update helper.
+pub fn message_for(english: bool, text: &str) -> String {
     translate_message(message_table(), usize::from(!english), text, 0)
         .unwrap_or_else(|| text.to_owned())
 }
@@ -959,8 +960,8 @@ fn catalog_error_for(english: bool, error: &str) -> String {
         ("Plan de instalación inválido", "Invalid installation plan"),
         ("La instancia cambió", "The instance changed"),
         (
-            "Los mods de la instancia cambiaron. Revisa la optimización de nuevo.",
-            "The instance's mods changed. Review the optimization again.",
+            "Los mods de la instancia cambiaron. Revisa los cambios de nuevo.",
+            "The instance's mods changed. Review the changes again.",
         ),
         (
             "La selección supera 1 GiB de descargas. Instala menos mods a la vez",
@@ -977,6 +978,10 @@ fn catalog_error_for(english: bool, error: &str) -> String {
         (
             "No se pudieron comprobar los mods instalados",
             "Could not check installed mods",
+        ),
+        (
+            "Cierra Minecraft para actualizar o reemplazar mods",
+            "Close Minecraft to update or replace mods",
         ),
     ] {
         if error == spanish {

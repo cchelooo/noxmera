@@ -1,5 +1,6 @@
 //! Legacy-compatible account persistence. Tokens never appear in Debug output.
 use crate::LauncherPaths;
+mod protect;
 mod time;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -9,6 +10,8 @@ use std::{
 };
 
 const MAX_ACCOUNT_BYTES: u64 = 512 * 1024;
+/// Encrypted accounts are stored in base64, a third larger.
+const MAX_FILE_BYTES: u64 = 2 * MAX_ACCOUNT_BYTES;
 /// Schema 3: tokens issued to Noxmera Launcher's own Microsoft client ID (1.1.0).
 /// Schema 2 and the single-profile legacy file hold tokens of the client ID used
 /// before, which Microsoft will not refresh for this one: they read as signed out.
@@ -123,14 +126,41 @@ impl AccountStore {
             Err(_) => return Err("No se pudieron leer las cuentas guardadas".into()),
         };
         let mut bytes = Vec::new();
-        file.take(MAX_ACCOUNT_BYTES + 1)
+        file.take(MAX_FILE_BYTES + 1)
             .read_to_end(&mut bytes)
             .map_err(|_| "No se pudieron leer las cuentas guardadas")?;
-        if bytes.len() as u64 > MAX_ACCOUNT_BYTES {
+        if bytes.len() as u64 > MAX_FILE_BYTES {
             return Err("Las cuentas guardadas superan el límite de 512 KiB".into());
         }
-        let value: serde_json::Value = serde_json::from_slice(&bytes)
-            .map_err(|_| "El archivo de cuenta guardada no tiene un formato válido")?;
+        let parse = |bytes: &[u8]| {
+            serde_json::from_slice::<serde_json::Value>(bytes)
+                .map_err(|_| "El archivo de cuenta guardada no tiene un formato válido")
+        };
+        let mut value = parse(&bytes)?;
+        let stored = protect::open(&value);
+        let encrypted = !matches!(stored, protect::Stored::Plain);
+        match stored {
+            protect::Stored::Plain => {}
+            protect::Stored::Opened(plain) => value = parse(&plain)?,
+            // Signed out rather than an error, so the user can sign in again. The file is
+            // left as it is until then: it still opens where it was saved.
+            protect::Stored::Unreadable => {
+                static LOGGED: std::sync::Once = std::sync::Once::new();
+                LOGGED.call_once(|| {
+                    log::warn!(
+                        "Saved accounts were encrypted by another user or computer; sign in again"
+                    );
+                });
+                return Ok(AccountSnapshot {
+                    profile: None,
+                    accounts: vec![],
+                    revision: AccountRevision {
+                        bytes: Some(bytes),
+                        generation,
+                    },
+                });
+            }
+        }
         // Accounts saved before 1.1.0 (schema 2, or the legacy single profile) were
         // signed in with another app's client ID: sign in again. The file is left as
         // it is until the next sign-in replaces it.
@@ -154,6 +184,21 @@ impl AccountStore {
         let vault = serde_json::from_value::<Vault>(value)
             .map_err(|_| "Formato de cuentas no compatible")?;
         vault.validate()?;
+        // Accounts saved before sessions were encrypted: encrypt them now, without signing
+        // anyone out. The accounts are the same, so the generation does not change.
+        if cfg!(windows) && !encrypted {
+            match self.stage(&vault).and_then(|(file, sealed)| {
+                file.persist(&path)
+                    .map_err(|_| "No se pudieron reemplazar las cuentas")?;
+                Ok(sealed)
+            }) {
+                Ok(sealed) => {
+                    bytes = sealed;
+                    log::info!("Saved accounts are now encrypted");
+                }
+                Err(error) => log::warn!("Saved accounts could not be encrypted: {error}"),
+            }
+        }
         let profile = vault
             .active
             .as_ref()
@@ -249,11 +294,6 @@ impl AccountStore {
     fn persist(&self, vault: &Vault, lock: &mut File) -> Result<AccountRevision, String> {
         vault.validate()?;
         reject_symlink(&self.path())?;
-        let bytes = serde_json::to_vec_pretty(vault)
-            .map_err(|_| "No se pudieron serializar las cuentas")?;
-        if bytes.len() as u64 > MAX_ACCOUNT_BYTES {
-            return Err("Las cuentas superan el límite de 512 KiB".into());
-        }
         if vault.accounts.is_empty() {
             bump_generation(lock)?;
             match fs::remove_file(self.path()) {
@@ -266,6 +306,24 @@ impl AccountStore {
                 generation: generation(lock)?,
             });
         }
+        let (temporary, bytes) = self.stage(vault)?;
+        bump_generation(lock)?;
+        temporary
+            .persist(self.path())
+            .map_err(|_| "No se pudieron reemplazar las cuentas")?;
+        Ok(AccountRevision {
+            bytes: Some(bytes),
+            generation: generation(lock)?,
+        })
+    }
+    /// The accounts file, encrypted and synced, ready to replace the saved one; and its bytes.
+    fn stage(&self, vault: &Vault) -> Result<(tempfile::NamedTempFile, Vec<u8>), String> {
+        let plain = serde_json::to_vec_pretty(vault)
+            .map_err(|_| "No se pudieron serializar las cuentas")?;
+        if plain.len() as u64 > MAX_ACCOUNT_BYTES {
+            return Err("Las cuentas superan el límite de 512 KiB".into());
+        }
+        let bytes = protect::seal(plain)?;
         let mut temporary = tempfile::NamedTempFile::new_in(self.paths.root())
             .map_err(|_| "No se pudo preparar el archivo de cuentas")?;
         #[cfg(unix)]
@@ -283,14 +341,7 @@ impl AccountStore {
             .as_file()
             .sync_all()
             .map_err(|_| "No se pudieron sincronizar las cuentas")?;
-        bump_generation(lock)?;
-        temporary
-            .persist(self.path())
-            .map_err(|_| "No se pudieron reemplazar las cuentas")?;
-        Ok(AccountRevision {
-            bytes: Some(bytes),
-            generation: generation(lock)?,
-        })
+        Ok((temporary, bytes))
     }
     fn check_revision(
         &self,
@@ -413,7 +464,7 @@ mod tests {
         let store = AccountStore::new(LauncherPaths::new(root.path()));
         fs::write(store.path(), b"FAKE-SECRET").unwrap();
         assert!(!store.load().err().unwrap().contains("FAKE-SECRET"));
-        fs::write(store.path(), vec![b'x'; MAX_ACCOUNT_BYTES as usize + 1]).unwrap();
+        fs::write(store.path(), vec![b'x'; MAX_FILE_BYTES as usize + 1]).unwrap();
         assert!(store.load().is_err());
     }
     #[cfg(unix)]

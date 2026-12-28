@@ -109,9 +109,17 @@ impl PackFile {
     }
 }
 
+/// What an instance keeps of the modpack it came from.
+pub(crate) const RECEIPT: &str = "noxmeraModpack";
+/// The version of the modpack, as its author writes it.
+pub(crate) fn version_name(instance: &Instance) -> Option<&str> {
+    let name = instance.extra.get(RECEIPT)?["packVersion"].as_str();
+    name.or(instance.modpack_version.as_deref())
+}
+
 /// Legacy modpack records without a successful installation must remain blocked.
 pub fn is_installed(instance: &Instance) -> bool {
-    let Some(receipt) = instance.extra.get("noxmeraModpack") else {
+    let Some(receipt) = instance.extra.get(RECEIPT) else {
         return false;
     };
     receipt["schema"] == 1

@@ -319,9 +319,10 @@ impl UpdateManager {
             return;
         };
         let version = prepared.update.manifest.version.clone();
+        let english = crate::i18n::is_english(cx);
         let work = cx
             .background_executor()
-            .spawn(async move { crate::updater_helper::prepare(prepared, mode) });
+            .spawn(async move { crate::updater_helper::prepare(prepared, mode, english) });
         self.task = Some(cx.spawn(async move |this, cx| {
             let result = work.await;
             let _ = this.update(cx, |this, cx| {

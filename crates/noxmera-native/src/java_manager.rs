@@ -831,7 +831,20 @@ impl JavaManager {
                 ));
         }
         if count == 0 {
-            return div().flex_1().min_h_0().p_4().child(form::note(if self.page==Page::Installed {tr(cx,"No matching Java installations found.","No se encontraron instalaciones Java.")} else {tr(cx,"No releases for this provider, version and architecture. Try another selection.","No hay versiones para esta combinación. Prueba otro proveedor, versión o arquitectura.")},cx));
+            let empty = if self.page == Page::Installed {
+                tr(
+                    cx,
+                    "No matching Java installations found.",
+                    "No se encontraron instalaciones Java.",
+                )
+            } else {
+                tr(
+                    cx,
+                    "No releases for this provider, version and architecture. Try another selection.",
+                    "No hay versiones para esta combinación. Prueba otro proveedor, versión o arquitectura.",
+                )
+            };
+            return div().flex_1().min_h_0().p_4().child(form::note(empty, cx));
         }
         div()
             .flex_1()

@@ -193,8 +193,8 @@ impl ModBrowser {
             let prompt = window.update(cx, |_, window, cx| {
                 window.prompt(gpui::PromptLevel::Warning, &message,
                     Some(&crate::i18n::localized_format!(cx,
-                        "You can review the selected version before installing. No files are changed yet.",
-                        "Podrás revisar la versión seleccionada antes de instalar. Todavía no se cambia ningún archivo.")),
+                        "Another version replaces the one you have. You can review it before installing; no files are changed yet.",
+                        "Si es otra versión, reemplazará a la que tienes. Podrás revisarla antes de instalar; todavía no se cambia ningún archivo.")),
                     &[crate::i18n::localized_format!(cx, "Cancel", "Cancelar").as_ref(),
                       crate::i18n::localized_format!(cx, "Select anyway", "Seleccionar igualmente").as_ref()], cx)
             });

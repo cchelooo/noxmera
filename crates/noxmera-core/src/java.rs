@@ -401,13 +401,13 @@ async fn install_inner(
     control.check()?;
     let reporter = Reporter::new(progress);
     reporter.phase(JavaPhase::Resolving, "", package.size);
-    let details: Response<PackageInfo> = tokio::select! {
-        biased;
-        _ = control.cancelled() => return Err(crate::mod_catalog::DOWNLOAD_ABORTED.into()),
-        result = crate::network::json(crate::network::client()
-            .get(format!("https://api.foojay.io/disco/v3.0/ids/{}",package.id))
-            .timeout(Duration::from_secs(30))) => result?,
-    };
+    let request = crate::network::client()
+        .get(format!(
+            "https://api.foojay.io/disco/v3.0/ids/{}",
+            package.id
+        ))
+        .timeout(Duration::from_secs(30));
+    let details: Response<PackageInfo> = control.run(crate::network::json(request)).await??;
     let mut info = details
         .result
         .into_iter()
@@ -416,11 +416,12 @@ async fn install_inner(
     validate_provider_url(&info.direct_download_uri, &package.distribution)?;
     if info.checksum.is_empty() {
         validate_provider_url(&info.checksum_uri, &package.distribution)?;
-        let bytes = tokio::select! {
-            biased;
-            _ = control.cancelled() => return Err(crate::mod_catalog::DOWNLOAD_ABORTED.into()),
-            result = crate::network::response_bytes(crate::network::client().get(&info.checksum_uri).timeout(Duration::from_secs(30)),4096) => result?,
-        };
+        let request = crate::network::client()
+            .get(&info.checksum_uri)
+            .timeout(Duration::from_secs(30));
+        let bytes = control
+            .run(crate::network::response_bytes(request, 4096))
+            .await??;
         info.checksum = std::str::from_utf8(&bytes)
             .map_err(|_| "Checksum Java inválido")?
             .split_whitespace()
@@ -507,16 +508,16 @@ async fn download(
     reporter: &Reporter,
 ) -> Result<(), String> {
     control.check()?;
-    let _slot = tokio::select! {
-        biased;
-        _ = control.cancelled() => return Err(crate::mod_catalog::DOWNLOAD_ABORTED.into()),
-        slot = crate::network::transfer_slot() => slot,
-    };
-    let mut response = tokio::select! {
-        biased;
-        _ = control.cancelled() => return Err(crate::mod_catalog::DOWNLOAD_ABORTED.into()),
-        response = crate::network::client().get(&info.direct_download_uri).timeout(crate::network::TRANSFER).send() => response.map_err(|e|e.to_string())?.error_for_status().map_err(|e|e.to_string())?,
-    };
+    let _slot = control.run(crate::network::transfer_slot()).await?;
+    let request = crate::network::client()
+        .get(&info.direct_download_uri)
+        .timeout(crate::network::TRANSFER)
+        .send();
+    let mut response = control
+        .run(request)
+        .await?
+        .and_then(reqwest::Response::error_for_status)
+        .map_err(|error| error.to_string())?;
     let mut file = tokio::fs::File::create(destination)
         .await
         .map_err(|error| error.to_string())?;
@@ -524,12 +525,10 @@ async fn download(
     let mut sha1 = Sha1::new();
     let mut sha256 = Sha256::new();
     loop {
-        let chunk = tokio::select! {
-            biased;
-            _ = control.cancelled() => return Err(crate::mod_catalog::DOWNLOAD_ABORTED.into()),
-            chunk = crate::network::next_chunk(&mut response) => chunk?,
-        };
-        let Some(chunk) = chunk else {
+        let Some(chunk) = control
+            .run(crate::network::next_chunk(&mut response))
+            .await??
+        else {
             break;
         };
         size += chunk.len() as u64;

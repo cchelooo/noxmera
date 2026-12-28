@@ -120,31 +120,106 @@ impl GlobalPanel {
         let target = menu.target.clone();
         let administrator = self.is_administrator(cx);
         let disconnect = self.catalog_disconnect(&target, cx);
-        Some(deferred(anchored().anchor(Anchor::TopLeft).position(menu.position)
-            .snap_to_window_with_margin(px(8.)).child(div().id("global-context-menu")
-                .debug_selector(|| "global-context-menu".into())
-                .role(gpui::Role::Menu).aria_label(tr(cx,"Global instance actions","Acciones de instancia Global"))
-                .track_focus(&self.menu_focus).occlude().w(px(260.)).p_1().border_1()
-                .border_color(rgb(p.border)).bg(rgb(p.elevated)).flex().flex_col()
-                .on_mouse_down_out(cx.listener(|this, _, _, cx| this.close_catalog_menu(cx)))
-                .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, _, cx| {
-                    if event.keystroke.key == "escape" { this.close_catalog_menu(cx); cx.stop_propagation(); }
-                }))
-                .child(button("global-context-hide", if hidden { tr(cx,"Show instance","Mostrar instancia") } else { tr(cx,"Hide on this device","Ocultar en este dispositivo") },
-                    self.busy, move |this: &mut Self, _, cx| this.set_hidden(id.clone(), !hidden, cx), cx).debug_selector(|| "global-context-hide".into()).w_full().border_0())
-                .when_some(disconnect, |view,target| view.child(button("global-context-disconnect",target.label(crate::i18n::is_english(cx)),self.busy,
-                    move |this: &mut Self,_,cx| {this.close_catalog_menu(cx);this.request(Action::Disconnect(target.clone()),cx);},cx)
-                    .debug_selector(|| "global-context-disconnect".into()).w_full().border_0()))
-                .when(administrator, |view| view.child(button("global-context-delete", tr(cx,"Delete from Global","Eliminar de Global"),
+        let hide = button(
+            "global-context-hide",
+            if hidden {
+                tr(cx, "Show instance", "Mostrar instancia")
+            } else {
+                tr(cx, "Hide on this device", "Ocultar en este dispositivo")
+            },
+            self.busy,
+            move |this: &mut Self, _, cx| this.set_hidden(id.clone(), !hidden, cx),
+            cx,
+        )
+        .debug_selector(|| "global-context-hide".into())
+        .w_full()
+        .border_0();
+        let mut items = div()
+            .id("global-context-menu")
+            .debug_selector(|| "global-context-menu".into())
+            .role(gpui::Role::Menu)
+            .aria_label(tr(
+                cx,
+                "Global instance actions",
+                "Acciones de instancia Global",
+            ))
+            .track_focus(&self.menu_focus)
+            .occlude()
+            .w(px(260.))
+            .p_1()
+            .border_1()
+            .border_color(rgb(p.border))
+            .bg(rgb(p.elevated))
+            .flex()
+            .flex_col()
+            .on_mouse_down_out(cx.listener(|this, _, _, cx| this.close_catalog_menu(cx)))
+            .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, _, cx| {
+                if event.keystroke.key == "escape" {
+                    this.close_catalog_menu(cx);
+                    cx.stop_propagation();
+                }
+            }))
+            .child(hide);
+        if let Some(target) = disconnect {
+            let label = target.label(crate::i18n::is_english(cx));
+            items = items.child(
+                button(
+                    "global-context-disconnect",
+                    label,
+                    self.busy,
+                    move |this: &mut Self, _, cx| {
+                        this.close_catalog_menu(cx);
+                        this.request(Action::Disconnect(target.clone()), cx);
+                    },
+                    cx,
+                )
+                .debug_selector(|| "global-context-disconnect".into())
+                .w_full()
+                .border_0(),
+            );
+        }
+        if administrator {
+            items = items.child(
+                button(
+                    "global-context-delete",
+                    tr(cx, "Delete from Global", "Eliminar de Global"),
                     self.busy || !self.data.can_retire,
                     move |this: &mut Self, _, cx| {
                         if this.is_administrator(cx) && this.data.can_retire {
                             this.close_catalog_menu(cx);
                             this.request(Action::Retire(target.clone()), cx);
                         }
-                    }, cx).debug_selector(|| "global-context-delete".into()).w_full().border_0().text_color(rgb(p.danger)))
-                    .when(!self.data.can_retire, |view| view.child(div().p_2().text_size(crate::ui::typography::xs()).text_color(rgb(p.muted))
-                        .child(tr(cx,"Deletion requires the Global service update.","Eliminar requiere actualizar el servicio Global.")))))
-            )).priority(2))
+                    },
+                    cx,
+                )
+                .debug_selector(|| "global-context-delete".into())
+                .w_full()
+                .border_0()
+                .text_color(rgb(p.danger)),
+            );
+            if !self.data.can_retire {
+                items = items.child(
+                    div()
+                        .p_2()
+                        .text_size(crate::ui::typography::xs())
+                        .text_color(rgb(p.muted))
+                        .child(tr(
+                            cx,
+                            "Deletion requires the Global service update.",
+                            "Eliminar requiere actualizar el servicio Global.",
+                        )),
+                );
+            }
+        }
+        Some(
+            deferred(
+                anchored()
+                    .anchor(Anchor::TopLeft)
+                    .position(menu.position)
+                    .snap_to_window_with_margin(px(8.))
+                    .child(items),
+            )
+            .priority(2),
+        )
     }
 }

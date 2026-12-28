@@ -1,6 +1,9 @@
-//! Span edits for the small INI/CSS dialects used by the audited viewers.
+//! Reads the INI-like and CSS-like files of the recipe viewers as byte ranges, so a value
+//! can be replaced without touching comments, order or spacing. Anything it does not
+//! understand is an error, and then the file is left as it was.
 use std::{collections::BTreeMap, ops::Range};
 #[derive(Clone)]
+/// Where a setting is in the source: its value alone, and the whole declaration.
 pub(super) struct Entry {
     pub value: Range<usize>,
     pub declaration: Range<usize>,
@@ -8,6 +11,7 @@ pub(super) struct Entry {
 pub(super) struct Document {
     pub source: String,
     pub entries: BTreeMap<String, Vec<Entry>>,
+    /// Where a new setting goes in each group.
     blocks: BTreeMap<String, usize>,
     css: bool,
     options: bool,
@@ -15,6 +19,7 @@ pub(super) struct Document {
 fn invalid() -> String {
     "Invalid recipe-viewer configuration; original kept".into()
 }
+/// Skips spaces and comments.
 fn trivia(bytes: &[u8], cursor: &mut usize) -> Result<(), String> {
     loop {
         while *cursor < bytes.len() && bytes[*cursor].is_ascii_whitespace() {
@@ -34,6 +39,7 @@ fn trivia(bytes: &[u8], cursor: &mut usize) -> Result<(), String> {
         }
     }
 }
+/// Skips a quoted string; `cursor` is on its first quote.
 fn quoted(bytes: &[u8], cursor: &mut usize) -> Result<(), String> {
     let quote = bytes[*cursor];
     *cursor += 1;
@@ -49,6 +55,7 @@ fn quoted(bytes: &[u8], cursor: &mut usize) -> Result<(), String> {
     }
     Err(invalid())
 }
+/// Rejects unbalanced or absurdly nested JSON5 before handing it to a recursive parser.
 pub(super) fn bounded_json(source: &str) -> Result<(), String> {
     let b = source.as_bytes();
     let (mut p, mut depth) = (0, 0_u32);
