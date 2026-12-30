@@ -1,7 +1,8 @@
 //! One progress bar for every slow action. A known fraction fills the track and glides
 //! to each new value; an unknown amount slides a segment so the window never looks
 //! frozen. Both move at the display's refresh rate, like Skins, and only while the bar
-//! is on screen; GPUI honours the system's reduced motion.
+//! is on screen. With the system's animations off (`motion::refresh` tells GPUI) the
+//! segment stands still in the middle.
 use crate::theme;
 use gpui::{
     Animation, AnimationExt, App, Div, ElementId, Role, SharedString, Stateful, div, prelude::*,
@@ -73,6 +74,15 @@ pub fn bar(id: impl Into<SharedString>, fraction: Option<f32>, cx: &App) -> Stat
                 .aria_label(format!("{:.0}%", target * 100.))
                 .child(fill)
         }
+        None if cx.reduce_motion() => track.child(
+            div()
+                .absolute()
+                .top_0()
+                .h_full()
+                .left(relative((1. - SEGMENT) / 2.))
+                .w(relative(SEGMENT))
+                .bg(rgb(palette.action)),
+        ),
         None => track.child(
             div()
                 .absolute()

@@ -46,7 +46,41 @@ pub(super) struct Crash {
     fix: Option<Task<()>>,
     check: Option<Task<()>>,
 }
+/// What the notice says.
+#[derive(Clone)]
+pub(super) struct Told {
+    analysis: Analysis,
+    failed: bool,
+    downloads: Vec<Download>,
+    searching: bool,
+    details: Option<Arc<Details>>,
+    icons: HashMap<String, Arc<RenderImage>>,
+    status: Option<String>,
+}
 impl Crash {
+    /// Takes what the notice says and puts `told` in its place. Without a notice there is
+    /// nothing to take: all of it starts with the analysis (`analyze_exit`).
+    fn tell(&mut self, told: Option<Told>) -> Option<Told> {
+        let old = self.analysis.take().map(|analysis| Told {
+            analysis,
+            failed: std::mem::take(&mut self.failed),
+            downloads: std::mem::take(&mut self.downloads),
+            searching: std::mem::take(&mut self.searching),
+            details: self.details.take(),
+            icons: std::mem::take(&mut self.icons),
+            status: self.status.take(),
+        });
+        if let Some(told) = told {
+            self.analysis = Some(told.analysis);
+            self.failed = told.failed;
+            self.downloads = told.downloads;
+            self.searching = told.searching;
+            self.details = told.details;
+            self.icons = told.icons;
+            self.status = told.status;
+        }
+        old
+    }
     /// There is a notice on the console.
     pub(super) fn is_told(&self) -> bool {
         self.analysis.is_some()
@@ -608,8 +642,22 @@ impl InstanceEditor {
         )
         .debug_selector(|| "crash-assistant-fix".into())
     }
+    /// The notice as it comes and goes.
+    pub(super) fn crash_notice(
+        &mut self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui::AnyElement> {
+        let slot = crate::ui::closing::Slot {
+            swap: |this: &mut Self, told| this.crash.tell(told),
+            closing: |this| &mut this.crash_leaving,
+        };
+        crate::ui::closing::bar(self, "crash-notice", slot, 12., window, cx, |this, cx| {
+            this.crash_card(cx)
+        })
+    }
     /// The notice over the console: what happened, and one way out.
-    pub(super) fn crash_card(&self, cx: &mut Context<Self>) -> Option<gpui::Stateful<gpui::Div>> {
+    fn crash_card(&self, cx: &mut Context<Self>) -> Option<gpui::Stateful<gpui::Div>> {
         let analysis = self.crash.analysis.as_ref()?;
         let p = theme::palette(cx);
         let (failed, blocked) = (self.crash.failed, self.crash_blocked());

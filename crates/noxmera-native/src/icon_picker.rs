@@ -377,14 +377,13 @@ impl Render for IconPicker {
                                         .items_center()
                                         .gap_1()
                                         .border_1()
-                                        .border_color(rgb(if selected {
-                                            p.focus
-                                        } else {
-                                            p.border
-                                        }))
-                                        .bg(rgb(if selected { p.selection } else { p.panel }))
+                                        .map(|card| {
+                                            crate::ui::motion::card(card, &id, selected, p.panel, cx)
+                                        })
                                         .cursor_pointer()
-                                        .hover(|style| style.bg(rgb(p.hover)))
+                                        .map(|card| {
+                                            crate::ui::motion::lit(card, rgb(p.hover), cx)
+                                        })
                                         .on_click(cx.listener(
                                             move |this, event: &gpui::ClickEvent, _, cx| {
                                                 this.pick(

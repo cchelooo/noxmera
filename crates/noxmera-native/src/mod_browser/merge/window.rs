@@ -198,7 +198,17 @@ impl ModBrowser {
                 .map(view::compact_action),
             );
         }
-        body.child(actions)
-            .children(self.merge_conflicts_dialog(window, cx))
+        body.child(actions).children(crate::ui::closing::draw(
+            self,
+            crate::ui::closing::Slot {
+                swap: |this, open| {
+                    let session = this.merge.as_mut()?;
+                    std::mem::replace(&mut session.conflicts_open, open.is_some()).then_some(())
+                },
+                closing: |this| &mut this.conflicts_leaving,
+            },
+            cx,
+            |this, cx| this.merge_conflicts_dialog(window, cx),
+        ))
     }
 }

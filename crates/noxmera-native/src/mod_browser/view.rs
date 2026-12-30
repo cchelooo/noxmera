@@ -270,6 +270,7 @@ impl ModBrowser {
                                                     projects.contains(&row.project.id)
                                                 })
                                     });
+                                let check_key = row.project.id.clone();
                                 let check_label = row.project.title.clone();
                                 let mut icon = div()
                                     .size(px(40.))
@@ -280,13 +281,19 @@ impl ModBrowser {
                                     .flex()
                                     .items_center()
                                     .justify_center();
-                                icon = if let Some(image) = &row.image {
-                                    icon.child(img(image.clone()).size(px(40.)))
+                                let arrived = row.image.is_some();
+                                let logo = div().flex().child(if let Some(image) = &row.image {
+                                    img(image.clone()).size(px(40.)).into_any_element()
                                 } else {
-                                    icon.child(
-                                        row.project.title.chars().next().unwrap_or('?').to_string(),
-                                    )
-                                };
+                                    let letter = row.project.title.chars().next();
+                                    letter.unwrap_or('?').to_string().into_any_element()
+                                });
+                                icon = icon.child(crate::ui::motion::arrive(
+                                    format!("logo {}", row.project.id),
+                                    arrived,
+                                    logo,
+                                    cx,
+                                ));
                                 let backgrounds = if pack_installed {
                                     (p.action_bg, p.action_hover)
                                 } else if queued {
@@ -296,7 +303,7 @@ impl ModBrowser {
                                 } else {
                                     (p.elevated, p.hover)
                                 };
-                                crate::ui::button::control_with_colors(
+                                let view = crate::ui::button::control_with_colors(
                                     ("download-result", index),
                                     row.project.title.clone(),
                                     this.working,
@@ -319,11 +326,19 @@ impl ModBrowser {
                                 .rounded_none()
                                 .border_0()
                                 .border_b_1()
-                                .border_color(rgb(p.border))
-                                .when(pack_installed, |row| {
-                                    row.border_l_2().border_color(rgb(p.action))
+                                .map(|view| match pack_installed {
+                                    false => crate::ui::motion::underlined(
+                                        view,
+                                        &row.project.id,
+                                        selected,
+                                        cx,
+                                    ),
+                                    true => view.border_l_2().border_color(rgb(if selected {
+                                        p.focus
+                                    } else {
+                                        p.action
+                                    })),
                                 })
-                                .when(selected, |row| row.border_color(rgb(p.focus)))
                                 .tab_stop(false)
                                 .when(this.result_ring(index, window), |row| {
                                     row.border_1().border_color(rgb(p.focus))
@@ -373,19 +388,16 @@ impl ModBrowser {
                                             .size(px(18.))
                                             .p_0()
                                             .flex_shrink_0()
-                                            .rounded_none()
-                                            .border_1()
-                                            .border_color(rgb(if queued {
-                                                p.action
-                                            } else {
-                                                p.muted
-                                            }))
-                                            .text_color(rgb(p.action))
-                                            .flex()
-                                            .items_center()
-                                            .justify_center()
-                                            .text_size(crate::ui::typography::xs())
-                                            .child(if queued { "✓" } else { "" }),
+                                            .border_0()
+                                            .child(
+                                                crate::ui::tick::tick(
+                                                    check_key.clone(),
+                                                    queued,
+                                                    crate::ui::tick::Tone::Item,
+                                                )
+                                                .disabled(this.working)
+                                                .size(18.),
+                                            ),
                                         )
                                     },
                                 )
@@ -436,8 +448,8 @@ impl ModBrowser {
                                                 .text_ellipsis()
                                                 .child(row.project.summary.clone()),
                                         ),
-                                )
-                                .into_any_element()
+                                );
+                                this.arriving.place(&row.project.id, view)
                             })
                             .collect()
                     }),
@@ -632,7 +644,8 @@ impl ModBrowser {
                     .items_center()
                     .gap_2()
                     .flex_shrink_0()
-                    .child(
+                    .child(crate::ui::motion::appear(
+                        format!("project {}", project.id),
                         div()
                             .flex_1()
                             .min_w_0()
@@ -655,7 +668,8 @@ impl ModBrowser {
                                         self.provider.label()
                                     )),
                             ),
-                    )
+                        cx,
+                    ))
                     .child(
                         button(
                             "download-project",
@@ -686,7 +700,8 @@ impl ModBrowser {
             && !self.loading_details
             && self.shown_tab() == details::Tab::Mods
         {
-            return pane.child(self.mods_panel(cx));
+            let mods = self.mods_panel(cx);
+            return pane.child(self.tab_page(mods, cx));
         }
         let mut body = div()
             .id("download-readme")
@@ -805,13 +820,14 @@ impl ModBrowser {
                 "Selecciona un elemento para leer su descripción.",
             ));
         }
-        pane.child(body.with_tracked_scrollbars(&self.zones.readme))
+        pane.child(self.tab_page(body.with_tracked_scrollbars(&self.zones.readme), cx))
     }
 }
 
 impl Render for ModBrowser {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.query_changed(cx); // Also resumes a query typed while an installation was busy.
+        self.arriving.tick(window, cx);
         if self.explorer.is_some() {
             return self.render_explorer(window, cx).into_any_element();
         }
@@ -832,7 +848,7 @@ impl Render for ModBrowser {
             .flex_col()
             .gap_2()
             .p_4()
-            .bg(rgb(p.panel))
+            .bg(rgb(p.background))
             .font_family(crate::ui::typography::body(cx))
             .text_size(crate::ui::typography::text(
                 crate::ui::typography::COMPACT_SIZE,
@@ -909,18 +925,14 @@ impl Render for ModBrowser {
                     .flex_shrink_0()
                     .children([Provider::Modrinth, Provider::CurseForge].into_iter().map(
                         |provider| {
-                            button(
+                            crate::ui::button::choice(
                                 provider.label(),
                                 provider.label(),
                                 self.working,
+                                self.provider == provider,
                                 move |this, _, cx| this.provider(provider, cx),
                                 cx,
                             )
-                            .bg(rgb(if self.provider == provider {
-                                p.selection
-                            } else {
-                                p.panel
-                            }))
                         },
                     ));
             root = root.child(sidebar);
@@ -937,7 +949,8 @@ impl Render for ModBrowser {
         }
         root = root.children(self.render_pack_success(cx));
         if let Some(status) = &self.status {
-            root = root.child(
+            root = root.child(crate::ui::motion::notice(
+                status,
                 div()
                     .id("download-status")
                     .role(Role::Label)
@@ -945,7 +958,8 @@ impl Render for ModBrowser {
                     .text_size(crate::ui::typography::sm())
                     .text_color(rgb(if self.working { p.muted } else { p.warning }))
                     .child(crate::i18n::text(cx, status.as_str())),
-            );
+                cx,
+            ));
         }
         let footer = div().flex().items_center().gap_2().flex_shrink_0().child(
             div()

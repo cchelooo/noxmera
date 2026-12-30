@@ -1,14 +1,20 @@
 //! The list of changes to choose from before publishing to Global.
 use super::*;
+use crate::ui::sift::{Layout, View};
 use global::ChangeCategory;
 use std::collections::BTreeSet;
 
 /// Rows the change list shows before it scrolls on its own.
 const VISIBLE_CHANGE_ROWS: usize = 10;
+const CHANGE_ROW: f32 = 32.;
+/// How tall the list is with so many rows.
+fn changes_height(rows: usize) -> f32 {
+    rows.min(VISIBLE_CHANGE_ROWS) as f32 * CHANGE_ROW
+}
 
 /// One line of the grouped change list.
 #[derive(Clone, Copy)]
-enum Row {
+pub(super) enum Row {
     Group(ChangeCategory),
     Change(usize),
 }
@@ -221,6 +227,11 @@ impl GlobalPanel {
         // Past ten rows the list scrolls on its own: the wheel over it must not also
         // scroll the editor page behind (GPUI scrolls every container under the mouse).
         let overflowing = rows.len() > VISIBLE_CHANGE_ROWS;
+        let excluded = self.effective_exclusions();
+        let gone = self.changes_sift.gone(|row| {
+            let view = self.change_row(*row, 0, can_edit, &excluded, cx);
+            view.unwrap_or_else(|| div().into_any_element())
+        });
         view.child(
             div()
                 .id("global-publish-changes-area")
@@ -228,6 +239,9 @@ impl GlobalPanel {
                 .when(overflowing, |area| {
                     area.on_scroll(cx.listener(|_, _, _, cx| cx.stop_propagation()))
                 })
+                .relative()
+                .overflow_hidden()
+                .children(gone)
                 .child(self.change_list(rows.len(), can_edit, cx)),
         )
     }
@@ -242,177 +256,205 @@ impl GlobalPanel {
             "global-publish-changes",
             count,
             cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
-                let p = theme::palette(cx);
                 let excluded = this.effective_exclusions();
                 let rows = this.change_rows();
-                let editable = |this: &Self, key: &str| {
-                    !(this.busy || this.confirm.is_some() || !can_edit || this.change_locked(key))
-                };
                 range
-                    .filter_map(|position| match *rows.get(position)? {
-                        Row::Group(category) => {
-                            let keys: Vec<String> = this
-                                .data
-                                .changes
-                                .iter()
-                                .filter(|c| ChangeCategory::of(&c.key) == category)
-                                .map(|c| c.key.clone())
-                                .collect();
-                            let selected = keys.iter().filter(|k| !excluded.contains(*k)).count();
-                            let toggleable: Vec<String> =
-                                keys.iter().filter(|k| editable(this, k)).cloned().collect();
-                            let all = selected == keys.len();
-                            let collapsed = this.collapsed_categories.contains(&category);
-                            let label = format!(
-                                "{} | {selected}/{}",
-                                category_label(category, cx),
-                                keys.len()
-                            );
-                            Some(
-                                div()
-                                    .h(px(32.))
-                                    .w_full()
-                                    .flex()
-                                    .items_center()
-                                    .gap_2()
-                                    .child(
-                                        crate::ui::button::control(
-                                            ("global-change-group-fold", position),
-                                            if collapsed {
-                                                tr(cx, "Expand", "Desplegar")
-                                            } else {
-                                                tr(cx, "Collapse", "Plegar")
-                                            },
-                                            false,
-                                            move |this: &mut Self, _, cx| {
-                                                if !this.collapsed_categories.remove(&category) {
-                                                    this.collapsed_categories.insert(category);
-                                                }
-                                                cx.notify();
-                                            },
-                                            cx,
-                                        )
-                                        .debug_selector(move || {
-                                            format!("global-change-group-fold-{position}")
-                                        })
-                                        .p_0()
-                                        .w(px(26.))
-                                        .h(px(26.))
-                                        .flex_shrink_0()
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        // Drawn, not a font glyph (its size and baseline vary):
-                                        // down when open, pointing right when folded.
-                                        .child(
-                                            crate::assets::icon(
-                                                "icons/chevrondown.svg",
-                                                14.,
-                                                p.text,
-                                                cx,
-                                            )
-                                            .when(
-                                                collapsed,
-                                                |icon| {
-                                                    icon.with_transformation(
-                                                        gpui::Transformation::rotate(
-                                                            gpui::radians(
-                                                                -std::f32::consts::FRAC_PI_2,
-                                                            ),
-                                                        ),
-                                                    )
-                                                },
-                                            ),
-                                        ),
-                                    )
-                                    .child(
-                                        crate::ui::button::checkbox(
-                                            ("global-change-group", position),
-                                            label,
-                                            all,
-                                            toggleable.is_empty(),
-                                            move |this: &mut Self, _, cx| {
-                                                for key in &toggleable {
-                                                    this.set_change_checked(key, !all);
-                                                }
-                                                cx.notify();
-                                            },
-                                            cx,
-                                        )
-                                        .debug_selector(move || {
-                                            format!("global-change-group-{position}")
-                                        })
-                                        .flex_1()
-                                        .min_w_0()
-                                        .h(px(30.))
-                                        .font_weight(gpui::FontWeight::SEMIBOLD),
-                                    )
-                                    .into_any_element(),
-                            )
-                        }
-                        Row::Change(index) => {
-                            let change = this.data.changes.get(index)?;
-                            let (sign, status, color) = match change.kind {
-                                global::ChangeKind::Added => {
-                                    ("+", tr(cx, "Added", "Añadido"), p.action)
-                                }
-                                global::ChangeKind::Modified => {
-                                    ("~", tr(cx, "Modified", "Modificado"), p.text)
-                                }
-                                global::ChangeKind::Removed => {
-                                    ("−", tr(cx, "Removed", "Eliminado"), p.danger)
-                                }
-                            };
-                            let key = change.key.clone();
-                            let label = if key == "resourcepacks/order" {
-                                tr(
-                                    cx,
-                                    "Resource pack activation and order",
-                                    "Activación y orden de packs",
-                                )
-                            } else if key == global::LOADER {
-                                this.loader_change_label().unwrap_or_else(|| key.clone())
-                            } else {
-                                key.clone()
-                            };
-                            let checked = !excluded.contains(&key);
-                            let disabled = !editable(this, &key);
-                            Some(
-                                div()
-                                    .h(px(32.))
-                                    .w_full()
-                                    .flex()
-                                    .items_center()
-                                    .gap_2()
-                                    .pl(px(34.))
-                                    .child(div().w(px(18.)).text_color(rgb(color)).child(sign))
-                                    .child(
-                                        crate::ui::button::checkbox(
-                                            ("global-change", index),
-                                            format!("{status}: {label}"),
-                                            checked,
-                                            disabled,
-                                            move |this: &mut Self, _, cx| {
-                                                this.set_change_checked(&key, !checked);
-                                                cx.notify();
-                                            },
-                                            cx,
-                                        )
-                                        .debug_selector(move || format!("global-change-{index}"))
-                                        .flex_1()
-                                        .min_w_0()
-                                        .h(px(30.))
-                                        .overflow_hidden(),
-                                    )
-                                    .into_any_element(),
-                            )
-                        }
+                    .filter_map(|position| {
+                        let row = *rows.get(position)?;
+                        let view = this.change_row(row, position, can_edit, &excluded, cx)?;
+                        Some(this.changes_sift.place(&this.row_key(row), view))
                     })
                     .collect::<Vec<_>>()
             }),
         )
         .with_tracked_scrollbars(&self.changes_scroll)
-        .h(px((count.min(VISIBLE_CHANGE_ROWS) * 32) as f32))
+        .h(px(self.changes_height.1))
         .w_full()
+    }
+
+    /// A group's header or one of its changes; `None` if it is no longer there.
+    fn change_row(
+        &self,
+        row: Row,
+        position: usize,
+        can_edit: bool,
+        excluded: &BTreeSet<String>,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui::AnyElement> {
+        let p = theme::palette(cx);
+        let editable = |this: &Self, key: &str| {
+            !(this.busy || this.confirm.is_some() || !can_edit || this.change_locked(key))
+        };
+        match row {
+            Row::Group(category) => {
+                let keys: Vec<String> = self
+                    .data
+                    .changes
+                    .iter()
+                    .filter(|c| ChangeCategory::of(&c.key) == category)
+                    .map(|c| c.key.clone())
+                    .collect();
+                let selected = keys.iter().filter(|k| !excluded.contains(*k)).count();
+                let toggleable: Vec<String> =
+                    keys.iter().filter(|k| editable(self, k)).cloned().collect();
+                let all = selected == keys.len();
+                let collapsed = self.collapsed_categories.contains(&category);
+                let label = format!(
+                    "{} | {selected}/{}",
+                    category_label(category, cx),
+                    keys.len()
+                );
+                Some(
+                    div()
+                        .h(px(32.))
+                        .w_full()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .child(
+                            crate::ui::button::control(
+                                ("global-change-group-fold", position),
+                                if collapsed {
+                                    tr(cx, "Expand", "Desplegar")
+                                } else {
+                                    tr(cx, "Collapse", "Plegar")
+                                },
+                                false,
+                                move |this: &mut Self, _, cx| {
+                                    this.fold_changes(category, cx);
+                                    cx.notify();
+                                },
+                                cx,
+                            )
+                            .debug_selector(move || format!("global-change-group-fold-{position}"))
+                            .p_0()
+                            .w(px(26.))
+                            .h(px(26.))
+                            .flex_shrink_0()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            // Drawn, not a font glyph (its size and baseline vary):
+                            // down when open, pointing right when folded.
+                            .child(
+                                crate::assets::icon("icons/chevrondown.svg", 14., p.text, cx).when(
+                                    collapsed,
+                                    |icon| {
+                                        icon.with_transformation(gpui::Transformation::rotate(
+                                            gpui::radians(-std::f32::consts::FRAC_PI_2),
+                                        ))
+                                    },
+                                ),
+                            ),
+                        )
+                        .child(
+                            crate::ui::button::checkbox(
+                                ("global-change-group", position),
+                                label,
+                                all,
+                                toggleable.is_empty(),
+                                move |this: &mut Self, _, cx| {
+                                    for key in &toggleable {
+                                        this.set_change_checked(key, !all);
+                                    }
+                                    cx.notify();
+                                },
+                                cx,
+                            )
+                            .debug_selector(move || format!("global-change-group-{position}"))
+                            .flex_1()
+                            .min_w_0()
+                            .h(px(30.))
+                            .font_weight(gpui::FontWeight::SEMIBOLD),
+                        )
+                        .into_any_element(),
+                )
+            }
+            Row::Change(index) => {
+                let change = self.data.changes.get(index)?;
+                let (sign, status, color) = match change.kind {
+                    global::ChangeKind::Added => ("+", tr(cx, "Added", "Añadido"), p.action),
+                    global::ChangeKind::Modified => ("~", tr(cx, "Modified", "Modificado"), p.text),
+                    global::ChangeKind::Removed => ("−", tr(cx, "Removed", "Eliminado"), p.danger),
+                };
+                let key = change.key.clone();
+                let label = if key == "resourcepacks/order" {
+                    tr(
+                        cx,
+                        "Resource pack activation and order",
+                        "Activación y orden de packs",
+                    )
+                } else if key == global::LOADER {
+                    self.loader_change_label().unwrap_or_else(|| key.clone())
+                } else {
+                    key.clone()
+                };
+                let checked = !excluded.contains(&key);
+                let disabled = !editable(self, &key);
+                Some(
+                    div()
+                        .h(px(32.))
+                        .w_full()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .pl(px(34.))
+                        .child(div().w(px(18.)).text_color(rgb(color)).child(sign))
+                        .child(
+                            crate::ui::button::checkbox(
+                                gpui::ElementId::Name(format!("global-change-{key}").into()),
+                                format!("{status}: {label}"),
+                                checked,
+                                disabled,
+                                move |this: &mut Self, _, cx| {
+                                    this.set_change_checked(&key, !checked);
+                                    cx.notify();
+                                },
+                                cx,
+                            )
+                            .debug_selector(move || format!("global-change-{index}"))
+                            .flex_1()
+                            .min_w_0()
+                            .h(px(30.))
+                            .overflow_hidden(),
+                        )
+                        .into_any_element(),
+                )
+            }
+        }
+    }
+    fn row_key(&self, row: Row) -> String {
+        match row {
+            Row::Group(category) => format!("group {category:?}"),
+            Row::Change(index) => self
+                .data
+                .changes
+                .get(index)
+                .map(|change| change.key.clone())
+                .unwrap_or_default(),
+        }
+    }
+    fn keyed_rows(&self) -> impl Iterator<Item = (String, Row)> + '_ {
+        let rows = self.change_rows().into_iter();
+        rows.map(|row| (self.row_key(row), row))
+    }
+    /// Folds a group or opens it again: its changes go out and the rest closes the gap.
+    fn fold_changes(&mut self, category: ChangeCategory, cx: &mut Context<Self>) {
+        let was = View::of(&self.changes_scroll);
+        let old: Vec<_> = self.keyed_rows().collect();
+        if !self.collapsed_categories.remove(&category) {
+            self.collapsed_categories.insert(category);
+        }
+        let new: Vec<_> = self.keyed_rows().map(|(key, _)| key).collect();
+        let is = was.tall(changes_height(new.len()));
+        let layout = Layout::rows(CHANGE_ROW);
+        self.changes_sift.turn(layout, (was, old), (is, new), cx);
+    }
+    /// Moves what a fold left moving; once per frame.
+    pub(super) fn follow_changes(&mut self, window: &Window, cx: &mut Context<Self>) {
+        self.changes_sift.tick(window, cx);
+        let goal = changes_height(self.change_rows().len());
+        let (height, now) = &mut self.changes_height;
+        *now = height.follow(goal, window, cx);
     }
 }

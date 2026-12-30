@@ -895,10 +895,13 @@ impl JavaManager {
                                         this.release_selected == Some(row),
                                     )
                                 };
-                                button(
-                                    ("java-row", row),
+                                crate::ui::button::marked(
+                                    // By what it shows: its place changes with the search.
+                                    format!("java-row {detail}"),
                                     label.clone(),
                                     this.working || this.removing || this.downloader_open(),
+                                    selected,
+                                    (p.selection, p.panel),
                                     move |this, _, cx| {
                                         if this.page == Page::Installed {
                                             this.selected = Some(this.visible[row]);
@@ -916,7 +919,6 @@ impl JavaManager {
                                 .justify_center()
                                 .gap_1()
                                 .overflow_hidden()
-                                .bg(rgb(if selected { p.selection } else { p.panel }))
                                 .border_0()
                                 .border_b_1()
                                 .child(

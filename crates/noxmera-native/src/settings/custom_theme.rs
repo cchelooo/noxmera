@@ -5,6 +5,7 @@ use theme::{
     custom::{self, SaveResult},
 };
 
+#[derive(Clone)]
 pub(super) enum ThemeDialog {
     Name(Box<NameDialog>),
 }
@@ -17,12 +18,14 @@ impl ThemeDialog {
     }
 }
 
+#[derive(Clone)]
 enum NameAction {
     Save,
     Import,
     Rename(NamedTheme),
 }
 
+#[derive(Clone)]
 pub(super) struct NameDialog {
     action: NameAction,
     palette: Palette,
@@ -31,7 +34,7 @@ pub(super) struct NameDialog {
     existing: Option<NamedTheme>,
     /// Opened by Apply with Dark or Light edited: apply once saved (`true` closes).
     apply_after: Option<bool>,
-    _subscription: Subscription,
+    _subscription: std::rc::Rc<Subscription>,
 }
 impl Settings {
     pub(super) fn ensure_theme_editor(&mut self, cx: &mut Context<Self>) {
@@ -430,7 +433,7 @@ impl Settings {
             focus: cx.focus_handle(),
             existing: None,
             apply_after: None,
-            _subscription: subscription,
+            _subscription: subscription.into(),
         })));
         self.message = None;
         self.error = false;
@@ -556,7 +559,7 @@ impl Settings {
             }
         };
         // Focus enters the dialog on its first rendered frame. Tab stays in its group.
-        if !focus.contains_focused(window, cx) {
+        if !crate::ui::closing::closing() && !focus.contains_focused(window, cx) {
             if let ThemeDialog::Name(name) = dialog
                 && name.existing.is_none()
             {
@@ -612,9 +615,13 @@ impl Settings {
         }
         if self.error {
             panel = panel.children(self.message.clone().map(|message| {
-                div()
-                    .text_color(rgb(p.danger))
-                    .child(crate::i18n::shown(cx, &message))
+                crate::ui::motion::notice(
+                    &message,
+                    div()
+                        .text_color(rgb(p.danger))
+                        .child(crate::i18n::shown(cx, &message)),
+                    cx,
+                )
             }));
         }
         panel = panel.child(
@@ -644,17 +651,17 @@ impl Settings {
                 ),
         );
         Some(
-            gpui::deferred(
+            crate::ui::closing::deferred(
                 div()
                     .absolute()
                     .inset_0()
                     .occlude()
-                    .bg(crate::ui::panels::modal_scrim())
+                    .child(crate::ui::panels::modal_dim(cx))
                     .flex()
                     .items_center()
                     .justify_center()
                     .p_4()
-                    .child(panel)
+                    .child(crate::ui::motion::dialog(panel, cx))
                     .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .on_mouse_down(gpui::MouseButton::Right, |_, _, cx| cx.stop_propagation())
                     .on_scroll(|_, _, cx| cx.stop_propagation()),

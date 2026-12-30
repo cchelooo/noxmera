@@ -606,24 +606,28 @@ impl Render for Accounts {
         }
         view = view.child(controls);
         if let Some(message) = &self.message {
-            view = view.child(
+            view = view.child(crate::ui::motion::notice(
+                message,
                 div()
                     .id("account-status")
                     .role(Role::Label)
                     .aria_label(crate::i18n::text(cx, message.as_str()))
                     .text_color(rgb(palette.muted))
                     .child(crate::i18n::text(cx, message.as_str())),
-            );
+                cx,
+            ));
         }
         if let Some(error) = &self.error {
-            view = view.child(
+            view = view.child(crate::ui::motion::notice(
+                error,
                 div()
                     .id("account-error")
                     .role(Role::Label)
                     .aria_label(crate::i18n::text(cx, error.as_str()))
                     .text_color(rgb(palette.danger))
                     .child(crate::i18n::text(cx, error.as_str())),
-            );
+                cx,
+            ));
         }
         view
     }

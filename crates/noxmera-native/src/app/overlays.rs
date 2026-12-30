@@ -4,14 +4,14 @@ use super::*;
 impl Launcher {
     /// Ctrl+K over a dimmed window; a click outside closes it.
     pub(super) fn spotlight_overlay(&self, cx: &mut Context<Self>) -> Option<gpui::Deferred> {
-        self.spotlight.as_ref().map(|(spotlight, _)| {
-            gpui::deferred(
+        self.spotlight.as_ref().map(|spotlight| {
+            crate::ui::closing::deferred(
                 div()
                     .id("spotlight-backdrop")
                     .absolute()
                     .inset_0()
                     .occlude()
-                    .bg(crate::ui::panels::modal_scrim())
+                    .child(crate::ui::panels::modal_dim(cx))
                     .flex()
                     .justify_center()
                     .items_start()
@@ -22,39 +22,44 @@ impl Launcher {
                         cx.listener(|this, _, _, cx| {
                             // A click outside the box closes it.
                             this.spotlight = None;
+                            this.spotlight_subscription = None;
                             this.restore_focus = true;
                             cx.stop_propagation();
                             cx.notify();
                         }),
                     )
                     .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
-                    .child(
+                    .child(crate::ui::motion::dialog(
                         div()
                             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                             .child(spotlight.clone()),
-                    ),
+                        cx,
+                    )),
             )
             .priority(2)
         })
     }
 
     /// Export ZIP progress, blocking the window.
-    pub(super) fn export_overlay(&self) -> Option<gpui::Deferred> {
+    pub(super) fn export_overlay(&self, cx: &gpui::App) -> Option<gpui::Deferred> {
         self.exporting.as_ref().map(|panel| {
-            gpui::deferred(
+            crate::ui::closing::deferred(
                 div()
                     .id("export-backdrop")
                     .absolute()
                     .inset_0()
                     .occlude()
-                    .bg(crate::ui::panels::modal_scrim())
+                    .child(crate::ui::panels::modal_dim(cx))
                     .flex()
                     .items_center()
                     .justify_center()
                     .p_4()
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
-                    .child(panel.clone()),
+                    .child(crate::ui::motion::dialog(
+                        div().w_full().flex().justify_center().child(panel.clone()),
+                        cx,
+                    )),
             )
             .priority(3)
         })
@@ -67,13 +72,13 @@ impl Launcher {
         cx: &mut Context<Self>,
     ) -> Option<gpui::Deferred> {
         self.creation.as_ref().map(|creation| {
-            gpui::deferred(
+            crate::ui::closing::deferred(
                 div()
                     .id("create-backdrop")
                     .absolute()
                     .inset_0()
                     .occlude()
-                    .bg(crate::ui::panels::modal_scrim())
+                    .child(crate::ui::panels::modal_dim(cx))
                     .flex()
                     .items_center()
                     .justify_center()
@@ -87,7 +92,7 @@ impl Launcher {
                             cx.stop_propagation();
                         }
                     }))
-                    .child(
+                    .child(crate::ui::motion::dialog(
                         div()
                             .id("create-modal-scroll")
                             .role(Role::Dialog)
@@ -98,7 +103,8 @@ impl Launcher {
                             .overflow_y_scroll()
                             .with_scrollbars()
                             .child(creation.clone()),
-                    ),
+                        cx,
+                    )),
             )
             .priority(0)
         })

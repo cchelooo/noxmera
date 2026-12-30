@@ -123,6 +123,25 @@ impl Renderer {
         }
     }
 }
+/// Whether the interface moves (highlights that fade, menus and pages that slide in).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Animations {
+    /// Off when the system turns its own off, or when the processor draws the windows.
+    #[default]
+    Auto,
+    On,
+    Off,
+}
+impl Animations {
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::On => "on",
+            Self::Off => "off",
+        }
+    }
+}
 /// Frame caps offered in Settings → Advanced (0 = the screen's rate).
 pub const FRAME_CAPS: [u16; 8] = [15, 30, 45, 60, 90, 120, 144, 0];
 /// Installed fonts chosen for the launcher's own windows; `None` is the bundled one.
@@ -319,6 +338,7 @@ pub struct LauncherSettings {
     pub renderer: Renderer,
     /// Most frames per second the windows draw; 0 is the screen's rate.
     pub max_fps: u16,
+    pub animations: Animations,
     pub minecraft: MinecraftSettings,
     pub java: JavaSettings,
     pub imports: ImportLocations,
@@ -345,6 +365,7 @@ impl Default for LauncherSettings {
             fonts: InterfaceFonts::default(),
             renderer: Renderer::default(),
             max_fps: 0,
+            animations: Animations::default(),
             minecraft: MinecraftSettings::default(),
             java: JavaSettings::default(),
             imports: ImportLocations::default(),

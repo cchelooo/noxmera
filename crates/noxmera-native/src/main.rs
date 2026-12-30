@@ -198,6 +198,7 @@ fn main() {
             let check_updates = settings.check_updates;
             let fonts = settings.fonts.clone();
             cx.set_global(settings::Preferences(settings));
+            ui::motion::init(cx);
             updater::init(
                 store.paths().root().to_owned(),
                 runtime.clone(),
@@ -298,6 +299,7 @@ fn open_main_window(cx: &mut App, opened: impl FnOnce(Result<(), String>, &mut A
         },
         move |window, cx| {
             platform::configure_window(window);
+            ui::motion::drawn_by(window, cx);
             cx.new(|cx| Launcher::new(store, runtime, cx))
         },
         move |result, cx| opened(result.map(|_| ()), cx),

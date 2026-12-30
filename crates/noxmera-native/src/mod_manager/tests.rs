@@ -376,7 +376,7 @@ fn detail_panel_sits_above_search_and_releases_its_single_icon_when_selection_ch
         assert_eq!(this.detail_file.as_deref(), Some("item-000.jar"));
         this.select_all(&SelectAll, window, cx);
         this.update_detail(cx);
-        assert!(this.render_detail(cx, 112.).is_none());
+        assert!(this.detail_row().is_none());
         this.release_thumbnails(cx);
         assert!(
             this.detail_icon.is_none()
@@ -549,4 +549,91 @@ fn pack_search_replaces_queued_queries_and_bulk_toggle_covers_unloaded_results(
             .iter()
             .all(|name| name.ends_with(".disabled"))
     );
+}
+
+#[gpui::test]
+fn a_search_fades_out_the_rows_it_leaves_and_brings_the_others_up(cx: &mut gpui::TestAppContext) {
+    let root = tempfile::tempdir().unwrap();
+    let instances = InstanceStore::new(noxmera_core::LauncherPaths::new(root.path()));
+    instances
+        .create(&noxmera_core::Instance::new("test".into(), "26.3".into()))
+        .unwrap();
+    let store = ModStore::new(instances.clone(), "test".into());
+    let folder = store.folder(false).unwrap();
+    for name in ["aaa", "bbb", "sodium", "zzz"] {
+        std::fs::write(folder.join(format!("{name}.jar")), b"no metadata").unwrap();
+    }
+    cx.update(|cx| {
+        cx.set_global(theme::Theme::default_at(root.path()));
+        crate::ui::input::init(cx);
+        crate::ui::motion::enable(cx);
+    });
+    let view = cx.open_window(gpui::size(px(800.), px(500.)), |_, cx| {
+        ModManager::new(
+            instances,
+            "test".into(),
+            GameLauncher::default(),
+            NetworkRuntime::new().unwrap(),
+            cx,
+        )
+    });
+    let mut visual = gpui::VisualTestContext::from_window(view.into(), cx);
+    let cx = &mut visual;
+    fn frame(cx: &mut gpui::VisualTestContext) {
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(16));
+        cx.update(|window, cx| {
+            window.simulate_next_frame(cx);
+            window.draw(cx).clear(cx);
+        });
+    }
+    let search = |cx: &mut gpui::VisualTestContext, text: &str| {
+        view.update(cx, |this, _, cx| {
+            this.search
+                .input
+                .update(cx, |input, cx| input.set_value(text, cx));
+        })
+        .unwrap();
+        cx.run_until_parked();
+    };
+    let top = |cx: &mut gpui::VisualTestContext, index: usize| {
+        let selector: &'static str = ["mod-row-0", "mod-row-1", "mod-row-2"][index];
+        cx.debug_bounds(selector).unwrap().top()
+    };
+    let gone = |cx: &mut gpui::VisualTestContext| {
+        view.update(cx, |this, _, _| {
+            this.sift.gone(|_| gpui::Empty.into_any_element()).len()
+        })
+        .unwrap()
+    };
+    cx.run_until_parked();
+    frame(cx);
+    frame(cx);
+    let (first, sodium) = (top(cx, 0), top(cx, 2));
+    assert_eq!(gone(cx), 0);
+    search(cx, "sodium");
+    frame(cx);
+    assert_eq!(top(cx, 0), sodium, "it starts where it was");
+    assert_eq!(gone(cx), 3);
+    let mut last = sodium;
+    for _ in 0..25 {
+        frame(cx);
+        let now = top(cx, 0);
+        assert!(now <= last && now >= first, "{now:?} after {last:?}");
+        last = now;
+    }
+    assert_eq!((last, gone(cx)), (first, 0));
+    // Nothing left to draw: no more frames asked for by the list.
+    search(cx, "nothing like it");
+    frame(cx);
+    assert_eq!(gone(cx), 1);
+    for _ in 0..25 {
+        frame(cx);
+    }
+    assert_eq!(gone(cx), 0);
+    search(cx, "");
+    for _ in 0..40 {
+        frame(cx);
+    }
+    assert_eq!((top(cx, 0), top(cx, 2)), (first, sodium));
 }

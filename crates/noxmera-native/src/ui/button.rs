@@ -59,6 +59,52 @@ pub fn button<T: 'static>(
     let label = label_without_ellipsis(label);
     sized(control(id, label.clone(), disabled, action, cx), label)
 }
+/// An entry of a side menu: marked while it is the chosen one, and the mark fades out when
+/// another one is.
+pub fn menu_entry<T: 'static>(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    disabled: bool,
+    chosen: bool,
+    action: impl Fn(&mut T, &mut Window, &mut Context<T>) + 'static,
+    cx: &mut Context<T>,
+) -> Stateful<Div> {
+    let p = crate::theme::palette(cx);
+    let colors = (p.selection, p.panel);
+    marked(id, label, disabled, chosen, colors, action, cx)
+}
+/// A button among several where one is the choice (a loader, a skin model): marked like
+/// [`menu_entry`].
+pub fn choice<T: 'static>(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    disabled: bool,
+    chosen: bool,
+    action: impl Fn(&mut T, &mut Window, &mut Context<T>) + 'static,
+    cx: &mut Context<T>,
+) -> Stateful<Div> {
+    let p = crate::theme::palette(cx);
+    let colors = (p.selection, p.elevated);
+    marked(id, label, disabled, chosen, colors, action, cx)
+}
+/// `colors`: while it is the chosen one, and while it is not.
+pub fn marked<T: 'static>(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    disabled: bool,
+    chosen: bool,
+    (mark, rest): (u32, u32),
+    action: impl Fn(&mut T, &mut Window, &mut Context<T>) + 'static,
+    cx: &mut Context<T>,
+) -> Stateful<Div> {
+    let label = label_without_ellipsis(label);
+    let entry = control(id, label.clone(), disabled, action, cx);
+    sized(
+        crate::ui::motion::chosen(entry, chosen, rgb(mark), cx),
+        label,
+    )
+    .bg(rgb(if chosen { mark } else { rest }))
+}
 fn sized(button: Stateful<Div>, label: SharedString) -> Stateful<Div> {
     button
         .h(px(crate::ui::input::FIELD_HEIGHT))
@@ -191,7 +237,7 @@ fn styled_control<T: 'static>(
             .tab_index(0)
             .cursor_pointer()
             .when_some(backgrounds, |button, colors| {
-                button.hover(move |style| style.bg(rgb(colors.1)))
+                crate::ui::motion::lit(button, rgb(colors.1), cx)
             })
             .focus_visible(|style| style.border_color(rgb(palette.focus)))
             .on_click(cx.listener(move |this, _, window, cx| click(this, window, cx)))
@@ -254,30 +300,11 @@ pub fn checkbox_with<T: 'static>(
         .border_1()
         .border_color(gpui::transparent_black())
         .focus_visible(move |style| style.border_color(rgb(palette.focus)))
-        .bg(rgb(palette.panel))
+        // On whatever it sits on: a window, a card or a footer.
+        .bg(gpui::transparent_black())
         .child(
-            div()
-                .flex()
-                .items_center()
-                .justify_center()
-                .flex_shrink_0()
-                .w(gpui::px(20.0))
-                .h(gpui::px(20.0))
-                .rounded_none()
-                .border_1()
-                .border_color(rgb(if checked {
-                    palette.focus
-                } else {
-                    palette.muted
-                }))
-                .bg(rgb(if checked {
-                    palette.selection
-                } else {
-                    palette.elevated
-                }))
-                .text_size(crate::ui::typography::text(14.))
-                .line_height(crate::ui::typography::text(18.))
-                .child(if checked { "✓" } else { "" }),
+            crate::ui::tick::tick("tick", checked, crate::ui::tick::Tone::Option)
+                .disabled(disabled),
         )
         .child(content)
 }

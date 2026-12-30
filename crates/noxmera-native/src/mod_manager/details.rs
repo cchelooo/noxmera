@@ -80,8 +80,30 @@ impl ModManager {
             self.update_detail(cx);
         }
     }
-    pub(super) fn render_detail(&self, cx: &mut Context<Self>, height: f32) -> Option<gpui::Div> {
-        let row = self.detail_row()?;
+    /// The box of the chosen mod as it comes, changes of mod and goes.
+    pub(super) fn detail_box(
+        &mut self,
+        height: f32,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui::AnyElement> {
+        self.detail = self.detail_row().cloned().map(|row| {
+            let own = self.detail_file.as_ref() == Some(&row.entry.file_name);
+            (row, self.detail_icon.clone().filter(|_| own))
+        });
+        use crate::ui::closing::{bar, slot};
+        bar(
+            self,
+            "mods-detail-box",
+            slot!(detail, detail_leaving),
+            8.,
+            window,
+            cx,
+            |this, cx| this.render_detail(cx, height),
+        )
+    }
+    fn render_detail(&self, cx: &mut Context<Self>, height: f32) -> Option<gpui::Div> {
+        let (row, image) = self.detail.as_ref()?;
         let entry = &row.entry;
         let p = theme::palette(cx);
         let pack_lookup = entry
@@ -96,34 +118,27 @@ impl ModManager {
             .flex()
             .items_center()
             .justify_center()
-            .when_some(
-                self.detail_icon
-                    .as_ref()
-                    .filter(|_| self.detail_file.as_ref() == Some(&entry.file_name)),
-                |icon, image| {
-                    icon.child(
-                        img(image.clone())
-                            .size_full()
-                            .object_fit(gpui::ObjectFit::Contain),
+            .when_some(image.as_ref(), |icon, image| {
+                icon.child(
+                    img(image.clone())
+                        .size_full()
+                        .object_fit(gpui::ObjectFit::Contain),
+                )
+            })
+            .when(image.is_none(), |icon| {
+                icon.text_size(crate::ui::typography::xl())
+                    .text_color(rgb(p.action))
+                    .child(
+                        entry
+                            .name
+                            .chars()
+                            .next()
+                            .unwrap_or('?')
+                            .to_uppercase()
+                            .to_string(),
                     )
-                },
-            )
-            .when(
-                self.detail_icon.is_none() || self.detail_file.as_ref() != Some(&entry.file_name),
-                |icon| {
-                    icon.text_size(crate::ui::typography::xl())
-                        .text_color(rgb(p.action))
-                        .child(
-                            entry
-                                .name
-                                .chars()
-                                .next()
-                                .unwrap_or('?')
-                                .to_uppercase()
-                                .to_string(),
-                        )
-                },
-            );
+            });
+        let icon = crate::ui::motion::arrive("mods-detail-icon", image.is_some(), icon, cx);
         let text = div()
             .id("mods-detail-text")
             .min_w_0()
@@ -201,6 +216,14 @@ impl ModManager {
                         .child(crate::i18n::shown(cx, &warning)),
                 )
             });
+        let content = div()
+            .size_full()
+            .flex()
+            .items_start()
+            .gap_3()
+            .p_2()
+            .child(icon)
+            .child(text);
         Some(
             div()
                 .debug_selector(|| "mods-details".into())
@@ -209,15 +232,15 @@ impl ModManager {
                 .min_w_0()
                 .flex_shrink_0()
                 .overflow_hidden()
-                .flex()
-                .items_start()
-                .gap_3()
-                .p_2()
                 .border_1()
                 .border_color(rgb(p.border))
                 .bg(rgb(p.elevated))
-                .child(icon)
-                .child(text),
+                .child(crate::ui::motion::page(
+                    format!("detail {}", entry.file_name),
+                    rgb(p.elevated),
+                    content,
+                    cx,
+                )),
         )
     }
 }

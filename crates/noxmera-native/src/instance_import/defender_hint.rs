@@ -28,6 +28,7 @@ pub(super) struct Hint {
     /// Answered in this session ("Import anyway" or the guide): don't ask again.
     pub(super) answered: bool,
     pub(super) dialog: Option<Dialog>,
+    pub(super) leaving: crate::ui::closing::Closing<Dialog>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,6 +41,7 @@ pub(super) enum Stage {
     Opened,
 }
 
+#[derive(Clone)]
 pub(super) struct Dialog {
     pub(super) stage: Stage,
     pub(super) hide: bool,
@@ -149,10 +151,7 @@ impl ImportPanel {
             .detach();
     }
 
-    pub(super) fn render_defender_hint(
-        &self,
-        cx: &mut Context<Self>,
-    ) -> Option<gpui::Stateful<gpui::Div>> {
+    pub(super) fn render_defender_hint(&self, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
         let dialog = self.defender.dialog.as_ref()?;
         let p = theme::palette(cx);
         let mut panel = div()
@@ -313,13 +312,14 @@ impl ImportPanel {
         &self,
         panel: gpui::Stateful<gpui::Div>,
         cx: &mut Context<Self>,
-    ) -> gpui::Stateful<gpui::Div> {
-        crate::ui::panels::modal_blocker(|_, _, _| {}, cx)
-            .bg(crate::ui::panels::modal_scrim())
+    ) -> gpui::AnyElement {
+        let backdrop = crate::ui::panels::modal_blocker(|_, _, _| {}, cx)
+            .child(crate::ui::panels::modal_dim(cx))
             .flex()
             .items_center()
             .justify_center()
             .p_4()
-            .child(panel)
+            .child(crate::ui::motion::dialog(panel, cx));
+        crate::ui::closing::untouchable(backdrop)
     }
 }

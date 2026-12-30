@@ -307,6 +307,7 @@ pub struct SodiumModsSettings {
     selected: Mod,
     scroll: UniformListScrollHandle,
     progress: Option<ApplyProgress>,
+    progress_leaving: crate::ui::closing::Closing<ApplyProgress>,
     busy: bool,
     message: Option<String>,
     task: Option<Task<()>>,
@@ -341,6 +342,7 @@ impl SodiumModsSettings {
             selected: Mod::Sodium,
             scroll: UniformListScrollHandle::new(),
             progress: None,
+            progress_leaving: Default::default(),
             busy: false,
             message: None,
             task: None,
@@ -622,7 +624,6 @@ impl SodiumModsSettings {
     }
     /// The two mods side by side; the selected one fills with the selection color.
     fn mod_selector(&self, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
-        let palette = theme::palette(cx);
         // Sodium and Sodium Extra: one Tab, ←→ between them.
         let mut selector = crate::ui::zone::zone(div(), &self.zones_selector)
             .id("sodium-mod-selector")
@@ -633,16 +634,16 @@ impl SodiumModsSettings {
         for kind in Mod::ALL {
             let selected = self.selected == kind;
             selector = selector.child(
-                button(
+                crate::ui::button::choice(
                     kind.ids()[0],
                     kind.name(),
                     false,
+                    selected,
                     move |this, _, cx| this.select(kind, cx),
                     cx,
                 )
                 .role(Role::Tab)
-                .aria_selected(selected)
-                .when(selected, |b| b.bg(rgb(palette.selection))),
+                .aria_selected(selected),
             );
         }
         selector
@@ -818,8 +819,8 @@ impl Render for SodiumModsSettings {
                         )),
                 )
             })
-            .child(crate::sync::layout::tabbed(tabs, list))
-            .children(self.message.clone().map(|m| div().text_size(crate::ui::typography::sm()).child(m)))
+            .child(crate::sync::layout::tabbed(tabs, (tab_id, 100 + section.tab), list, cx))
+            .children(self.message.clone().map(|m| crate::ui::motion::notice(&m, div().text_size(crate::ui::typography::sm()).child(m.clone()), cx)))
             .child(
                 crate::sync::layout::footer()
                     .child(crate::sync::layout::footer_zone(&self.zones.footer)
@@ -848,6 +849,11 @@ impl Render for SodiumModsSettings {
                         cx,
                     )),
             );
+        let fading = crate::ui::closing::begin(
+            self,
+            crate::ui::closing::slot!(progress, progress_leaving),
+            cx,
+        );
         if let Some(progress) = &self.progress {
             root = root.child(crate::sync::layout::apply_progress(
                 progress.completed,
@@ -856,6 +862,7 @@ impl Render for SodiumModsSettings {
                 cx,
             ));
         }
+        crate::ui::closing::end(self, fading);
         crate::platform::window_frame(title, None, root, window, cx)
     }
 }

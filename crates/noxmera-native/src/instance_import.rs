@@ -604,61 +604,43 @@ impl Render for ImportPanel {
             .flex_shrink_0();
         for (index, source) in Source::ALL.into_iter().enumerate() {
             let label = source.short_label();
-            sources = sources.child(
-                button(
-                    ("import-source", index),
-                    if compact {
-                        label.to_owned()
-                    } else {
-                        format!("{} {label}", tr(cx, "Import from", "Importar de"))
-                    },
-                    self.busy,
-                    move |this, _, cx| this.choose_source(source, cx),
-                    cx,
-                )
-                .bg(rgb(if self.view == Some(ImportView::Launcher(source)) {
-                    palette.selection
+            sources = sources.child(crate::ui::button::choice(
+                ("import-source", index),
+                if compact {
+                    label.to_owned()
                 } else {
-                    palette.elevated
-                })),
-            );
+                    format!("{} {label}", tr(cx, "Import from", "Importar de"))
+                },
+                self.busy,
+                self.view == Some(ImportView::Launcher(source)),
+                move |this, _, cx| this.choose_source(source, cx),
+                cx,
+            ));
         }
-        sources = sources.child(
-            button(
-                "import-source-zip",
-                if compact {
-                    "ZIP".to_owned()
-                } else {
-                    tr(cx, "Import from ZIP", "Importar de ZIP")
-                },
-                self.busy,
-                |this, _, cx| this.browse_zip(cx),
-                cx,
-            )
-            .bg(rgb(if self.view == Some(ImportView::Zip) {
-                palette.selection
+        sources = sources.child(crate::ui::button::choice(
+            "import-source-zip",
+            if compact {
+                "ZIP".to_owned()
             } else {
-                palette.elevated
-            })),
-        );
-        sources = sources.child(
-            button(
-                "import-source-link",
-                if compact {
-                    tr(cx, "Link", "Enlace")
-                } else {
-                    tr(cx, "Import from link", "Importar desde enlace")
-                },
-                self.busy,
-                |this, _, cx| this.show_link(cx),
-                cx,
-            )
-            .bg(rgb(if self.view.is_none() && self.link.is_some() {
-                palette.selection
+                tr(cx, "Import from ZIP", "Importar de ZIP")
+            },
+            self.busy,
+            self.view == Some(ImportView::Zip),
+            |this, _, cx| this.browse_zip(cx),
+            cx,
+        ));
+        sources = sources.child(crate::ui::button::choice(
+            "import-source-link",
+            if compact {
+                tr(cx, "Link", "Enlace")
             } else {
-                palette.elevated
-            })),
-        );
+                tr(cx, "Import from link", "Importar desde enlace")
+            },
+            self.busy,
+            self.view.is_none() && self.link.is_some(),
+            |this, _, cx| this.show_link(cx),
+            cx,
+        ));
         root = root.child(sources);
         if self.view.is_none() && self.link.is_some() {
             return root.child(self.link_view(cx));
@@ -805,16 +787,10 @@ impl Render for ImportPanel {
                             .items_center()
                             .justify_center()
                             .gap_2()
-                            .border_color(rgb(if selected {
-                                palette.focus
-                            } else {
-                                palette.border
-                            }))
-                            .bg(rgb(if selected {
-                                palette.selection
-                            } else {
-                                palette.panel
-                            }))
+                            .map(|card| {
+                                let key = candidate.directory.to_string_lossy();
+                                crate::ui::motion::card(card, &key, selected, palette.panel, cx)
+                            })
                             .when(
                                 crate::ui::keyboard_focused(&this.cards_focus, window)
                                     && this.cursor.unwrap_or(0) == index,
@@ -1056,7 +1032,12 @@ impl Render for ImportPanel {
                     cx,
                 )),
         )
-        .children(self.render_defender_hint(cx))
+        .children(crate::ui::closing::draw(
+            self,
+            crate::ui::closing::slot!(defender.dialog, defender.leaving),
+            cx,
+            |this, cx| this.render_defender_hint(cx),
+        ))
     }
 }
 

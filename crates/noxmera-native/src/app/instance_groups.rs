@@ -1,6 +1,6 @@
 //! Collapsible, virtualized group rows and native card drag and drop.
 use super::instance_actions::PlayState;
-use super::{Launcher, instance_icon, library_icon};
+use super::{Launcher, MenuOn, instance_icon, library_icon};
 use crate::{assets::icon, theme, ui::button::control};
 use gpui::{
     Context, Div, MouseButton, Render, Role, ScrollHandle, UniformListScrollHandle, Window, div,
@@ -96,6 +96,8 @@ impl Launcher {
             .retain(|name| names.contains(name.as_str()));
         self.group_scroll
             .retain(|name, _| names.contains(name.as_str()));
+        self.group_folds
+            .retain(|name, _| names.contains(name.as_str()));
         for group in &self.groups {
             let current = group
                 .indices
@@ -158,6 +160,18 @@ impl Launcher {
             cx,
         );
     }
+    /// Moves the groups that are folding; the list measures them again.
+    pub(super) fn follow_folds(&mut self, window: &Window, cx: &mut Context<Self>) {
+        for (index, group) in self.groups.iter().enumerate() {
+            let open = !self.collapsed_groups.contains(&group.name);
+            let (fold, level) = self.group_folds.entry(group.name.clone()).or_default();
+            let now = fold.follow(f32::from(u8::from(open)), window, cx);
+            if *level != now {
+                *level = now;
+                self.cards_scroll.remeasure_items(index..index + 1);
+            }
+        }
+    }
     pub(super) fn render_instances(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let p = theme::palette(cx);
         let width = cards_width(window, self.library.card_size);
@@ -198,6 +212,7 @@ impl Launcher {
             .flex_1()
             .min_h_0()
             .min_w_0()
+            .child(crate::ui::glide::over("cards-glide", &self.cards_scroll))
             .child(
                 list(
                     self.cards_scroll.clone(),
@@ -206,6 +221,9 @@ impl Launcher {
 
                         let group_name = this.groups[group_index].name.clone();
                         let collapsed = this.collapsed_groups.contains(&group_name);
+                        // Its cards go on until it is shut.
+                        let level = this.group_folds.get(&group_name);
+                        let level = level.map_or(f32::from(u8::from(!collapsed)), |fold| fold.1);
                         let handle = this
                             .group_scroll
                             .entry(group_name.clone())
@@ -232,7 +250,7 @@ impl Launcher {
                             (start, end)
                         };
                         let mut cards: Vec<gpui::AnyElement> = Vec::new();
-                        let visible = if collapsed { start } else { end };
+                        let visible = if level > 0. { end } else { start };
                         for (column, &index) in
                             group.indices.iter().enumerate().take(visible).skip(start)
                         {
@@ -240,6 +258,7 @@ impl Launcher {
                             let name = instance.name.clone();
                             let menu_name = name.clone();
                             let hover_name = name.clone();
+                            let held = this.holds_menu(&name, MenuOn::Card);
                             let drag = DraggedInstance {
                                 name: name.clone(),
                                 group: group_name.clone(),
@@ -266,13 +285,18 @@ impl Launcher {
                                 };
                             cards.push(
                                 crate::ui::tooltip::full_name(
-                                    control(
-                                        gpui::ElementId::Name(
-                                            format!("instance-card-{name}").into(),
+                                    crate::ui::motion::chosen(
+                                        control(
+                                            gpui::ElementId::Name(
+                                                format!("instance-card-{name}").into(),
+                                            ),
+                                            label,
+                                            this.busy || this.creation.is_some() || waiting,
+                                            move |this, _, cx| this.launch(name.clone(), cx),
+                                            cx,
                                         ),
-                                        label,
-                                        this.busy || this.creation.is_some() || waiting,
-                                        move |this, _, cx| this.launch(name.clone(), cx),
+                                        held,
+                                        rgb(p.hover),
                                         cx,
                                     )
                                     .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
@@ -303,7 +327,13 @@ impl Launcher {
                                                     event.position,
                                                     &this.cards_scroll,
                                                 );
-                                                this.open_menu(menu_name.clone(), menu, window, cx);
+                                                this.open_menu(
+                                                    menu_name.clone(),
+                                                    MenuOn::Card,
+                                                    menu,
+                                                    window,
+                                                    cx,
+                                                );
                                                 cx.stop_propagation();
                                             },
                                         ),
@@ -318,7 +348,7 @@ impl Launcher {
                                     .items_center()
                                     .justify_center()
                                     .gap_2()
-                                    .bg(rgb(p.panel))
+                                    .bg(rgb(if held { p.hover } else { p.panel }))
                                     .when(
                                         this.global.read(cx).needs_update(&instance.name, cx),
                                         |card| {
@@ -574,17 +604,19 @@ impl Launcher {
                                     this.move_to_group(drag.name.clone(), drop_name.clone(), cx);
                                 }
                             }))
-                            .h(px(if collapsed { 44. } else { body_height + 48. }))
+                            .h(px(44. + (body_height + 4.) * level))
+                            .when(level < 1., |group| group.overflow_hidden())
                             .w_full()
                             .flex()
                             .flex_col()
                             .gap_2()
                             .pb_4()
-                            .child(header)
-                            .when(!collapsed, |row| {
+                            .child(header.when(level < 1., |header| header.flex_shrink_0()))
+                            .when(level > 0., |row| {
                                 row.child(
                                     div()
                                         .id(("group-row", group_index))
+                                        .when(level < 1., |row| row.flex_shrink_0().opacity(level))
                                         .debug_selector(move || format!("group-row-{group_index}"))
                                         .role(Role::Group)
                                         .aria_label(crate::i18n::localized_format!(
@@ -601,7 +633,10 @@ impl Launcher {
                                                 .track_scroll(&handle)
                                                 .on_scroll(cx.listener(|_, _, _, cx| cx.notify()))
                                         })
-                                        .child(body),
+                                        .child(body)
+                                        .when(!vertical, |row| {
+                                            row.child(crate::ui::glide::over("row-glide", &handle))
+                                        }),
                                 )
                             })
                             .into_any_element()

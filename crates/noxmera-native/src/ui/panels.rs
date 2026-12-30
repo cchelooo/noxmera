@@ -26,7 +26,8 @@ pub fn tab<T: 'static>(
     cx: &mut Context<T>,
 ) -> Stateful<Div> {
     let p = theme::palette(cx);
-    crate::ui::button::button(id, label, disabled, action, cx)
+    let colors = (p.panel, p.background);
+    crate::ui::button::marked(id, label, disabled, selected, colors, action, cx)
         // Its strip is the tab stop ([`tab_keys`]).
         .tab_stop(false)
         .role(Role::Tab)
@@ -38,7 +39,6 @@ pub fn tab<T: 'static>(
         .px_4()
         .py_0()
         .flex_shrink_0()
-        .bg(rgb(if selected { p.panel } else { p.background }))
         .when(selected, |tab| tab.border_b_0())
 }
 /// A strip of [`tab`]s as one tab stop: ←→ choose the tab next door, shown at
@@ -96,8 +96,14 @@ pub fn tab_panel(cx: &App) -> Stateful<Div> {
         .role(Role::TabPanel)
 }
 /// The one dimming color behind every dialog, progress overlay and popup window.
-pub fn modal_scrim() -> gpui::Rgba {
+fn modal_scrim() -> gpui::Rgba {
     gpui::rgba(0x000000aa)
+}
+/// That color over the whole window, fading in with its dialog. The first child of the
+/// dialog's backdrop.
+pub fn modal_dim(cx: &App) -> gpui::AnyElement {
+    let dim = div().absolute().inset_0().bg(modal_scrim());
+    crate::ui::motion::appear("modal-dim", dim, cx)
 }
 pub fn modal_blocker<T: 'static>(
     action: impl Fn(&mut T, &mut Window, &mut Context<T>) + 'static,

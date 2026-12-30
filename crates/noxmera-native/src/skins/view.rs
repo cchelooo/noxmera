@@ -1,7 +1,7 @@
 //! Draws the Skins page: the 3D preview and the grids of skins and capes.
 use super::*;
 use crate::ui::scrollbars::ScrollbarExt as _;
-use gpui::{Div, ScrollStrategy, canvas, deferred, relative, uniform_list};
+use gpui::{Div, ScrollStrategy, canvas, relative, uniform_list};
 fn text(cx: &gpui::App, label: &str) -> gpui::SharedString {
     crate::i18n::text(cx, label)
 }
@@ -353,10 +353,11 @@ impl Skins {
                 [(Model::Classic, "Classic"), (Model::Slim, "Slim")]
                     .into_iter()
                     .map(|(model, label)| {
-                        button(
+                        crate::ui::button::choice(
                             label,
                             text(cx, label),
                             self.busy,
+                            self.model == model,
                             move |this, _, cx| {
                                 this.model = model;
                                 this.queue_render(cx);
@@ -375,18 +376,14 @@ impl Skins {
                         .text_size(crate::ui::typography::sm())
                         .text_center()
                         .debug_selector(move || format!("skin-model-{label}"))
-                        .bg(rgb(if self.model == model {
-                            p.selection
-                        } else {
-                            p.elevated
-                        }))
                     }),
             )
             .child(
-                button(
+                crate::ui::button::choice(
                     "preview-elytra",
                     crate::i18n::tr(cx, "Elytra", "Élitros"),
                     self.busy,
+                    self.pose.elytra,
                     |this, _, cx| {
                         this.pose.elytra = !this.pose.elytra;
                         this.queue_render(cx);
@@ -405,12 +402,7 @@ impl Skins {
                 .items_center()
                 .justify_center()
                 .text_size(crate::ui::typography::sm())
-                .text_center()
-                .bg(rgb(if self.pose.elytra {
-                    p.selection
-                } else {
-                    p.elevated
-                })),
+                .text_center(),
             );
         let preview = div()
             .id("skin-preview")
@@ -495,16 +487,7 @@ impl Skins {
             .items_center()
             .justify_center()
             .gap_2()
-            .bg(rgb(if self.cape.is_none() {
-                p.selection
-            } else {
-                p.elevated
-            }))
-            .border_color(rgb(if self.cape.is_none() {
-                p.focus
-            } else {
-                p.border
-            }))
+            .map(|card| crate::ui::motion::card(card, "none", self.cape.is_none(), p.elevated, cx))
             .child("∅")
             .child(text(cx, "No cape"));
         }
@@ -527,8 +510,7 @@ impl Skins {
         .flex_col()
         .items_center()
         .justify_between()
-        .bg(rgb(if selected { p.selection } else { p.elevated }))
-        .border_color(rgb(if selected { p.focus } else { p.border }))
+        .map(|card| crate::ui::motion::card(card, &row.entry.id, selected, p.elevated, cx))
         .child(
             div()
                 .w_full()
@@ -602,8 +584,11 @@ impl Skins {
                     cx,
                 )),
             )
-            .when(self.capes_open, |el| {
-                el.child(
+            .when(self.capes_fold.1 > 0., |el| {
+                el.child(crate::ui::fold::fold(
+                    "capes-fold",
+                    self.capes_fold.1,
+                    8.,
                     uniform_list(
                         "owned-capes",
                         rows,
@@ -659,7 +644,8 @@ impl Skins {
                     .min_w_0()
                     .h(px(rows.min(2) as f32 * 136.))
                     .flex_shrink_0(),
-                )
+                    cx,
+                ))
             })
     }
     fn render_gallery(
@@ -793,6 +779,8 @@ impl Skins {
                                     let menu_id = id.clone();
                                     let selected = this.selected.as_ref() == Some(&id);
                                     let active = this.active.as_ref() == Some(&id);
+                                    // Its menu keeps it lit wherever the pointer goes.
+                                    let held = this.menu.as_ref().is_some_and(|menu| menu.id == id);
                                     line = line.child(card_cell().h_full().child(
                                         control(
                                             ("library-skin", index),
@@ -817,12 +805,10 @@ impl Skins {
                                         .items_center()
                                         .justify_between()
                                         .p_2()
-                                        .border_color(rgb(if selected {
-                                            p.focus
-                                        } else {
-                                            p.border
-                                        }))
-                                        .bg(rgb(if selected { p.selection } else { p.elevated }))
+                                        .map(|card| {
+                                            let rest = if held { p.hover } else { p.elevated };
+                                            crate::ui::motion::card(card, &skin.entry.id, selected, rest, cx)
+                                        })
                                         .when(
                                             crate::ui::keyboard_focused(&this.cards_focus, window)
                                                 && (selected || (this.selected.is_none() && index == 0)),
@@ -891,17 +877,17 @@ impl Skins {
     fn render_import(&self, cx: &mut Context<Self>) -> Option<gpui::Deferred> {
         let dialog = self.dialog.as_ref()?;
         let p = theme::palette(cx);
-        Some(deferred(
+        Some(crate::ui::closing::deferred(
             div()
                 .id("skin-import-backdrop")
                 .absolute()
                 .inset_0()
                 .occlude()
-                .bg(crate::ui::panels::modal_scrim())
+                .child(crate::ui::panels::modal_dim(cx))
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(
+                .child(crate::ui::motion::dialog(
                     div()
                         .id("skin-import-dialog")
                         .track_focus(&self.dialog_focus)
@@ -929,10 +915,14 @@ impl Skins {
                         )
                         .child(dialog.input.clone())
                         .children(self.message.as_ref().map(|m| {
-                            div()
-                                .text_size(crate::ui::typography::sm())
-                                .text_color(rgb(p.warning))
-                                .child(text(cx, m))
+                            crate::ui::motion::notice(
+                                m,
+                                div()
+                                    .text_size(crate::ui::typography::sm())
+                                    .text_color(rgb(p.warning))
+                                    .child(text(cx, m)),
+                                cx,
+                            )
                         }))
                         .child(
                             div()
@@ -961,13 +951,16 @@ impl Skins {
                                     cx,
                                 )),
                         ),
-                ),
+                    cx,
+                )),
         ))
     }
 }
 impl Render for Skins {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.pace_frames(window, cx);
+        let open = f32::from(u8::from(self.capes_open));
+        self.capes_fold.1 = self.capes_fold.0.follow(open, window, cx);
         crate::ui::list_menu::ListMenu::close_if_gone(&mut self.menu, |menu| &menu.position);
         if self.restore_focus {
             self.focus.focus(window, cx);
@@ -1144,22 +1137,36 @@ impl Render for Skins {
                     .as_ref()
                     .filter(|_| self.dialog.is_none() && self.library_dialog.is_none())
                     .map(|m| {
-                        div()
-                            .id("skin-status")
-                            .role(Role::Label)
-                            .aria_label(text(cx, m))
-                            .text_size(crate::ui::typography::sm())
-                            .w_full()
-                            .pr(px(RIGHT_BLEED))
-                            .min_w_0()
-                            .overflow_hidden()
-                            .text_color(rgb(p.warning))
-                            .child(text(cx, m))
+                        crate::ui::motion::notice(
+                            m,
+                            div()
+                                .id("skin-status")
+                                .role(Role::Label)
+                                .aria_label(text(cx, m))
+                                .text_size(crate::ui::typography::sm())
+                                .w_full()
+                                .pr(px(RIGHT_BLEED))
+                                .min_w_0()
+                                .overflow_hidden()
+                                .text_color(rgb(p.warning))
+                                .child(text(cx, m)),
+                            cx,
+                        )
                     }),
             )
-            .children(self.render_import(cx))
+            .children(crate::ui::closing::draw(
+                self,
+                crate::ui::closing::slot!(dialog, leaving),
+                cx,
+                |this, cx| this.render_import(cx),
+            ))
             .children(self.render_skin_menu(cx))
-            .children(self.render_skin_dialog(cx))
+            .children(crate::ui::closing::draw(
+                self,
+                crate::ui::closing::slot!(library_dialog, library_leaving),
+                cx,
+                |this, cx| this.render_skin_dialog(cx),
+            ))
     }
 }
 

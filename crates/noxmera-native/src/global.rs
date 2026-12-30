@@ -184,6 +184,9 @@ pub struct GlobalPanel {
     /// Collapsed groups of the change list.
     collapsed_categories: std::collections::BTreeSet<global::ChangeCategory>,
     changes_scroll: UniformListScrollHandle,
+    /// Changes on their way as a group folds, and how tall the list is meanwhile.
+    changes_sift: crate::ui::sift::Sift<changes::Row>,
+    changes_height: (crate::ui::motion::Stretch, f32),
     installed: HashMap<String, Binding>,
     local_task: Option<Task<()>>,
     pending: HashSet<String>,
@@ -216,6 +219,7 @@ pub struct GlobalPanel {
     data: Data,
     busy: bool,
     confirm: Option<Action>,
+    leaving: crate::ui::closing::Closing<Action>,
     message: Option<String>,
     progress: Option<global::ProgressUpdate>,
     control: Option<DownloadControl>,
@@ -461,6 +465,8 @@ impl GlobalPanel {
             publish_opted_in: Default::default(),
             collapsed_categories: Default::default(),
             changes_scroll: UniformListScrollHandle::new(),
+            changes_sift: Default::default(),
+            changes_height: Default::default(),
             installed: HashMap::new(),
             local_task: None,
             pending: HashSet::new(),
@@ -489,6 +495,7 @@ impl GlobalPanel {
             data: Data::default(),
             busy: false,
             confirm: None,
+            leaving: Default::default(),
             message: None,
             progress: None,
             control: None,
@@ -1356,18 +1363,18 @@ impl GlobalPanel {
             ),
         };
         let p = theme::palette(cx);
-        gpui::deferred(
+        crate::ui::closing::deferred(
             div()
                 .absolute()
                 .inset_0()
                 .occlude()
-                .bg(crate::ui::panels::modal_scrim())
+                .child(crate::ui::panels::modal_dim(cx))
                 .flex()
                 .items_center()
                 .justify_center()
                 .p_4()
                 .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .child(
+                .child(crate::ui::motion::dialog(
                     div()
                         .id("global-dialog")
                         .debug_selector(|| "global-dialog".into())
@@ -1430,7 +1437,8 @@ impl GlobalPanel {
                                     cx,
                                 )),
                         ),
-                ),
+                    cx,
+                )),
         )
         .with_priority(10)
         .into_any_element()
@@ -1540,11 +1548,10 @@ impl GlobalPanel {
                 .items_center()
                 .justify_center()
                 .gap_2()
-                .border_color(rgb(if selected { p.focus } else { p.border }))
+                .map(|card| crate::ui::motion::card(card, &row.instance_id, selected, p.panel, cx))
                 .when(focused && self.selected.unwrap_or(0) == index, |card| {
                     card.border_2().border_color(rgb(p.focus))
                 })
-                .bg(rgb(if selected { p.selection } else { p.panel }))
                 .relative()
                 .when(
                     self.marker_account.as_deref() == self.accounts.read(cx).uuid()
@@ -2075,6 +2082,7 @@ impl Render for GlobalPanel {
                         )),
                 );
             }
+            self.follow_changes(window, cx);
             root = root.child(self.changes_view(cx));
             if owner {
                 root = root
@@ -2201,12 +2209,14 @@ impl Render for GlobalPanel {
         if !self.busy
             && let Some(message) = self.message.as_ref().or(self.data.error.as_ref())
         {
-            root = root.child(
+            root = root.child(crate::ui::motion::notice(
+                message,
                 div()
                     .text_size(crate::ui::typography::sm())
                     .text_color(rgb(p.muted))
                     .child(error(cx, message)),
-            );
+                cx,
+            ));
         }
         if let Some(warning) = clock_warning(global::clock_skew(), cx) {
             root = root.child(
@@ -2218,9 +2228,12 @@ impl Render for GlobalPanel {
                     .child(warning),
             );
         }
+        let fading =
+            crate::ui::closing::begin(self, crate::ui::closing::slot!(confirm, leaving), cx);
         if self.confirm.is_some() {
             root = root.child(self.confirmation(window, cx));
         }
+        crate::ui::closing::end(self, fading);
         if let Some(menu) = self.catalog_menu(cx) {
             root = root.child(menu);
         }

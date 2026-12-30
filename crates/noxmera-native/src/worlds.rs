@@ -59,10 +59,15 @@ pub(crate) fn added_message(
     }
     lines.join("\n")
 }
+/// Height of a world in the list.
+const ROW: f32 = 46.;
+
+#[derive(Clone)]
 struct Row {
     entry: WorldEntry,
     icon: Option<Arc<RenderImage>>,
 }
+#[derive(Clone)]
 struct Rename {
     folder: String,
     input: Entity<TextInput>,
@@ -77,6 +82,9 @@ pub struct WorldManager {
     runtime: NetworkRuntime,
     rows: Vec<Row>,
     search: Search,
+    /// Rows leaving and coming back after a search (`sifting`: the next read answers one).
+    sift: crate::ui::sift::Sift<(Row, usize)>,
+    sifting: bool,
     shared_search: bool,
     columns: EditorColumns,
     _search_subscription: gpui::Subscription,
@@ -91,6 +99,7 @@ pub struct WorldManager {
     icon_range: std::ops::Range<usize>,
     more_failed: bool,
     rename: Option<Rename>,
+    rename_leaving: crate::ui::closing::Closing<Rename>,
     restore_focus: bool,
     scroll: UniformListScrollHandle,
     /// The rows are one tab stop; arrows move `cursor` (`list_keys`).
@@ -102,6 +111,7 @@ pub struct WorldManager {
     view_width: f32,
     packs: HashMap<String, WindowHandle<PackWindow>>,
     backups: Option<backups_view::BackupsDialog>,
+    backups_leaving: crate::ui::closing::Closing<backups_view::BackupsDialog>,
     menu: Option<ListMenu>,
     menu_focus: FocusHandle,
     /// Background re-read (`refresh`): rows and buttons stay as they are.
@@ -137,6 +147,7 @@ impl WorldManager {
             if this.search.changed(cx) {
                 this.selected.clear();
                 this.anchor = None;
+                this.sifting = true;
                 this.refresh(0, cx);
             }
         });
@@ -150,6 +161,8 @@ impl WorldManager {
             runtime,
             rows: vec![],
             search,
+            sift: Default::default(),
+            sifting: false,
             shared_search: false,
             columns: EditorColumns::default(),
             _search_subscription: search_subscription,
@@ -164,6 +177,7 @@ impl WorldManager {
             icon_range: 0..0,
             more_failed: false,
             rename: None,
+            rename_leaving: Default::default(),
             restore_focus: false,
             scroll: UniformListScrollHandle::new(),
             rows_focus: cx.focus_handle().tab_stop(true),
@@ -173,6 +187,7 @@ impl WorldManager {
             view_width: 0.,
             packs: HashMap::new(),
             backups: None,
+            backups_leaving: Default::default(),
             menu: None,
             menu_focus: cx.focus_handle(),
             reload: None,
@@ -283,6 +298,7 @@ impl WorldManager {
                             this.search.names = names;
                             this.load_page(page, cx);
                         }
+                        this.sifting = false;
                     }
                     Err(error) => {
                         this.more_failed = true;
@@ -331,16 +347,124 @@ impl WorldManager {
             .focus_handle(cx)
             .focus(window, cx);
     }
+    /// A world of the list. `columns` are the version and the last time it was played.
+    fn row_view(
+        &self,
+        index: usize,
+        row: &Row,
+        (version, played_column): (bool, bool),
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let p = theme::palette(cx);
+        let selected = self.selected.contains(&row.entry.folder);
+        let played = chrono::DateTime::from_timestamp_millis(row.entry.last_played)
+            .filter(|_| row.entry.last_played > 0)
+            .map(|v| {
+                v.with_timezone(&chrono::Local)
+                    .format("%d/%m/%Y\n%H:%M")
+                    .to_string()
+            })
+            .unwrap_or_else(|| "—".into());
+        let mut icon = div()
+            .size(px(32.))
+            .flex_shrink_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(rgb(p.selection));
+        icon = if let Some(image) = &row.icon {
+            icon.child(img(image.clone()).size_full())
+        } else {
+            icon.child(crate::assets::icon("icons/package.svg", 20., p.muted, cx))
+        };
+        control(
+            ("world", index),
+            format!("{} | {}", row.entry.name, row.entry.folder),
+            self.busy || self.rename.is_some(),
+            move |this, window, cx| this.select(index, window.modifiers(), cx),
+            cx,
+        )
+        .on_mouse_down(
+            gpui::MouseButton::Right,
+            cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
+                this.open_menu(index, event.position, window, cx);
+                cx.stop_propagation();
+            }),
+        )
+        .h(px(ROW))
+        .w_full()
+        .px_2()
+        .py_1()
+        .flex()
+        .items_center()
+        .gap_2()
+        .border_0()
+        .border_b_1()
+        .border_color(rgb(p.border))
+        .tab_stop(false)
+        .when(
+            crate::ui::keyboard_focused(&self.rows_focus, window)
+                && self.cursor.or(self.anchor).unwrap_or(0) == index,
+            |row| row.border_1().border_color(rgb(p.focus)),
+        )
+        .map(|view| {
+            let rest = if index.is_multiple_of(2) {
+                p.panel
+            } else {
+                p.background
+            };
+            crate::ui::motion::row(view, &row.entry.folder, selected, rest, cx)
+        })
+        .child(div().w(px(40.)).child(icon))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .overflow_hidden()
+                .text_ellipsis()
+                .child(row.entry.name.clone()),
+        )
+        .when(version, |view| {
+            view.child(cell(row.entry.version.clone(), 110.).text_size(crate::ui::typography::xs()))
+        })
+        .when(played_column, |view| {
+            view.child(
+                cell(played, 130.)
+                    .text_size(crate::ui::typography::xs())
+                    .text_color(rgb(p.muted)),
+            )
+        })
+        .aria_description(
+            row.entry
+                .warning
+                .clone()
+                .unwrap_or_else(|| row.entry.folder.clone()),
+        )
+        .into_any_element()
+    }
     fn load_page(&mut self, page: noxmera_core::worlds::WorldPage, cx: &mut Context<Self>) {
         if page.offset > 0 && page.offset != self.rows.len() {
             self.more_failed = true;
             self.message = Some("La lista cambió. Pulsa Refrescar.".into());
             return;
         }
+        let mut kept = std::collections::HashMap::new();
         if page.offset == 0 {
             self.icon_task = None;
-            self.clear_images(cx);
-            self.rows.clear();
+            let sifting = std::mem::take(&mut self.sifting) && crate::ui::motion::on(cx);
+            if sifting {
+                self.turn(&page, cx);
+            }
+            // The worlds that stay keep their picture.
+            for row in self.rows.drain(..) {
+                if let Some(icon) = row.icon {
+                    match page.entries.contains(&row.entry) {
+                        true => drop(kept.insert(row.entry.folder, icon)),
+                        false => crate::images::release(icon, cx),
+                    }
+                }
+            }
             self.selected.clear();
             self.anchor = None;
             self.offset = 0;
@@ -351,11 +475,21 @@ impl WorldManager {
         if page.entries.is_empty() && self.rows.len() < self.total {
             self.more_failed = true;
         }
-        self.rows.extend(
-            page.entries
-                .into_iter()
-                .map(|entry| Row { entry, icon: None }),
-        );
+        self.rows.extend(page.entries.into_iter().map(|entry| Row {
+            icon: kept.remove(&entry.folder),
+            entry,
+        }));
+    }
+    /// The worlds a search leaves out go and the ones that stay close the gap.
+    fn turn(&mut self, page: &noxmera_core::worlds::WorldPage, cx: &gpui::App) {
+        use crate::ui::sift::{Layout, View};
+        let view = View::of(&self.scroll);
+        let old = self.rows.iter().enumerate();
+        let old = old.map(|(index, row)| (row.entry.folder.clone(), (row.clone(), index)));
+        let new = page.entries.iter().map(|entry| entry.folder.clone());
+        let (old, new) = (old.collect(), new.collect());
+        self.sift
+            .turn(Layout::rows(ROW), (view, old), (view.top(), new), cx);
     }
     fn ensure_range(&mut self, range: std::ops::Range<usize>, cx: &mut Context<Self>) {
         let icons = range.start / PAGE_SIZE * PAGE_SIZE..range.end.div_ceil(PAGE_SIZE) * PAGE_SIZE;
@@ -914,6 +1048,11 @@ impl Render for WorldManager {
             };
         let version = table_width >= 330.;
         let played_column = table_width >= 490.;
+        let columns = (version, played_column);
+        self.sift.tick(window, cx);
+        let gone = self
+            .sift
+            .gone(|(row, index)| self.row_view(*index, row, columns, window, cx));
         let action_columns = ((width + 8.) / 128.).floor().max(1.) as usize;
         let action_height = (10_usize.div_ceil(action_columns) as f32 * 48. + 48.).min(222.);
         let pane = cx.entity().downgrade();
@@ -1102,125 +1241,41 @@ impl Render for WorldManager {
             }))
             .child(header)
             .child(
-                uniform_list(
-                    "world-list",
-                    self.rows.len(),
-                    cx.processor(move |this, range: std::ops::Range<usize>, window, cx| {
-                        let p = theme::palette(cx);
-                        this.visible_range = range.clone();
-                        cx.defer_in(window, |this, _, cx| {
-                            this.ensure_range(this.visible_range.clone(), cx)
-                        });
-                        range
-                            .map(|index| {
-                                let row = &this.rows[index];
-                                let selected = this.selected.contains(&row.entry.folder);
-                                let played =
-                                    chrono::DateTime::from_timestamp_millis(row.entry.last_played)
-                                        .filter(|_| row.entry.last_played > 0)
-                                        .map(|v| {
-                                            v.with_timezone(&chrono::Local)
-                                                .format("%d/%m/%Y\n%H:%M")
-                                                .to_string()
-                                        })
-                                        .unwrap_or_else(|| "—".into());
-                                let mut icon = div()
-                                    .size(px(32.))
-                                    .flex_shrink_0()
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .bg(rgb(p.selection));
-                                icon = if let Some(image) = &row.icon {
-                                    icon.child(img(image.clone()).size_full())
-                                } else {
-                                    icon.child(crate::assets::icon(
-                                        "icons/package.svg",
-                                        20.,
-                                        p.muted,
-                                        cx,
-                                    ))
-                                };
-                                control(
-                                    ("world", index),
-                                    format!("{} | {}", row.entry.name, row.entry.folder),
-                                    this.busy || this.rename.is_some(),
-                                    move |this, window, cx| {
-                                        this.select(index, window.modifiers(), cx)
-                                    },
-                                    cx,
-                                )
-                                .on_mouse_down(
-                                    gpui::MouseButton::Right,
-                                    cx.listener(
-                                        move |this, event: &gpui::MouseDownEvent, window, cx| {
-                                            this.open_menu(index, event.position, window, cx);
-                                            cx.stop_propagation();
-                                        },
-                                    ),
-                                )
-                                .h(px(46.))
-                                .w_full()
-                                .px_2()
-                                .py_1()
-                                .flex()
-                                .items_center()
-                                .gap_2()
-                                .border_0()
-                                .border_b_1()
-                                .border_color(rgb(p.border))
-                                .tab_stop(false)
-                                .when(
-                                    crate::ui::keyboard_focused(&this.rows_focus, window)
-                                        && this.cursor.or(this.anchor).unwrap_or(0) == index,
-                                    |row| row.border_1().border_color(rgb(p.focus)),
-                                )
-                                .bg(rgb(if selected {
-                                    p.selection
-                                } else if index % 2 == 0 {
-                                    p.panel
-                                } else {
-                                    p.background
-                                }))
-                                .child(div().w(px(40.)).child(icon))
-                                .child(
-                                    div()
-                                        .flex_1()
-                                        .min_w_0()
-                                        .overflow_hidden()
-                                        .text_ellipsis()
-                                        .child(row.entry.name.clone()),
-                                )
-                                .when(version, |view| {
-                                    view.child(
-                                        cell(row.entry.version.clone(), 110.)
-                                            .text_size(crate::ui::typography::xs()),
-                                    )
-                                })
-                                .when(played_column, |view| {
-                                    view.child(
-                                        cell(played, 130.)
-                                            .text_size(crate::ui::typography::xs())
-                                            .text_color(rgb(p.muted)),
-                                    )
-                                })
-                                .aria_description(
-                                    row.entry
-                                        .warning
-                                        .clone()
-                                        .unwrap_or_else(|| row.entry.folder.clone()),
-                                )
-                            })
-                            .collect()
-                    }),
-                )
-                .flex_1()
-                .min_h_0()
-                .with_tracked_scrollbars(&self.scroll)
-                .track_focus(&self.rows_focus)
-                .on_key_down(cx.listener(
-                    |this, event: &gpui::KeyDownEvent, window, cx| this.rows_key(event, window, cx),
-                )),
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .flex_col()
+                    .child(div().absolute().inset_0().overflow_hidden().children(gone))
+                    .child(
+                        uniform_list(
+                            "world-list",
+                            self.rows.len(),
+                            cx.processor(move |this, range: std::ops::Range<usize>, window, cx| {
+                                this.visible_range = range.clone();
+                                cx.defer_in(window, |this, _, cx| {
+                                    this.ensure_range(this.visible_range.clone(), cx)
+                                });
+                                range
+                                    .map(|index| {
+                                        let row = &this.rows[index];
+                                        let view = this.row_view(index, row, columns, window, cx);
+                                        this.sift.place(&row.entry.folder, view)
+                                    })
+                                    .collect()
+                            }),
+                        )
+                        .flex_1()
+                        .min_h_0()
+                        .with_tracked_scrollbars(&self.scroll)
+                        .track_focus(&self.rows_focus)
+                        .on_key_down(cx.listener(
+                            |this, event: &gpui::KeyDownEvent, window, cx| {
+                                this.rows_key(event, window, cx)
+                            },
+                        )),
+                    ),
             );
         let count = div()
             .w_full()
@@ -1280,7 +1335,8 @@ impl Render for WorldManager {
             );
         }
         if let Some(message) = &self.message {
-            actions = actions.child(
+            actions = actions.child(crate::ui::motion::notice(
+                message,
                 div()
                     .id("world-status")
                     .role(Role::Label)
@@ -1288,7 +1344,8 @@ impl Render for WorldManager {
                     .text_size(crate::ui::typography::sm())
                     .text_color(rgb(p.muted))
                     .child(crate::i18n::text(cx, message.as_str())),
-            );
+                cx,
+            ));
         }
         let mut root = div()
             .track_focus(&self.focus)
@@ -1373,18 +1430,20 @@ impl Render for WorldManager {
                     )
                     .child(actions),
             );
+        let fading =
+            crate::ui::closing::begin(self, crate::ui::closing::slot!(rename, rename_leaving), cx);
         if let Some(rename) = &self.rename {
             root = root.child(
-                gpui::deferred(
+                crate::ui::closing::deferred(
                     div()
                         .absolute()
                         .inset_0()
                         .occlude()
-                        .bg(crate::ui::panels::modal_scrim())
+                        .child(crate::ui::panels::modal_dim(cx))
                         .flex()
                         .items_center()
                         .justify_center()
-                        .child(
+                        .child(crate::ui::motion::dialog(
                             div()
                                 .id("world-rename-dialog")
                                 .role(Role::Dialog)
@@ -1446,12 +1505,19 @@ impl Render for WorldManager {
                                             .flex_1(),
                                         ),
                                 ),
-                        ),
+                            cx,
+                        )),
                 )
                 .priority(2),
             );
         }
-        root = root.children(self.render_backups(window, cx));
+        crate::ui::closing::end(self, fading);
+        root = root.children(crate::ui::closing::draw(
+            self,
+            crate::ui::closing::slot!(backups, backups_leaving),
+            cx,
+            |this, cx| this.render_backups(window, cx),
+        ));
         root = root.children(self.render_menu(cx));
         root
     }

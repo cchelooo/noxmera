@@ -22,6 +22,7 @@ pub struct XaeroSettings {
     zones: crate::sync::layout::Zones,
     live: gpui::Entity<crate::sync::live::LiveToggle>,
     recording: Option<String>,
+    recording_leaving: crate::ui::closing::Closing<String>,
     capture_task: Option<Task<()>>,
     modifiers: gpui::Modifiers,
     capslock: bool,
@@ -36,6 +37,7 @@ pub struct XaeroSettings {
     scroll: UniformListScrollHandle,
     apply_existing: bool,
     progress: Option<ApplyProgress>,
+    progress_leaving: crate::ui::closing::Closing<ApplyProgress>,
     busy: bool,
     message: Option<String>,
     task: Option<Task<()>>,
@@ -56,6 +58,7 @@ impl XaeroSettings {
                 )
             }),
             recording: None,
+            recording_leaving: Default::default(),
             capture_task: None,
             modifiers: Default::default(),
             capslock: false,
@@ -70,6 +73,7 @@ impl XaeroSettings {
             scroll: UniformListScrollHandle::new(),
             apply_existing: false,
             progress: None,
+            progress_leaving: Default::default(),
             busy: false,
             message: None,
             task: None,
@@ -662,18 +666,32 @@ impl Render for XaeroSettings {
                         .child(existing_note),
                 )
             })
-            .child(crate::sync::layout::tabbed(tabs, list))
-            .children(
-                self.message
-                    .clone()
-                    .map(|message| div().text_size(crate::ui::typography::sm()).child(message)),
-            )
+            .child(crate::sync::layout::tabbed(
+                tabs,
+                ("tab-opening", self.category as usize),
+                list,
+                cx,
+            ))
+            .children(self.message.clone().map(|message| {
+                crate::ui::motion::notice(
+                    &message,
+                    div()
+                        .text_size(crate::ui::typography::sm())
+                        .child(message.clone()),
+                    cx,
+                )
+            }))
             .child(
                 crate::sync::layout::footer()
                     .child(files)
                     .child(div().flex_1())
                     .child(save),
             );
+        let fading = crate::ui::closing::begin(
+            self,
+            crate::ui::closing::slot!(progress, progress_leaving),
+            cx,
+        );
         if let Some(progress) = &self.progress {
             root = root.child(crate::sync::layout::apply_progress(
                 progress.completed,
@@ -682,6 +700,12 @@ impl Render for XaeroSettings {
                 cx,
             ));
         }
+        crate::ui::closing::end(self, fading);
+        let fading = crate::ui::closing::begin(
+            self,
+            crate::ui::closing::slot!(recording, recording_leaving),
+            cx,
+        );
         if let Some(key) = &self.recording {
             let width = (f32::from(window.viewport_size().width) - 48.).min(420.);
             #[cfg(target_os = "macos")]
@@ -694,7 +718,7 @@ impl Render for XaeroSettings {
                 .map(|d| field_label(d, cx))
                 .unwrap_or_else(|| key.clone().into());
             root = root.child(
-                gpui::deferred(
+                crate::ui::closing::deferred(
                     div()
                         .absolute()
                         .inset_0()
@@ -710,8 +734,8 @@ impl Render for XaeroSettings {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .bg(crate::ui::panels::modal_scrim())
-                        .child(
+                        .child(crate::ui::panels::modal_dim(cx))
+                        .child(crate::ui::motion::dialog(
                             div()
                                 .w(px(width))
                                 .h(px(176.))
@@ -740,11 +764,13 @@ impl Render for XaeroSettings {
                                     &self.cancel_area,
                                     cx,
                                 )),
-                        ),
+                            cx,
+                        )),
                 )
                 .with_priority(20),
             );
         }
+        crate::ui::closing::end(self, fading);
         crate::platform::window_frame(
             crate::i18n::text(cx, "Xaero's Settings"),
             None,

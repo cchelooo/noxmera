@@ -7,6 +7,7 @@ use crate::{theme, ui::button::button};
 use gpui::{Context, Role, Window, div, prelude::*, px, rgb};
 use noxmera_core::world_backups::{self, Reason, WorldBackup};
 
+#[derive(Clone)]
 pub(super) struct BackupsDialog {
     pub world: String,
     pub list: Vec<WorldBackup>,
@@ -181,16 +182,16 @@ impl WorldManager {
             cx.notify();
         };
         Some(
-            gpui::deferred(
+            crate::ui::closing::deferred(
                 div()
                     .absolute()
                     .inset_0()
                     .occlude()
-                    .bg(crate::ui::panels::modal_scrim())
+                    .child(crate::ui::panels::modal_dim(cx))
                     .flex()
                     .items_center()
                     .justify_center()
-                    .child(
+                    .child(crate::ui::motion::dialog(
                         div()
                             .id("world-backups-dialog")
                             .debug_selector(|| "world-backups-dialog".into())
@@ -234,8 +235,7 @@ impl WorldManager {
                                     move |this: &mut Self, _, cx| close(this, cx),
                                     cx,
                                 )),
-                            ),
-                    ),
+                            ), cx)),
             )
             .priority(2),
         )

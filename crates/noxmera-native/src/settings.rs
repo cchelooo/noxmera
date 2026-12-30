@@ -152,6 +152,7 @@ pub struct Settings {
     custom_themes: Vec<theme::NamedTheme>,
     custom_editor: Option<Entity<custom_theme_editor::Editor>>,
     theme_dialog: Option<custom_theme::ThemeDialog>,
+    theme_leaving: crate::ui::closing::Closing<custom_theme::ThemeDialog>,
     /// Edited colors with Dark or Light selected: Apply asks for a name first.
     unsaved_palette: Option<theme::Palette>,
     /// A color field is not a valid #RRGGBB.
@@ -172,7 +173,7 @@ pub struct Settings {
     /// Instance library: card size, view, card text and order.
     library_selects: [Entity<Select>; 4],
     /// Advanced → Drawing: who draws and the frame cap.
-    drawing_selects: [Entity<Select>; 2],
+    drawing_selects: [Entity<Select>; 3],
     cat_opacity_focus: FocusHandle,
     cat_opacity_bounds: std::rc::Rc<std::cell::Cell<gpui::Bounds<gpui::Pixels>>>,
     history: Entity<TextInput>,
@@ -467,6 +468,7 @@ impl Settings {
             custom_themes: Vec::new(),
             custom_editor: None,
             theme_dialog: None,
+            theme_leaving: Default::default(),
             unsaved_palette: None,
             theme_invalid: false,
             draft,
@@ -798,6 +800,7 @@ impl Settings {
                         this.saved_custom = custom.clone();
                         crate::ui::typography::apply(&draft.fonts, cx);
                         cx.set_global(Preferences(draft));
+                        crate::ui::motion::refresh(cx);
                         let mut theme = cx.global::<Theme>().clone();
                         theme.mode = mode;
                         theme.language = language;
@@ -1394,11 +1397,12 @@ impl Settings {
         let labels = [
             tr(cx, "Draw with", "Dibujar con"),
             tr(cx, "Frames", "Fotogramas"),
+            tr(cx, "Animations", "Animaciones"),
         ];
         let column =
             crate::ui::typography::label_column(cx, labels.iter().map(|l| l.as_ref()), 100.);
         for (index, select) in self.drawing_selects.iter().enumerate() {
-            let label = labels[index.min(1)].clone();
+            let label = labels[index].clone();
             drawing = drawing.child(
                 div()
                     .flex()
@@ -1429,8 +1433,8 @@ impl Settings {
             );
         }
         drawing.child(note(cx,
-            "Automatic uses the graphics card, or the processor when the card is integrated (those take their memory from RAM). Processor uses about 40 MiB less memory and more CPU while something moves; fewer frames per second reduce that. Applies when the launcher starts again.",
-            "Automático usa la tarjeta gráfica, o el procesador si es integrada (esas toman su memoria de la RAM). Procesador usa unos 40 MiB menos de memoria y más CPU cuando algo se mueve; menos fotogramas lo reducen. Se aplica al volver a abrir el launcher."))
+            "Automatic uses the graphics card, or the processor when the card is integrated (those take their memory from RAM). Processor uses about 40 MiB less memory and more CPU while something moves; fewer frames per second reduce that. Both apply when the launcher starts again. Automatic animations are off when the processor draws or when the system has its animation effects off; loading bars keep moving.",
+            "Automático usa la tarjeta gráfica, o el procesador si es integrada (esas toman su memoria de la RAM). Procesador usa unos 40 MiB menos de memoria y más CPU cuando algo se mueve; menos fotogramas lo reducen. Ambos se aplican al volver a abrir el launcher. Las animaciones en Automático se desactivan cuando dibuja el procesador o si el sistema tiene desactivados sus efectos de animación; las barras de carga siguen moviéndose."))
     }
 }
 
@@ -1511,10 +1515,11 @@ impl Render for Settings {
             });
         for (index, page) in Self::PAGES.into_iter().enumerate() {
             sidebar = sidebar.child(
-                button(
+                crate::ui::button::menu_entry(
                     ("settings-page", index),
                     page.label(cx),
                     locked,
+                    self.page == page,
                     move |this, window, cx| {
                         this.show_page(page, window, cx);
                     },
@@ -1526,12 +1531,7 @@ impl Render for Settings {
                 .tab_stop(false)
                 .when(self.page_ring(page, window), |entry| {
                     entry.border_2().border_color(rgb(p.focus))
-                })
-                .bg(rgb(if self.page == page {
-                    p.selection
-                } else {
-                    p.panel
-                })),
+                }),
             );
         }
         let body = match self.page {
@@ -1557,6 +1557,17 @@ impl Render for Settings {
                 .w_full()
                 .child(self.accounts.as_ref().unwrap().clone()),
         };
+        let tab = usize::from(self.page == Page::Java && self.java_page != JavaPage::General);
+        let body = crate::ui::motion::page(
+            ("page-opening", self.page as usize * 2 + tab),
+            rgb(if self.page == Page::Java {
+                p.panel
+            } else {
+                p.background
+            }),
+            body,
+            cx,
+        );
         let mut footer = div()
             .flex()
             .flex_col()
@@ -1564,15 +1575,16 @@ impl Render for Settings {
             .gap_2()
             .p_4()
             .border_t_1()
-            .border_color(rgb(p.border))
-            .bg(rgb(p.panel));
+            .border_color(rgb(p.border));
         if let Some(message) = &self.message {
-            footer = footer.child(
+            footer = footer.child(crate::ui::motion::notice(
+                message,
                 div()
                     .text_size(crate::ui::typography::sm())
                     .text_color(rgb(if self.error { p.danger } else { p.action }))
                     .child(crate::i18n::shown(cx, &message)),
-            );
+                cx,
+            ));
         }
         let dirty = self.has_changes(cx);
         let immediate = self.page == Page::Accounts
@@ -1792,7 +1804,12 @@ impl Render for Settings {
                     cx,
                 ))
             })
-            .children(self.theme_name_dialog(window, cx))
+            .children(crate::ui::closing::draw(
+                self,
+                crate::ui::closing::slot!(theme_dialog, theme_leaving),
+                cx,
+                |this, cx| this.theme_name_dialog(window, cx),
+            ))
             .map(|body| {
                 crate::platform::window_frame(
                     self.page.label(cx),
@@ -1809,9 +1826,19 @@ impl Render for Settings {
 }
 
 /// Accessible names of the drawing dropdowns, in `drawing_selects` order.
-const DRAWING_OPTIONS: [&str; 2] = ["Draw with", "Frames per second"];
+const DRAWING_OPTIONS: [&str; 3] = ["Draw with", "Frames per second", "Animations"];
 fn drawing_items(index: usize, cx: &gpui::App) -> Vec<OptionItem> {
-    use noxmera_core::launcher_settings::{FRAME_CAPS, Renderer};
+    use noxmera_core::launcher_settings::{Animations, FRAME_CAPS, Renderer};
+    if index == 2 {
+        return [
+            (Animations::Auto, tr(cx, "Automatic", "Automático")),
+            (Animations::On, tr(cx, "On", "Activadas")),
+            (Animations::Off, tr(cx, "Off", "Desactivadas")),
+        ]
+        .into_iter()
+        .map(|(choice, label)| OptionItem::new(choice.key().into(), label.into()))
+        .collect();
+    }
     if index == 0 {
         return [
             (Renderer::Auto, tr(cx, "Automatic", "Automático")),
@@ -1840,17 +1867,25 @@ fn drawing_items(index: usize, cx: &gpui::App) -> Vec<OptionItem> {
 fn drawing_key(index: usize, settings: &LauncherSettings) -> String {
     match index {
         0 => settings.renderer.key().into(),
+        2 => settings.animations.key().into(),
         _ => settings.max_fps.to_string(),
     }
 }
 fn set_drawing(settings: &mut LauncherSettings, index: usize, value: &str) {
-    use noxmera_core::launcher_settings::{FRAME_CAPS, Renderer};
+    use noxmera_core::launcher_settings::{Animations, FRAME_CAPS, Renderer};
     match index {
         0 => {
             settings.renderer = match value {
                 "gpu" => Renderer::Gpu,
                 "cpu" => Renderer::Cpu,
                 _ => Renderer::Auto,
+            }
+        }
+        2 => {
+            settings.animations = match value {
+                "on" => Animations::On,
+                "off" => Animations::Off,
+                _ => Animations::Auto,
             }
         }
         _ => {

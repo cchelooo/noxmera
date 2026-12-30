@@ -1,4 +1,5 @@
 //! Overlay scrollbars on the existing viewport and scroll handle.
+use super::glide::Glide;
 use gpui::{
     A11ySubtreeBuilder, AbsoluteLength, App, Bounds, CursorStyle, DefiniteLength, DispatchPhase,
     Element, ElementId, GlobalElementId, Hitbox, HitboxBehavior, InspectorElementId,
@@ -102,6 +103,7 @@ struct Memory {
     view: Option<ScrollHandle>,
     uniform: Option<UniformListScrollHandle>,
     drag: Rc<Cell<Option<(Axis, Pixels)>>>,
+    glide: Glide,
 }
 
 type Attach<E> = fn(E, &mut Memory) -> (E, ScrollHandle);
@@ -111,6 +113,7 @@ pub(crate) struct Scrollbars<E> {
     attach: Option<Attach<E>>,
     handle: Option<ScrollHandle>,
     drag: Rc<Cell<Option<(Axis, Pixels)>>>,
+    glide: Glide,
     x: bool,
     y: bool,
     hide: bool,
@@ -177,6 +180,7 @@ impl<E: Element + Styled> Scrollbars<E> {
             attach,
             handle,
             drag: Rc::default(),
+            glide: Glide::default(),
             x: false,
             y: false,
             hide: false,
@@ -253,12 +257,13 @@ impl<E: Element + Styled> Element for Scrollbars<E> {
         let overflow = &self.inner.as_mut().unwrap().style().overflow;
         self.x = overflow.x == Some(Overflow::Scroll);
         self.y = overflow.y == Some(Overflow::Scroll);
-        if (self.x || self.y)
+        if (self.x || self.y || self.handle.is_some())
             && let Some(id) = id
         {
             window.with_element_state(id, |state: Option<Memory>, _| {
                 let mut state = state.unwrap_or_default();
                 self.drag = state.drag.clone();
+                self.glide = state.glide.clone();
                 if let Some(attach) = self.attach {
                     let (inner, handle) = attach(self.inner.take().unwrap(), &mut state);
                     self.inner = Some(inner);
@@ -350,6 +355,7 @@ impl<E: Element + Styled> Element for Scrollbars<E> {
             cx,
         );
         if let Some(handle) = &self.handle {
+            self.glide.listen(handle, window, cx);
             let palette = crate::theme::palette(cx);
             for (bar, hit) in &prepaint.bars {
                 window.paint_quad(fill(bar.track, rgb(palette.border)));
@@ -363,7 +369,7 @@ impl<E: Element + Styled> Element for Scrollbars<E> {
 
 /// Right padding of a vertically scrolling area while it overflows: the bar is 8 px wide
 /// and 2 px from the edge, and content ends 2 px before it, the same gap on both sides.
-const GUTTER: Pixels = px(12.);
+pub(crate) const GUTTER: Pixels = px(12.);
 
 /// Sets the right padding to the gutter while the area overflows, so every list has the
 /// same small gap next to the bar; a padding in fractions is left alone.

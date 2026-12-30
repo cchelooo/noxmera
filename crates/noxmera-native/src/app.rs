@@ -55,6 +55,7 @@ enum Shortcut {
     Sync,
 }
 
+#[derive(Clone)]
 enum InstanceDialog {
     Disconnect(crate::global::Disconnect),
     Rename {
@@ -70,9 +71,25 @@ enum InstanceDialog {
         expanded: bool,
     },
 }
+/// Where an instance's menu was opened, which stays lit while it is open.
+#[derive(Clone, Copy, PartialEq)]
+enum MenuOn {
+    Card,
+    Recent,
+}
 struct ContextMenu {
     name: String,
+    on: MenuOn,
     position: crate::ui::list_menu::ListMenu,
+}
+
+/// Its dialogs while they fade out.
+#[derive(Default)]
+struct Leaving {
+    dialog: crate::ui::closing::Closing<InstanceDialog>,
+    spotlight: crate::ui::closing::Closing<gpui::Entity<crate::spotlight::Spotlight>>,
+    exporting: crate::ui::closing::Closing<gpui::Entity<crate::instance_archive::ExportPanel>>,
+    creation: crate::ui::closing::Closing<gpui::Entity<CreateInstance>>,
 }
 
 pub struct Launcher {
@@ -122,6 +139,8 @@ pub struct Launcher {
     groups: Vec<InstanceGroup>,
     library_indices: Vec<usize>,
     collapsed_groups: std::collections::HashSet<String>,
+    /// How open each group is on its way, and now (0–1).
+    group_folds: std::collections::HashMap<String, (crate::ui::motion::Stretch, f32)>,
     settings: Option<gpui::WindowHandle<crate::settings::Settings>>,
     icon_window: Option<gpui::WindowHandle<crate::icon_picker::IconPicker>>,
     group_scroll: std::collections::HashMap<String, gpui::ScrollHandle>,
@@ -138,14 +157,13 @@ pub struct Launcher {
     menu: Option<ContextMenu>,
     menu_focus: FocusHandle,
     dialog: Option<InstanceDialog>,
+    leaving: Leaving,
     dialog_focus: FocusHandle,
     /// Sidebar navigation scroll, to hint at options hidden below in small windows.
     nav_scroll: gpui::ScrollHandle,
     /// Ctrl+K quick search while open.
-    spotlight: Option<(
-        gpui::Entity<crate::spotlight::Spotlight>,
-        gpui::Subscription,
-    )>,
+    spotlight: Option<gpui::Entity<crate::spotlight::Spotlight>>,
+    spotlight_subscription: Option<gpui::Subscription>,
 }
 
 /// Bring the main launcher window to the front; false when it is not open.
@@ -259,6 +277,7 @@ impl Launcher {
             groups: Vec::new(),
             library_indices: Vec::new(),
             collapsed_groups: Default::default(),
+            group_folds: Default::default(),
             settings: None,
             icon_window: None,
             group_scroll: Default::default(),
@@ -274,8 +293,10 @@ impl Launcher {
             menu: None,
             menu_focus: cx.focus_handle(),
             dialog: None,
+            leaving: Leaving::default(),
             dialog_focus: cx.focus_handle(),
             spotlight: None,
+            spotlight_subscription: None,
             nav_scroll: gpui::ScrollHandle::new(),
         };
         cx.set_global(crate::launch_ui::GameProcesses(this.game.clone()));
@@ -551,6 +572,7 @@ impl Launcher {
         if !matches!(self.screen, Screen::Instances) {
             self.cat_background.clear(window, cx);
         }
+        self.follow_folds(window, cx);
         content = match &self.screen {
             Screen::Global => content.child(div().flex_1().min_h_0().child(self.global.clone())),
             Screen::Import(panel) => content.child(div().flex_1().min_h_0().child(panel.clone())),
@@ -596,7 +618,8 @@ impl Launcher {
             ));
         }
         if let Some(message) = &self.message {
-            content = content.child(
+            content = content.child(crate::ui::motion::notice(
+                message,
                 div()
                     .id("launcher-status")
                     .role(Role::Label)
@@ -604,7 +627,8 @@ impl Launcher {
                     .text_size(crate::ui::typography::sm())
                     .text_color(rgb(palette.muted))
                     .child(crate::i18n::text(cx, message.as_str())),
-            );
+                cx,
+            ));
         }
         for warning in &self.page.warnings {
             content = content.child(
@@ -714,7 +738,17 @@ impl Render for Launcher {
 
         self.sync_library_view(_window, cx);
         let sidebar = self.render_sidebar(_window, cx);
+        let page = match &self.screen {
+            Screen::Instances => "instances-page",
+            Screen::Global => "global-page",
+            Screen::Import(_) => "import-page",
+            Screen::Sync(_) => "sync-page",
+            Screen::Skins(_) => "skins-page",
+            Screen::Catalog(catalog) => catalog.read(cx).catalog_provider().label(),
+        };
         let content = self.render_content(_window, cx);
+        let content =
+            crate::ui::motion::page(page, rgb(theme::palette(cx).background), content, cx);
         let root = div()
             .track_focus(&self.focus)
             .tab_group()
@@ -759,10 +793,31 @@ impl Render for Launcher {
                     .child(content),
             )
             .children(self.render_menu(cx))
-            .children(self.render_dialog(cx))
-            .children(self.spotlight_overlay(cx))
-            .children(self.export_overlay())
-            .children(self.creation_overlay(_window, cx))
+            .children(crate::ui::closing::draw(
+                self,
+                crate::ui::closing::slot!(dialog, leaving.dialog),
+                cx,
+                |this, cx| this.render_dialog(cx),
+            ))
+            .children(crate::ui::closing::draw(
+                self,
+                crate::ui::closing::slot!(spotlight, leaving.spotlight),
+                cx,
+                |this, cx| this.spotlight_overlay(cx),
+            ))
+            .children(crate::ui::closing::draw(
+                self,
+                crate::ui::closing::slot!(exporting, leaving.exporting),
+                cx,
+                |this, cx| this.export_overlay(cx),
+            ))
+            .children(crate::ui::closing::draw(
+                self,
+                crate::ui::closing::slot!(creation, leaving.creation),
+                cx,
+                |this, cx| this.creation_overlay(_window, cx),
+            ))
+            .children(crate::ui::list_menu::closing(cx))
     }
 }
 

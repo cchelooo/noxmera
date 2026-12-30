@@ -23,6 +23,7 @@ impl Launcher {
             window,
             |this, _, event: &crate::spotlight::SpotlightEvent, window, cx| {
                 this.spotlight = None;
+                this.spotlight_subscription = None;
                 this.restore_focus = true;
                 if let crate::spotlight::SpotlightEvent::Go(target) = event {
                     this.spotlight_go(target.clone(), window, cx);
@@ -30,7 +31,8 @@ impl Launcher {
                 cx.notify();
             },
         );
-        self.spotlight = Some((spotlight, subscription));
+        self.spotlight = Some(spotlight);
+        self.spotlight_subscription = Some(subscription);
         cx.notify();
     }
     /// The instance a shortcut acts on: the one under the mouse, else the most

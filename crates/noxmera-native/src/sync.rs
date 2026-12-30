@@ -437,7 +437,12 @@ impl Render for SyncPanel {
             .size_full()
             .relative()
             .child(body)
-            .children(self.transfer_modal(cx))
+            .children(crate::ui::closing::draw(
+                self,
+                transfer::Transfer::SLOT,
+                cx,
+                |this, cx| this.transfer_modal(cx),
+            ))
     }
 }
 
@@ -463,6 +468,7 @@ pub struct MinecraftSettings {
     game: noxmera_core::game::GameLauncher,
     apply_existing: bool,
     apply_progress: Option<noxmera_core::minecraft_settings::ApplyProgress>,
+    progress_leaving: crate::ui::closing::Closing<noxmera_core::minecraft_settings::ApplyProgress>,
     profile: SharedSettings,
     fields: Vec<Field>,
     language: Entity<Select>,
@@ -473,6 +479,7 @@ pub struct MinecraftSettings {
     busy: bool,
     message: Option<String>,
     recording: Option<String>,
+    recording_leaving: crate::ui::closing::Closing<String>,
     capture_task: Option<Task<()>>,
     modifiers: gpui::Modifiers,
     capslock: bool,
@@ -517,6 +524,7 @@ impl MinecraftSettings {
             game,
             apply_existing: false,
             apply_progress: None,
+            progress_leaving: Default::default(),
             profile: SharedSettings::default(),
             fields: Vec::new(),
             language,
@@ -527,6 +535,7 @@ impl MinecraftSettings {
             busy: false,
             message: None,
             recording: None,
+            recording_leaving: Default::default(),
             capture_task: None,
             modifiers: Default::default(),
             capslock: false,
@@ -948,7 +957,7 @@ impl MinecraftSettings {
             Kind::Boolean => {
                 row = row.child(
                     checkbox(
-                        ("toggle-setting", index),
+                        gpui::ElementId::Name(format!("toggle-setting-{key}").into()),
                         "",
                         value == "true",
                         self.busy,
@@ -1364,7 +1373,7 @@ impl Render for MinecraftSettings {
             Category::Video | Category::Language | Category::Keybinds
         );
         let mut root = root
-            .child(crate::sync::layout::tabbed(tabs,
+            .child(crate::sync::layout::tabbed(tabs, ("tab-opening", self.category as usize),
                 self.zones.list(gpui::uniform_list(
                     "settings-fields",
                     self.rows.len(),
@@ -1377,11 +1386,11 @@ impl Render for MinecraftSettings {
                 , &self.scroll, self.recording.is_some())
                 .flex_1()
                 .min_h_0()
-                .px_2().border_1().border_t_0().border_color(rgb(palette.border)).bg(rgb(palette.panel)).with_tracked_scrollbars(&self.scroll)))
+                .px_2().border_1().border_t_0().border_color(rgb(palette.border)).bg(rgb(palette.panel)).with_tracked_scrollbars(&self.scroll), cx))
             .children(
                 self.message
                     .clone()
-                    .map(|message| div().text_size(crate::ui::typography::sm()).child(crate::i18n::shown(cx, &message))),
+                    .map(|message| crate::ui::motion::notice(&message, div().text_size(crate::ui::typography::sm()).child(crate::i18n::shown(cx, &message)), cx)),
             )
             .child(
                 crate::sync::layout::footer()
@@ -1420,6 +1429,11 @@ impl Render for MinecraftSettings {
                         crate::sync::layout::save("save-minecraft-settings", self.busy, |this, _, cx| this.save(cx), cx),
                     ),
             );
+        let fading = crate::ui::closing::begin(
+            self,
+            crate::ui::closing::slot!(apply_progress, progress_leaving),
+            cx,
+        );
         if let Some(progress) = &self.apply_progress {
             root = root.child(crate::sync::layout::apply_progress(
                 progress.completed,
@@ -1428,6 +1442,12 @@ impl Render for MinecraftSettings {
                 cx,
             ));
         }
+        crate::ui::closing::end(self, fading);
+        let fading = crate::ui::closing::begin(
+            self,
+            crate::ui::closing::slot!(recording, recording_leaving),
+            cx,
+        );
         if let Some(key) = &self.recording {
             let width = (f32::from(window.viewport_size().width) - 48.).min(420.);
             #[cfg(target_os = "macos")]
@@ -1441,7 +1461,7 @@ impl Render for MinecraftSettings {
                 .map(|f| f.label.as_str())
                 .unwrap_or(key);
             root = root.child(
-                gpui::deferred(
+                crate::ui::closing::deferred(
                     div()
                         .absolute()
                         .inset_0()
@@ -1457,8 +1477,8 @@ impl Render for MinecraftSettings {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .bg(crate::ui::panels::modal_scrim())
-                        .child(
+                        .child(crate::ui::panels::modal_dim(cx))
+                        .child(crate::ui::motion::dialog(
                             div()
                                 .w(px(width))
                                 .h(px(176.))
@@ -1491,11 +1511,13 @@ impl Render for MinecraftSettings {
                                     &self.cancel_area,
                                     cx,
                                 )),
-                        ),
+                            cx,
+                        )),
                 )
                 .with_priority(20),
             );
         }
+        crate::ui::closing::end(self, fading);
         crate::platform::window_frame(
             crate::i18n::text(cx, "Minecraft Settings"),
             None,

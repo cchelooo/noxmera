@@ -424,11 +424,13 @@ impl Render for ShareWindow {
             }
         }
         if let Some(message) = &self.message {
-            body = body.child(
+            body = body.child(crate::ui::motion::notice(
+                message,
                 div()
                     .text_size(crate::ui::typography::sm())
                     .child(crate::i18n::shown(cx, &message)),
-            );
+                cx,
+            ));
         }
         crate::platform::window_frame(
             tr(cx, "Share link", "Compartir enlace").into(),

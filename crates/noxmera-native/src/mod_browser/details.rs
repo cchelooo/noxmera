@@ -168,6 +168,7 @@ impl ModBrowser {
     /// released with the README's pictures ([`Self::release_readme_images`]).
     pub(super) fn reset_details(&mut self) {
         self.details.tab = self.shown_tab();
+        self.zones.readme = gpui::ScrollHandle::new();
         let details = &mut self.details;
         details.changelog = None;
         details.changelog_task = None;
@@ -223,6 +224,7 @@ impl ModBrowser {
         // Pictures of the other tab are released; this one's load again.
         self.release_readme_images(cx);
         self.details.tab = tab;
+        self.zones.readme = gpui::ScrollHandle::new();
         match tab {
             Tab::Changelog => self.load_changelog(cx),
             Tab::Description | Tab::Gallery => self.load_readme_images(cx),
@@ -518,30 +520,59 @@ impl ModBrowser {
             if tab == Tab::Gallery && !self.details.gallery.is_empty() {
                 label = format!("{label} ({})", self.details.gallery.len());
             }
+            let control = crate::ui::button::control_with_colors(
+                tab.id(),
+                label.clone(),
+                false,
+                move |this: &mut Self, _, cx| this.set_tab(tab, cx),
+                (p.background, p.hover),
+                cx,
+            );
+            let edges = gpui::Edges {
+                bottom: px(2.),
+                ..gpui::Edges::all(px(1.))
+            };
             row = row.child(
-                crate::ui::button::bare_control(
-                    tab.id(),
-                    label.clone(),
-                    false,
-                    move |this: &mut Self, _, cx| this.set_tab(tab, cx),
-                    cx,
-                )
-                .debug_selector(move || tab.id().into())
-                .tab_stop(false)
-                .when(active && focused, |tab| {
-                    tab.border_1().border_color(rgb(p.focus))
-                })
-                .role(gpui::Role::Tab)
-                .px_2()
-                .py_1()
-                .text_size(crate::ui::typography::xs())
-                .border_b_2()
-                .border_color(rgb(if active { p.focus } else { p.panel }))
-                .text_color(rgb(if active { p.text } else { p.muted }))
-                .child(label),
+                crate::ui::motion::outlined(control, active, rgb(p.focus), edges, cx)
+                    .debug_selector(move || tab.id().into())
+                    .tab_stop(false)
+                    .when(active && focused, |tab| {
+                        tab.border_1().border_color(rgb(p.focus))
+                    })
+                    .role(gpui::Role::Tab)
+                    .px_2()
+                    .py_1()
+                    .text_size(crate::ui::typography::xs())
+                    .border_b_2()
+                    .border_color(if active {
+                        rgb(p.focus).into()
+                    } else {
+                        gpui::transparent_black()
+                    })
+                    .text_color(rgb(if active { p.text } else { p.muted }))
+                    .child(label),
             );
         }
         row
+    }
+
+    /// The open tab's content coming out of the page each time another tab or project is opened,
+    /// and again when what it had to wait for (the page itself, the changelog, a modpack's mods)
+    /// arrives.
+    pub(super) fn tab_page(&self, content: impl IntoElement, cx: &gpui::App) -> AnyElement {
+        let tab = self.shown_tab();
+        let waiting = match tab {
+            Tab::Changelog => self.details.changelog.is_none(),
+            Tab::Mods => self.details.mods.is_none(),
+            _ => false,
+        } || self.loading_details;
+        let project = self.selected.as_ref().map_or("", |project| &project.id);
+        crate::ui::motion::page(
+            format!("{} {waiting} {project}", tab.id()),
+            rgb(theme::palette(cx).background),
+            content,
+            cx,
+        )
     }
 
     /// The Mods tab: its own virtual list (a pack may bring hundreds of mods),
@@ -786,9 +817,10 @@ impl ModBrowser {
                             release.name.clone(),
                             self.working,
                             move |this: &mut Self, _, cx| this.choose_version(id.clone(), cx),
-                            (if chosen { p.selection } else { p.panel }, p.hover),
+                            (p.panel, p.hover),
                             cx,
                         )
+                        .map(|row| crate::ui::motion::row(row, &release.id, chosen, p.panel, cx))
                         .debug_selector(move || format!("detail-version-{index}"))
                         .tab_stop(false)
                         .when(chosen && focused, |row| {
@@ -1091,6 +1123,107 @@ mod tests {
             assert!(this.details.gallery.is_empty());
             assert!(this.details.dependencies.is_empty());
             assert_eq!(this.details.tab, Tab::Gallery, "the open tab stays");
+        })
+        .unwrap();
+    }
+
+    #[gpui::test]
+    fn each_tab_comes_out_of_the_page_and_starts_at_its_top(cx: &mut TestAppContext) {
+        use std::time::Duration;
+        let root = tempfile::tempdir().unwrap();
+        setup(cx, root.path());
+        cx.update(crate::ui::motion::enable);
+        let blocks = |count| -> Vec<Block> {
+            (0..count)
+                .map(|index| Block {
+                    text: format!("Line {index}"),
+                    heading: false,
+                    code: false,
+                    image: None,
+                })
+                .collect()
+        };
+        let view = cx.open_window(size(px(1000.), px(720.)), |window, cx| {
+            let mut browser = browser(root.path(), window, cx);
+            browser.images_suspended = true;
+            browser.selected = Some(project("fixture"));
+            browser.reset_details();
+            let versions: Vec<_> = (0..40).map(|n| release(&format!("v{n}"), &[])).collect();
+            browser.description = Some(Description {
+                blocks: blocks(200),
+                versions: Arc::from(versions),
+                truncated: false,
+            });
+            browser.version = Some("v1".into());
+            browser
+        });
+        let mut visual = draw(view, cx);
+        // How much of the page's color covers the open tab.
+        let cover = |visual: &mut VisualTestContext| {
+            visual.update(|window, cx| {
+                window.draw(cx).clear(cx);
+                let back: gpui::Hsla = rgb(theme::palette(cx).background).into();
+                window
+                    .painted_quads()
+                    .iter()
+                    .filter(|quad| quad.bounds.size.height.as_f32() > 100. * window.scale_factor())
+                    .filter_map(|quad| quad.background.as_solid())
+                    .filter(|color| color.l == back.l && color.a < 1.)
+                    .map(|color| color.a)
+                    .fold(0., f32::max)
+            })
+        };
+        let settle = |visual: &mut VisualTestContext| {
+            for _ in 0..30 {
+                visual.update(|window, cx| window.simulate_next_frame(cx));
+                visual.executor().advance_clock(Duration::from_millis(16));
+                cover(visual);
+            }
+            assert_eq!(cover(visual), 0.);
+        };
+        let step = |visual: &mut VisualTestContext| {
+            cover(visual);
+            visual.update(|window, cx| window.simulate_next_frame(cx));
+            visual.executor().advance_clock(Duration::from_millis(16));
+            cover(visual)
+        };
+        settle(&mut visual);
+        let scrolled = |view: &ModBrowser| view.zones.readme.offset().y;
+        // Every switch, also back to a tab already seen, and from its top.
+        for tab in [Tab::Versions, Tab::Description, Tab::Versions] {
+            view.update(&mut visual, |this, _, _| {
+                this.zones.readme.set_offset(gpui::point(px(0.), px(-300.)));
+            })
+            .unwrap();
+            settle(&mut visual);
+            view.update(&mut visual, |this, _, cx| {
+                assert_eq!(scrolled(this), px(-300.));
+                this.set_tab(tab, cx);
+            })
+            .unwrap();
+            let left = step(&mut visual);
+            assert!(left > 0. && left < 1., "{left}");
+            settle(&mut visual);
+            view.read_with(&visual, |this, _| assert_eq!(scrolled(this), px(0.)))
+                .unwrap();
+        }
+        // What a tab was waiting for appears the same way, once.
+        view.update(&mut visual, |this, _, cx| this.set_tab(Tab::Changelog, cx))
+            .unwrap();
+        settle(&mut visual);
+        view.update(&mut visual, |this, _, cx| {
+            this.details.changelog = Some(("v1".into(), Ok(blocks(3))));
+            cx.notify();
+        })
+        .unwrap();
+        assert!(step(&mut visual) > 0.);
+        settle(&mut visual);
+        // Another project starts at its top too.
+        view.update(&mut visual, |this, _, _| {
+            this.zones.readme.set_offset(gpui::point(px(0.), px(-300.)));
+            this.selected = Some(project("other"));
+            this.reset_details();
+            assert_eq!(scrolled(this), px(0.));
         })
         .unwrap();
     }

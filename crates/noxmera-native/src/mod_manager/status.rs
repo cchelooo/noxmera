@@ -6,6 +6,7 @@ use noxmera_core::search::Query;
 use std::collections::HashMap;
 
 /// A file change; some wait for an answer first (`question`).
+#[derive(Clone)]
 pub(super) enum LiveChange {
     Status {
         names: Vec<String>,

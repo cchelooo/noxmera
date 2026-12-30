@@ -126,7 +126,7 @@ impl Launcher {
                 {
                     let center = window.viewport_size().center();
                     let menu = crate::ui::list_menu::ListMenu::at(center);
-                    self.open_menu(name, menu, window, cx);
+                    self.open_menu(name, super::MenuOn::Recent, menu, window, cx);
                 }
             }
         }
@@ -284,7 +284,7 @@ impl Launcher {
             Move::Menu => {
                 let center = window.viewport_size().center();
                 let menu = crate::ui::list_menu::ListMenu::at(center);
-                self.open_menu(current.clone(), menu, window, cx);
+                self.open_menu(current.clone(), super::MenuOn::Card, menu, window, cx);
                 None
             }
         };

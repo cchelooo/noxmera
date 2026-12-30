@@ -19,6 +19,7 @@ use noxmera_core::{
 pub enum ServerEvent {
     Join(String),
 }
+#[derive(Clone)]
 enum Dialog {
     Edit {
         index: Option<usize>,
@@ -35,6 +36,8 @@ pub struct Servers {
     document: Option<ServerDocument>,
     rows: Vec<ServerEntry>,
     search: Search,
+    /// Rows leaving and coming back after a search.
+    sift: crate::ui::sift::Sift<(ServerEntry, usize)>,
     shared_search: bool,
     _search_subscription: gpui::Subscription,
     filtered: Vec<usize>,
@@ -43,6 +46,7 @@ pub struct Servers {
     selected: Option<usize>,
     select_after: Option<usize>,
     dialog: Option<Dialog>,
+    leaving: crate::ui::closing::Closing<Dialog>,
     restore_focus: bool,
     busy: bool,
     message: Option<String>,
@@ -77,7 +81,7 @@ impl Servers {
         let search = Search::new(cx);
         let search_subscription = cx.observe(&search.input, |this: &mut Self, _, cx| {
             if this.search.changed(cx) {
-                this.filter(true);
+                this.search_rows(cx);
                 cx.notify();
             }
         });
@@ -90,6 +94,7 @@ impl Servers {
             document: None,
             rows: vec![],
             search,
+            sift: Default::default(),
             shared_search: false,
             _search_subscription: search_subscription,
             filtered: vec![],
@@ -98,6 +103,7 @@ impl Servers {
             selected: None,
             select_after: None,
             dialog: None,
+            leaving: Default::default(),
             restore_focus: false,
             busy: false,
             message: None,
@@ -184,6 +190,84 @@ impl Servers {
         self.selected
             .and_then(|i| self.rows.get(i))
             .filter(|entry| self.selection.is_empty() || self.selection.contains(&entry.index))
+    }
+    /// A server of the list; `i` is its place among all of them.
+    fn row_view(
+        &self,
+        i: usize,
+        row: &ServerEntry,
+        ring: bool,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let p = theme::palette(cx);
+        control(
+            ("server-row", i),
+            format!("{} | {}", row.name, row.address),
+            self.busy || self.dialog.is_some(),
+            move |this, window, cx| {
+                this.select(i, window.modifiers(), cx);
+            },
+            cx,
+        )
+        .on_mouse_down(
+            gpui::MouseButton::Right,
+            cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
+                this.open_menu(i, event.position, window, cx);
+                cx.stop_propagation();
+            }),
+        )
+        .w_full()
+        .h(px(ROW))
+        .px_3()
+        .py_2()
+        .flex()
+        .flex_col()
+        .justify_center()
+        .gap_1()
+        .border_0()
+        .border_b_1()
+        .border_color(rgb(p.border))
+        .tab_stop(false)
+        .when(ring, |row| row.border_1().border_color(rgb(p.focus)))
+        .map(|view| {
+            let chosen = self.selection.contains(&row.index);
+            crate::ui::motion::row(view, &row_key(row), chosen, p.background, cx)
+        })
+        .child(
+            div()
+                .w_full()
+                .text_size(crate::ui::typography::sm())
+                .text_ellipsis()
+                .overflow_hidden()
+                .child(row.name.clone()),
+        )
+        .child(
+            div()
+                .w_full()
+                .text_size(crate::ui::typography::xs())
+                .text_color(rgb(p.muted))
+                .text_ellipsis()
+                .overflow_hidden()
+                .child(row.address.clone()),
+        )
+        .into_any_element()
+    }
+    fn keyed(&self) -> impl Iterator<Item = (String, (ServerEntry, usize))> + '_ {
+        let rows = self.filtered.iter().map(|&i| (&self.rows[i], i));
+        rows.map(|(row, i)| (row_key(row), (row.clone(), i)))
+    }
+    /// Answers a search: the servers it leaves out go and the ones that stay close the gap.
+    fn search_rows(&mut self, cx: &gpui::App) {
+        use crate::ui::sift::{Layout, View};
+        let view = View::of(&self.scroll);
+        let old: Vec<_> = self.keyed().collect();
+        let scroll = self.scroll.clone();
+        self.filter(true);
+        View::rewind(&scroll);
+        self.scroll = scroll;
+        let new = self.keyed().map(|(key, _)| key).collect();
+        self.sift
+            .turn(Layout::rows(ROW), (view, old), (view.top(), new), cx);
     }
     fn filter(&mut self, clear: bool) {
         let query = noxmera_core::search::Query::new(&self.search.query);
@@ -643,6 +727,12 @@ impl Servers {
         .detach();
     }
 }
+/// Height of a server in the list.
+const ROW: f32 = 68.;
+/// What tells a server from the others.
+fn row_key(row: &ServerEntry) -> String {
+    format!("{} {}", row.index, row.address)
+}
 impl Focusable for Servers {
     fn focus_handle(&self, _: &gpui::App) -> FocusHandle {
         self.focus.clone()
@@ -659,6 +749,8 @@ impl Render for Servers {
         let locked = self.busy || self.game.is_active(&self.instance);
         let disabled = locked || self.document.is_none() || self.dialog.is_some();
         let selected = self.selected().is_some();
+        self.sift.tick(window, cx);
+        let gone = self.sift.gone(|(row, i)| self.row_view(*i, row, false, cx));
         let mut root = div()
             .track_focus(&self.focus)
             .key_context("EditorList")
@@ -747,80 +839,41 @@ impl Render for Servers {
                     )),
             )
             .child(
-                gpui::uniform_list(
-                    "server-list",
-                    self.filtered.len(),
-                    cx.processor(move |this, range: std::ops::Range<usize>, window, cx| {
-                        range
-                            .map(|position| {
-                                let ring = crate::ui::keyboard_focused(&this.rows_focus, window)
-                                    && this.cursor.unwrap_or(0) == position;
-                                let i = this.filtered[position];
-                                let row = &this.rows[i];
-                                control(
-                                    ("server-row", i),
-                                    format!("{} | {}", row.name, row.address),
-                                    this.busy || this.dialog.is_some(),
-                                    move |this, window, cx| {
-                                        this.select(i, window.modifiers(), cx);
-                                    },
-                                    cx,
-                                )
-                                .on_mouse_down(
-                                    gpui::MouseButton::Right,
-                                    cx.listener(
-                                        move |this, event: &gpui::MouseDownEvent, window, cx| {
-                                            this.open_menu(i, event.position, window, cx);
-                                            cx.stop_propagation();
-                                        },
-                                    ),
-                                )
-                                .w_full()
-                                .h(px(68.))
-                                .px_3()
-                                .py_2()
-                                .flex()
-                                .flex_col()
-                                .justify_center()
-                                .gap_1()
-                                .border_0()
-                                .border_b_1()
-                                .border_color(rgb(p.border))
-                                .tab_stop(false)
-                                .when(ring, |row| row.border_1().border_color(rgb(p.focus)))
-                                .bg(rgb(if this.selection.contains(&row.index) {
-                                    p.selection
-                                } else {
-                                    p.background
-                                }))
-                                .child(
-                                    div()
-                                        .w_full()
-                                        .text_size(crate::ui::typography::sm())
-                                        .text_ellipsis()
-                                        .overflow_hidden()
-                                        .child(row.name.clone()),
-                                )
-                                .child(
-                                    div()
-                                        .w_full()
-                                        .text_size(crate::ui::typography::xs())
-                                        .text_color(rgb(p.muted))
-                                        .text_ellipsis()
-                                        .overflow_hidden()
-                                        .child(row.address.clone()),
-                                )
-                            })
-                            .collect()
-                    }),
-                )
-                .flex_1()
-                .min_h_0()
-                .with_tracked_scrollbars(&self.scroll)
-                .track_focus(&self.rows_focus)
-                .on_key_down(cx.listener(
-                    |this, event: &gpui::KeyDownEvent, window, cx| this.rows_key(event, window, cx),
-                )),
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .flex_col()
+                    .child(div().absolute().inset_0().overflow_hidden().children(gone))
+                    .child(
+                        gpui::uniform_list(
+                            "server-list",
+                            self.filtered.len(),
+                            cx.processor(move |this, range: std::ops::Range<usize>, window, cx| {
+                                range
+                                    .map(|position| {
+                                        let ring =
+                                            crate::ui::keyboard_focused(&this.rows_focus, window)
+                                                && this.cursor.unwrap_or(0) == position;
+                                        let i = this.filtered[position];
+                                        let row = &this.rows[i];
+                                        let view = this.row_view(i, row, ring, cx);
+                                        this.sift.place(&row_key(row), view)
+                                    })
+                                    .collect()
+                            }),
+                        )
+                        .flex_1()
+                        .min_h_0()
+                        .with_tracked_scrollbars(&self.scroll)
+                        .track_focus(&self.rows_focus)
+                        .on_key_down(cx.listener(
+                            |this, event: &gpui::KeyDownEvent, window, cx| {
+                                this.rows_key(event, window, cx)
+                            },
+                        )),
+                    ),
             )
             .when(!self.shared_search, |view| {
                 view.child(
@@ -911,13 +964,17 @@ impl Render for Servers {
             );
         }
         if let Some(message) = &self.message {
-            root = root.child(
+            root = root.child(crate::ui::motion::notice(
+                message,
                 div()
                     .text_size(crate::ui::typography::sm())
                     .text_color(rgb(p.warning))
                     .child(crate::i18n::text(cx, message)),
-            );
+                cx,
+            ));
         }
+        let fading =
+            crate::ui::closing::begin(self, crate::ui::closing::slot!(dialog, leaving), cx);
         if let Some(dialog) = &self.dialog {
             let (title, body) = match dialog {
                 Dialog::Edit {
@@ -944,16 +1001,16 @@ impl Render for Servers {
                 ),
             };
             root = root.child(
-                gpui::deferred(
+                crate::ui::closing::deferred(
                     div()
                         .absolute()
                         .inset_0()
                         .occlude()
-                        .bg(crate::ui::panels::modal_scrim())
+                        .child(crate::ui::panels::modal_dim(cx))
                         .flex()
                         .items_center()
                         .justify_center()
-                        .child(
+                        .child(crate::ui::motion::dialog(
                             div()
                                 .id("server-dialog")
                                 .role(gpui::Role::Dialog)
@@ -1007,11 +1064,13 @@ impl Render for Servers {
                                             cx,
                                         )),
                                 ),
-                        ),
+                            cx,
+                        )),
                 )
                 .with_priority(10),
             );
         }
+        crate::ui::closing::end(self, fading);
         root.children(self.render_menu(cx))
     }
 }

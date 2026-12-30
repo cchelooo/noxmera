@@ -940,7 +940,8 @@ impl ModBrowser {
                     .flex()
                     .items_center()
                     .gap_2()
-                    .child(
+                    .child(crate::ui::motion::notice(
+                        status,
                         div()
                             .id("catalog-status")
                             .role(Role::Label)
@@ -948,7 +949,8 @@ impl ModBrowser {
                             .text_size(crate::ui::typography::xs())
                             .text_color(rgb(p.warning))
                             .child(crate::i18n::text(cx, status)),
-                    )
+                        cx,
+                    ))
                     .children(self.undo_button(cx)),
             );
         }

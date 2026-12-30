@@ -1,9 +1,9 @@
 //! Instance context menu, dialogs, and native launch status.
-use super::{ContextMenu, InstanceDialog, Launcher};
+use super::{ContextMenu, InstanceDialog, Launcher, MenuOn};
 use crate::theme;
 use crate::ui::scrollbars::ScrollbarExt as _;
 use crate::{ui::button::button, ui::input::TextInput};
-use gpui::{Context, Focusable, Window, deferred, div, prelude::*, px, rgb};
+use gpui::{Context, Focusable, Window, div, prelude::*, px, rgb};
 use std::sync::Arc;
 
 impl Launcher {
@@ -370,6 +370,7 @@ impl Launcher {
     pub(super) fn open_menu(
         &mut self,
         name: String,
+        on: MenuOn,
         position: crate::ui::list_menu::ListMenu,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -377,9 +378,15 @@ impl Launcher {
         if self.busy {
             return;
         }
-        self.menu = Some(ContextMenu { name, position });
+        self.menu = Some(ContextMenu { name, on, position });
         self.menu_focus.focus(window, cx);
         cx.notify();
+    }
+    /// Whether the menu of this card or row is open.
+    pub(super) fn holds_menu(&self, name: &str, on: MenuOn) -> bool {
+        self.menu
+            .as_ref()
+            .is_some_and(|menu| menu.on == on && menu.name == name)
     }
 
     pub(super) fn open_directory(&mut self, name: String, cx: &mut Context<Self>) {
@@ -967,12 +974,14 @@ impl Launcher {
             }
         }
         if let Some(message) = &self.message {
-            panel = panel.child(
+            panel = panel.child(crate::ui::motion::notice(
+                message,
                 div()
                     .text_size(crate::ui::typography::sm())
                     .text_color(rgb(palette.danger))
                     .child(crate::i18n::text(cx, message.as_str())),
-            );
+                cx,
+            ));
         }
         // A deletion in progress cannot be cancelled: only its bar is shown.
         let deleting = self.busy && matches!(dialog, InstanceDialog::Delete { .. });
@@ -1030,12 +1039,12 @@ impl Launcher {
             )
         });
         Some(
-            deferred(
+            crate::ui::closing::deferred(
                 div()
                     .absolute()
                     .inset_0()
                     .occlude()
-                    .bg(crate::ui::panels::modal_scrim())
+                    .child(crate::ui::panels::modal_dim(cx))
                     .flex()
                     .items_center()
                     .justify_center()
@@ -1051,7 +1060,7 @@ impl Launcher {
                             cx.stop_propagation();
                         }
                     }))
-                    .child(panel),
+                    .child(crate::ui::motion::dialog(panel, cx)),
             )
             .priority(3),
         )

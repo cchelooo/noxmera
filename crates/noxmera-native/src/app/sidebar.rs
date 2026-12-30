@@ -73,21 +73,17 @@ impl Launcher {
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<Div> {
         let palette = theme::palette(cx);
-        button(
+        crate::ui::button::menu_entry(
             id,
             label,
             disabled,
+            selected,
             move |this, window, cx| this.activate_nav(item, window, cx),
             cx,
         )
         .tab_stop(false)
         .w_full()
         .border_0()
-        .bg(rgb(if selected {
-            palette.selection
-        } else {
-            palette.panel
-        }))
         .when(self.nav_ring(item, window), |entry| {
             entry.border_1().border_color(rgb(palette.focus))
         })
@@ -419,23 +415,30 @@ impl Launcher {
                             let instance = &this.page.instances[this.library_indices[index]];
                             let name = instance.name.clone();
                             let menu_name = name.clone();
+                            let held = this.holds_menu(&name, MenuOn::Recent);
                             let full = name.clone();
                             div()
                                 .h(px(43.0))
                                 .w_full()
                                 .child(crate::ui::tooltip::full_name(
-                                    control(
-                                        ("instance", index),
-                                        name.clone(),
-                                        this.busy
-                                            || this.creation.is_some()
-                                            || crate::global::launch_gate::waiting(
-                                                &instance.name,
-                                                cx,
-                                            ),
-                                        move |this, _, cx| this.launch(name.clone(), cx),
+                                    crate::ui::motion::chosen(
+                                        control(
+                                            ("instance", index),
+                                            name.clone(),
+                                            this.busy
+                                                || this.creation.is_some()
+                                                || crate::global::launch_gate::waiting(
+                                                    &instance.name,
+                                                    cx,
+                                                ),
+                                            move |this, _, cx| this.launch(name.clone(), cx),
+                                            cx,
+                                        ),
+                                        held,
+                                        rgb(palette.hover),
                                         cx,
                                     )
+                                    .when(held, |row| row.bg(rgb(palette.hover)))
                                     .on_mouse_down(
                                         MouseButton::Right,
                                         cx.listener(
@@ -447,7 +450,13 @@ impl Launcher {
                                                     event.position,
                                                     &this.scroll,
                                                 );
-                                                this.open_menu(menu_name.clone(), menu, window, cx);
+                                                this.open_menu(
+                                                    menu_name.clone(),
+                                                    MenuOn::Recent,
+                                                    menu,
+                                                    window,
+                                                    cx,
+                                                );
                                                 cx.stop_propagation();
                                             },
                                         ),
@@ -510,7 +519,13 @@ impl Launcher {
             .min_h(px(43. * self.library_indices.len().min(3) as f32))
             .track_scroll(&self.scroll),
         );
-        sidebar = sidebar.child(self.render_profile(window, cx));
+        sidebar = sidebar
+            .child(crate::ui::glide::over("nav-glide", &self.nav_scroll))
+            .child(crate::ui::glide::over(
+                "recent-glide",
+                &self.scroll.0.borrow().base_handle.clone(),
+            ))
+            .child(self.render_profile(window, cx));
         sidebar
     }
 }

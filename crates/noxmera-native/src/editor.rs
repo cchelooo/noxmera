@@ -142,8 +142,10 @@ pub struct InstanceEditor {
     killing: bool,
     kill_task: Option<Task<()>>,
     crash: crash_card::Crash,
+    crash_leaving: crate::ui::closing::Closing<crash_card::Told>,
     /// Instance review of the mods folder (Mods section).
     review: Vec<noxmera_core::mods::review::Finding>,
+    review_leaving: crate::ui::closing::Closing<Vec<noxmera_core::mods::review::Finding>>,
     review_fingerprint: Option<Vec<(String, u64)>>,
     review_task: Option<Task<()>>,
     conflicts: conflicts::Conflicts,
@@ -594,7 +596,9 @@ impl InstanceEditor {
             killing: false,
             kill_task: None,
             crash: Default::default(),
+            crash_leaving: Default::default(),
             review: Vec::new(),
+            review_leaving: Default::default(),
             review_fingerprint: None,
             review_task: None,
             conflicts: Default::default(),
@@ -1109,10 +1113,11 @@ impl Render for InstanceEditor {
                 continue;
             }
             sidebar = sidebar.child(
-                button(
+                crate::ui::button::menu_entry(
                     ("editor-section", index),
                     crate::i18n::text(cx, section.label()),
                     section == Section::Mods && !self.mods_available(),
+                    self.section == section,
                     move |this, window, cx| this.open_section(section, window, cx),
                     cx,
                 )
@@ -1138,18 +1143,13 @@ impl Render for InstanceEditor {
                 }))
                 .when(self.nav_ring(section, _window), |entry| {
                     entry.border_2().border_color(rgb(palette.focus))
-                })
-                .bg(rgb(if self.section == section {
-                    palette.selection
-                } else {
-                    palette.panel
-                })),
+                }),
             );
         }
         let mut content = div().flex_1().min_w_0().min_h_0().flex().flex_col().gap_3();
         content = match self.section {
             Section::Console => content
-                .children(self.crash_card(cx))
+                .children(self.crash_notice(_window, cx))
                 .child(
                     div()
                         .flex_1()
@@ -1163,7 +1163,7 @@ impl Render for InstanceEditor {
                         .flex_shrink_0(),
                 ),
             Section::Mods => content
-                .children(self.conflicts_bar(cx))
+                .children(self.conflicts_notice(_window, cx))
                 .child(self.mods.clone()),
             Section::Resources => content.children(self.resources.clone()),
             Section::Shaders => content.children(self.shaders.clone()),
@@ -1196,7 +1196,15 @@ impl Render for InstanceEditor {
                         .overflow_y_scroll()
                         .with_tracked_scrollbars(&self.settings_scroll)
                         .p_4()
-                        .child(self.render_editor(cx)),
+                        .child({
+                            let page = self.render_editor(cx);
+                            crate::ui::motion::page(
+                                ("tab-opening", self.settings_page as usize),
+                                rgb(palette.panel),
+                                page,
+                                cx,
+                            )
+                        }),
                     )
                     .child(self.render_settings_footer(cx)),
             ),
@@ -1211,10 +1219,16 @@ impl Render for InstanceEditor {
             .flex()
             .flex_col()
             .gap_3()
-            .child(content)
+            .child(crate::ui::motion::page(
+                ("section-opening", self.section as usize),
+                rgb(palette.background),
+                content,
+                cx,
+            ))
             .when(self.footer_search(cx).is_some(), |view| {
                 view.when_some(self.message.as_ref(), |view, message| {
-                    view.child(
+                    view.child(crate::ui::motion::notice(
+                        message,
                         div()
                             .id("editor-list-status")
                             .flex_shrink_0()
@@ -1222,7 +1236,8 @@ impl Render for InstanceEditor {
                             .text_color(rgb(palette.muted))
                             .truncate()
                             .child(crate::i18n::text(cx, message)),
-                    )
+                        cx,
+                    ))
                 })
             });
         div()
@@ -1277,6 +1292,7 @@ impl Render for InstanceEditor {
                     .child(content),
             )
             .child(self.render_game_footer(cx))
+            .children(crate::ui::list_menu::closing(cx))
             .map(|body| {
                 crate::platform::window_frame(
                     crate::i18n::text(cx, self.section.label()),

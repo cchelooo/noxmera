@@ -14,7 +14,19 @@ pub struct DownloadReview {
     /// Rows the player opened or closed, against how they start (`changing`).
     toggled: HashSet<ModKey>,
     scroll: UniformListScrollHandle,
+    /// Rows on their way as a mod folds.
+    sift: crate::ui::sift::Sift<ReviewRow>,
     _observer: Subscription,
+}
+fn row_height() -> f32 {
+    crate::ui::typography::grow(46.)
+}
+/// What every row is drawn with.
+#[derive(Clone, Copy)]
+struct Look {
+    working: bool,
+    planning: bool,
+    show_version: bool,
 }
 #[derive(Clone)]
 struct ReviewRow {
@@ -140,6 +152,7 @@ impl DownloadReview {
             omitted: HashSet::new(),
             toggled: HashSet::new(),
             scroll: UniformListScrollHandle::new(),
+            sift: Default::default(),
             _observer: observer,
         }
     }
@@ -225,6 +238,203 @@ impl DownloadReview {
                 .collect()
         }
     }
+    /// The rows with what tells each one from the rest: a dependency can be under several mods.
+    fn keyed(rows: Vec<ReviewRow>) -> Vec<(String, ReviewRow)> {
+        let mut path = Vec::new();
+        let keyed = rows.into_iter().map(|row| {
+            path.truncate(row.depth);
+            path.push(format!("{:?}", row.key));
+            (path.join(" "), row)
+        });
+        keyed.collect()
+    }
+    /// Folds a mod or opens it again: what it needs goes out and the rest closes the gap.
+    fn fold(&mut self, key: &ModKey, cx: &gpui::App) {
+        use crate::ui::sift::{Layout, View};
+        let Some(browser) = self.browser.upgrade() else {
+            return;
+        };
+        let view = View::of(&self.scroll);
+        let old = Self::keyed(self.rows(browser.read(cx), cx));
+        if !self.toggled.remove(key) {
+            self.toggled.insert(key.clone());
+        }
+        let new = Self::keyed(self.rows(browser.read(cx), cx)).into_iter();
+        let new = new.map(|(key, _)| key).collect();
+        let layout = Layout::rows(row_height());
+        self.sift.turn(layout, (view, old), (view, new), cx);
+    }
+    fn row(
+        &self,
+        index: usize,
+        row: &ReviewRow,
+        Look {
+            working,
+            planning,
+            show_version,
+        }: Look,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<gpui::Div> {
+        let p = theme::palette(cx);
+        let browser = self.browser.upgrade();
+        let key = row.key.clone();
+        let expanded = row.expanded;
+        let enabled =
+            !working && !planning && !row.installed && (row.depth == 0 || self.dependencies);
+        // Shared dependencies use the same checkbox key under every requesting mod.
+        let checked =
+            !row.installed && !self.omitted.contains(&key) && (row.depth == 0 || self.dependencies);
+        let image = browser
+            .as_ref()
+            .and_then(|browser| browser.read(cx).review_icons.get(&key));
+        let icon = crate::images::catalog_tile(&row.title, image, px(28.), cx);
+        let arrow = if row.children {
+            let key = key.clone();
+            control(
+                ("review-expand", index),
+                crate::i18n::localized_format!(
+                    cx,
+                    "{} dependencies of {}",
+                    "{} dependencias de {}",
+                    crate::i18n::text(cx, if expanded { "Contraer" } else { "Expandir" }),
+                    row.title
+                ),
+                working,
+                move |this, _, cx| {
+                    this.fold(&key, cx);
+                    cx.notify();
+                },
+                cx,
+            )
+            .size(px(20.))
+            .p_0()
+            .border_0()
+            .bg(rgb(if row.depth == 0 {
+                p.background
+            } else {
+                p.elevated
+            }))
+            .child(if expanded { "▾" } else { "▸" })
+            .into_any_element()
+        } else {
+            div().size(px(20.)).flex_shrink_0().into_any_element()
+        };
+        let check_key = key.clone();
+        div()
+            .id(("review-row", index))
+            .w_full()
+            .h(px(row_height()))
+            .flex()
+            .items_center()
+            .gap_2()
+            .pl(px(8. + row.depth as f32 * 16.))
+            .pr_2()
+            .border_b_1()
+            .border_color(rgb(p.border))
+            .bg(rgb(if row.depth == 0 {
+                p.background
+            } else {
+                p.elevated
+            }))
+            .child(arrow)
+            .child(
+                crate::ui::button::bare_control(
+                    ("review-check", index),
+                    crate::i18n::localized_format!(cx, "Download {}", "Descargar {}", row.title),
+                    !enabled,
+                    move |this, _, cx| this.toggle(check_key.clone(), cx),
+                    cx,
+                )
+                .role(Role::CheckBox)
+                .aria_description(crate::i18n::text(
+                    cx,
+                    if row.installed {
+                        "Ya instalado: no se descargará"
+                    } else if checked {
+                        "Seleccionado"
+                    } else {
+                        "Excluido"
+                    },
+                ))
+                // Room for the keyboard's ring around the box.
+                .size(px(24.))
+                .p_0()
+                .border_color(gpui::transparent_black())
+                .flex_shrink_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(
+                    crate::ui::tick::tick(format!("{key:?}"), checked, crate::ui::tick::Tone::Item)
+                        .disabled(!enabled),
+                ),
+            )
+            .child(icon)
+            .child(
+                div()
+                    .id(("review-name", index))
+                    .role(Role::Label)
+                    .aria_label(format!(
+                        "{} | {} | {}",
+                        row.title,
+                        row.version,
+                        crate::i18n::text(
+                            cx,
+                            if row.installed {
+                                "Ya instalado"
+                            } else if row.depth > 0 {
+                                "Dependencia requerida"
+                            } else {
+                                "Seleccionado"
+                            }
+                        )
+                    ))
+                    .when_some(row.current.clone(), |name, current| {
+                        name.aria_description(current)
+                    })
+                    .flex_1()
+                    .min_w_0()
+                    .child(div().truncate().child(row.title.clone()))
+                    .when_some(row.current.clone(), |name, current| {
+                        name.child(
+                            div()
+                                .truncate()
+                                .text_size(crate::ui::typography::xs())
+                                .text_color(rgb(p.muted))
+                                .child(current),
+                        )
+                    }),
+            )
+            .when(show_version, |row_view| {
+                row_view.child(
+                    div()
+                        .w(px(130.))
+                        .min_w_0()
+                        .text_ellipsis()
+                        .text_size(crate::ui::typography::xs())
+                        .text_color(rgb(p.muted))
+                        .child(row.version.clone()),
+                )
+            })
+            .child(
+                div()
+                    .w(px(crate::ui::typography::grow(88.)))
+                    .flex_shrink_0()
+                    .text_size(crate::ui::typography::xs())
+                    .text_color(rgb(match row.change {
+                        _ if row.installed => p.action,
+                        Some(Change::Downgrade) if checked => p.warning,
+                        Some(_) if checked => p.text,
+                        _ => p.muted,
+                    }))
+                    .child(match row.change {
+                        _ if row.installed => crate::i18n::text(cx, "Ya instalado"),
+                        _ if !checked => crate::i18n::text(cx, "Excluido"),
+                        Some(change) => change_label(change, cx).into(),
+                        None => crate::i18n::text(cx, "Descargar"),
+                    }),
+            )
+    }
     fn toggle(&mut self, key: ModKey, cx: &mut Context<Self>) {
         if !self.omitted.remove(&key) {
             self.omitted.insert(key);
@@ -294,7 +504,7 @@ impl Render for DownloadReview {
             .flex_col()
             .gap_3()
             .p_4()
-            .bg(rgb(p.panel))
+            .bg(rgb(p.background))
             .text_color(rgb(p.text))
             .text_size(crate::ui::typography::text(
                 crate::ui::typography::COMPACT_SIZE,
@@ -366,185 +576,25 @@ impl Render for DownloadReview {
             tr(cx, "Replace", "Reemplazar").into()
         };
         let row_count = rows.len();
+        let rows = Self::keyed(rows);
+        let look = Look {
+            working,
+            planning,
+            show_version,
+        };
+        self.sift.tick(window, cx);
+        let gone = self
+            .sift
+            .gone(|row| self.row(0, row, look, cx).into_any_element());
+        let data = browser.as_ref().map(|browser| browser.read(cx));
         let list = uniform_list(
             "review-tree",
             row_count,
             cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
-                let p = theme::palette(cx);
-                let browser = this.browser.upgrade();
                 range
                     .map(|index| {
-                        let row = &rows[index];
-                        let key = row.key.clone();
-                        let expanded = row.expanded;
-                        let enabled = !working
-                            && !planning
-                            && !row.installed
-                            && (row.depth == 0 || this.dependencies);
-                        // Shared dependencies use the same checkbox key under every requesting mod.
-                        let checked = !row.installed
-                            && !this.omitted.contains(&key)
-                            && (row.depth == 0 || this.dependencies);
-                        let image = browser
-                            .as_ref()
-                            .and_then(|browser| browser.read(cx).review_icons.get(&key));
-                        let icon = crate::images::catalog_tile(&row.title, image, px(28.), cx);
-                        let arrow = if row.children {
-                            let key = key.clone();
-                            control(
-                                ("review-expand", index),
-                                crate::i18n::localized_format!(
-                                    cx,
-                                    "{} dependencies of {}",
-                                    "{} dependencias de {}",
-                                    crate::i18n::text(
-                                        cx,
-                                        if expanded { "Contraer" } else { "Expandir" }
-                                    ),
-                                    row.title
-                                ),
-                                working,
-                                move |this, _, cx| {
-                                    if !this.toggled.remove(&key) {
-                                        this.toggled.insert(key.clone());
-                                    }
-                                    this.scroll = UniformListScrollHandle::new();
-                                    cx.notify();
-                                },
-                                cx,
-                            )
-                            .size(px(20.))
-                            .p_0()
-                            .border_0()
-                            .bg(rgb(if row.depth == 0 {
-                                p.background
-                            } else {
-                                p.elevated
-                            }))
-                            .child(if expanded { "▾" } else { "▸" })
-                            .into_any_element()
-                        } else {
-                            div().size(px(20.)).flex_shrink_0().into_any_element()
-                        };
-                        let check_key = key.clone();
-                        div()
-                            .id(("review-row", index))
-                            .w_full()
-                            .h(px(crate::ui::typography::grow(46.)))
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .pl(px(8. + row.depth as f32 * 16.))
-                            .pr_2()
-                            .border_b_1()
-                            .border_color(rgb(p.border))
-                            .bg(rgb(if row.depth == 0 {
-                                p.background
-                            } else {
-                                p.elevated
-                            }))
-                            .child(arrow)
-                            .child(
-                                control(
-                                    ("review-check", index),
-                                    crate::i18n::localized_format!(
-                                        cx,
-                                        "Download {}",
-                                        "Descargar {}",
-                                        row.title
-                                    ),
-                                    !enabled,
-                                    move |this, _, cx| this.toggle(check_key.clone(), cx),
-                                    cx,
-                                )
-                                .role(Role::CheckBox)
-                                .aria_description(crate::i18n::text(
-                                    cx,
-                                    if row.installed {
-                                        "Ya instalado: no se descargará"
-                                    } else if checked {
-                                        "Seleccionado"
-                                    } else {
-                                        "Excluido"
-                                    },
-                                ))
-                                .size(px(20.))
-                                .p_0()
-                                .flex_shrink_0()
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .child(if checked {
-                                    "✓"
-                                } else {
-                                    ""
-                                }),
-                            )
-                            .child(icon)
-                            .child(
-                                div()
-                                    .id(("review-name", index))
-                                    .role(Role::Label)
-                                    .aria_label(format!(
-                                        "{} | {} | {}",
-                                        row.title,
-                                        row.version,
-                                        crate::i18n::text(
-                                            cx,
-                                            if row.installed {
-                                                "Ya instalado"
-                                            } else if row.depth > 0 {
-                                                "Dependencia requerida"
-                                            } else {
-                                                "Seleccionado"
-                                            }
-                                        )
-                                    ))
-                                    .when_some(row.current.clone(), |name, current| {
-                                        name.aria_description(current)
-                                    })
-                                    .flex_1()
-                                    .min_w_0()
-                                    .child(div().truncate().child(row.title.clone()))
-                                    .when_some(row.current.clone(), |name, current| {
-                                        name.child(
-                                            div()
-                                                .truncate()
-                                                .text_size(crate::ui::typography::xs())
-                                                .text_color(rgb(p.muted))
-                                                .child(current),
-                                        )
-                                    }),
-                            )
-                            .when(show_version, |row_view| {
-                                row_view.child(
-                                    div()
-                                        .w(px(130.))
-                                        .min_w_0()
-                                        .text_ellipsis()
-                                        .text_size(crate::ui::typography::xs())
-                                        .text_color(rgb(p.muted))
-                                        .child(row.version.clone()),
-                                )
-                            })
-                            .child(
-                                div()
-                                    .w(px(crate::ui::typography::grow(88.)))
-                                    .flex_shrink_0()
-                                    .text_size(crate::ui::typography::xs())
-                                    .text_color(rgb(match row.change {
-                                        _ if row.installed => p.action,
-                                        Some(Change::Downgrade) if checked => p.warning,
-                                        Some(_) if checked => p.text,
-                                        _ => p.muted,
-                                    }))
-                                    .child(match row.change {
-                                        _ if row.installed => crate::i18n::text(cx, "Ya instalado"),
-                                        _ if !checked => crate::i18n::text(cx, "Excluido"),
-                                        Some(change) => change_label(change, cx).into(),
-                                        None => crate::i18n::text(cx, "Descargar"),
-                                    }),
-                            )
+                        let view = this.row(index, &rows[index].1, look, cx);
+                        this.sift.place(&rows[index].0, view)
                     })
                     .collect()
             }),
@@ -552,6 +602,14 @@ impl Render for DownloadReview {
         .flex_1()
         .min_h_0()
         .with_tracked_scrollbars(&self.scroll);
+        let list = div()
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .child(div().absolute().inset_0().overflow_hidden().children(gone))
+            .child(list);
         if let Some(question) = question {
             return root
                 .child(Self::question_panel(&question, cx))

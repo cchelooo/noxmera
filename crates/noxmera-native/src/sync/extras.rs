@@ -31,7 +31,18 @@ enum Row {
     Key(String),
 }
 
+impl Row {
+    /// What tells it from the others.
+    fn key(&self) -> String {
+        match self {
+            Self::Mod { id, .. } => format!("mod {id}"),
+            Self::Key(name) => format!("key {name}"),
+        }
+    }
+}
+
 /// Instances shown as cards to load their bindings.
+#[derive(Clone)]
 struct Picker {
     instances: Vec<noxmera_core::Instance>,
     query: Entity<TextInput>,
@@ -51,15 +62,20 @@ pub struct ExtrasSettings {
     icons: BTreeMap<String, std::path::PathBuf>,
     search: Entity<TextInput>,
     collapsed: BTreeSet<String>,
+    /// Keys on their way as a mod folds.
+    sift: crate::ui::sift::Sift<Row>,
     scroll: UniformListScrollHandle,
     apply_existing: bool,
     progress: Option<ApplyProgress>,
+    progress_leaving: crate::ui::closing::Closing<ApplyProgress>,
     busy: bool,
     message: Option<String>,
     task: Option<Task<()>>,
     picker: Option<Picker>,
+    picker_leaving: crate::ui::closing::Closing<Picker>,
     picker_task: Option<Task<()>>,
     recording: Option<String>,
+    recording_leaving: crate::ui::closing::Closing<String>,
     capture_task: Option<Task<()>>,
     modifiers: gpui::Modifiers,
     capslock: bool,
@@ -100,15 +116,19 @@ impl ExtrasSettings {
             icons: BTreeMap::new(),
             search,
             collapsed: BTreeSet::new(),
+            sift: Default::default(),
             scroll: UniformListScrollHandle::new(),
             apply_existing: false,
             progress: None,
+            progress_leaving: Default::default(),
             busy: false,
             message: None,
             task: None,
             picker: None,
+            picker_leaving: Default::default(),
             picker_task: None,
             recording: None,
+            recording_leaving: Default::default(),
             capture_task: None,
             modifiers: Default::default(),
             capslock: false,
@@ -265,7 +285,9 @@ impl ExtrasSettings {
                 "extras-instances",
                 rows,
                 cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
-                    let Some(picker) = &this.picker else {
+                    // Its rows are drawn after the rest, when the closed one is gone again.
+                    let picker = this.picker.as_ref().or(this.picker_leaving.last());
+                    let Some(picker) = picker else {
                         return vec![];
                     };
                     let p = theme::palette(cx);
@@ -338,7 +360,7 @@ impl ExtrasSettings {
             .into_any_element()
         };
         Some(
-            gpui::deferred(
+            crate::ui::closing::deferred(
                 div()
                     .absolute()
                     .inset_0()
@@ -346,8 +368,8 @@ impl ExtrasSettings {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .bg(crate::ui::panels::modal_scrim())
-                    .child(
+                    .child(crate::ui::panels::modal_dim(cx))
+                    .child(crate::ui::motion::dialog(
                         div()
                             .w(px(width))
                             .h(px((f32::from(window.viewport_size().height) - 48.).min(560.)))
@@ -384,8 +406,7 @@ impl ExtrasSettings {
                                     },
                                     cx,
                                 )),
-                            ),
-                    ),
+                            ), cx)),
             )
             .with_priority(10)
             .into_any_element(),
@@ -630,6 +651,19 @@ impl ExtrasSettings {
         }
         rows
     }
+    /// Folds a mod or opens it again: its keys go out and the rest closes the gap.
+    fn fold(&mut self, id: &str, cx: &gpui::App) {
+        use crate::ui::sift::{Layout, View};
+        let view = View::of(&self.scroll);
+        let keyed = |rows: Vec<Row>| rows.into_iter().map(|row| (row.key(), row));
+        let old: Vec<_> = keyed(self.rows(cx)).collect();
+        if !self.collapsed.remove(id) {
+            self.collapsed.insert(id.to_owned());
+        }
+        let new: Vec<_> = keyed(self.rows(cx)).map(|(key, _)| key).collect();
+        self.sift
+            .turn(Layout::rows(ROW), (view, old), (view, new), cx);
+    }
     fn row(&mut self, index: usize, row: Row, cx: &mut Context<Self>) -> gpui::Div {
         let palette = theme::palette(cx);
         match row {
@@ -650,9 +684,7 @@ impl ExtrasSettings {
                         name.clone(),
                         false,
                         move |this, _, cx| {
-                            if !this.collapsed.remove(&id) {
-                                this.collapsed.insert(id.clone());
-                            }
+                            this.fold(&id, cx);
                             cx.notify();
                         },
                         cx,
@@ -787,6 +819,10 @@ impl Render for ExtrasSettings {
         }
         let rows = self.rows(cx);
         let empty = self.profile.keys.is_empty();
+        let mut sift = std::mem::take(&mut self.sift);
+        sift.tick(window, cx);
+        let gone = sift.gone(|row| self.row(0, row.clone(), cx).into_any_element());
+        self.sift = sift;
         let mut root = crate::sync::layout::body("extras-settings", &self.focus, cx)
             .on_action(cx.listener(|this, _: &crate::CloseWindow, window, cx| {
                 if this.recording.is_some() {
@@ -920,12 +956,17 @@ impl Render for ExtrasSettings {
                     .into_any_element()
             } else {
                 // No tabs here: the list is a zone of its own (Esc keeps closing).
-                crate::ui::zone::list(
+                let list = crate::ui::zone::list(
                     gpui::uniform_list(
                         "extras-rows",
                         rows.len(),
                         cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
-                            range.map(|i| this.row(i, rows[i].clone(), cx)).collect()
+                            range
+                                .map(|i| {
+                                    let view = this.row(i, rows[i].clone(), cx);
+                                    this.sift.place(&rows[i].key(), view)
+                                })
+                                .collect()
                         }),
                     ),
                     &self.zones.list,
@@ -934,13 +975,30 @@ impl Render for ExtrasSettings {
                 .flex_1()
                 .min_h_0()
                 .px_2()
-                .border_1()
-                .border_color(rgb(palette.border))
-                .bg(rgb(palette.panel))
-                .with_tracked_scrollbars(&self.scroll)
-                .into_any_element()
+                .with_tracked_scrollbars(&self.scroll);
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .flex_col()
+                    .border_1()
+                    .border_color(rgb(palette.border))
+                    .bg(rgb(palette.panel))
+                    .child(
+                        div()
+                            .absolute()
+                            .top_0()
+                            .bottom_0()
+                            .left_2()
+                            .right_2()
+                            .overflow_hidden()
+                            .children(gone),
+                    )
+                    .child(list)
+                    .into_any_element()
             })
-            .children(self.message.clone().map(|m| div().text_size(crate::ui::typography::sm()).child(m)))
+            .children(self.message.clone().map(|m| crate::ui::motion::notice(&m, div().text_size(crate::ui::typography::sm()).child(m.clone()), cx)))
             .child(
                 crate::sync::layout::footer()
                     .child(crate::sync::layout::footer_zone(&self.zones.footer)
@@ -978,6 +1036,11 @@ impl Render for ExtrasSettings {
                         cx,
                     )),
             );
+        let fading = crate::ui::closing::begin(
+            self,
+            crate::ui::closing::slot!(progress, progress_leaving),
+            cx,
+        );
         if let Some(progress) = &self.progress {
             root = root.child(crate::sync::layout::apply_progress(
                 progress.completed,
@@ -986,9 +1049,21 @@ impl Render for ExtrasSettings {
                 cx,
             ));
         }
-        if let Some(panel) = self.picker_panel(window, cx) {
+        crate::ui::closing::end(self, fading);
+        let panel = crate::ui::closing::draw(
+            self,
+            crate::ui::closing::slot!(picker, picker_leaving),
+            cx,
+            |this, cx| this.picker_panel(window, cx),
+        );
+        if let Some(panel) = panel {
             root = root.child(panel);
         }
+        let fading = crate::ui::closing::begin(
+            self,
+            crate::ui::closing::slot!(recording, recording_leaving),
+            cx,
+        );
         if let Some(key) = self.recording.clone() {
             let width = (f32::from(window.viewport_size().width) - 48.).min(420.);
             #[cfg(target_os = "macos")]
@@ -997,7 +1072,7 @@ impl Render for ExtrasSettings {
             }
             let label = self.label(&key, cx);
             root = root.child(
-                gpui::deferred(
+                crate::ui::closing::deferred(
                     div()
                         .absolute()
                         .inset_0()
@@ -1013,8 +1088,8 @@ impl Render for ExtrasSettings {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .bg(crate::ui::panels::modal_scrim())
-                        .child(
+                        .child(crate::ui::panels::modal_dim(cx))
+                        .child(crate::ui::motion::dialog(
                             div()
                                 .w(px(width))
                                 .h(px(176.))
@@ -1043,11 +1118,13 @@ impl Render for ExtrasSettings {
                                     &self.cancel_area,
                                     cx,
                                 )),
-                        ),
+                            cx,
+                        )),
                 )
                 .with_priority(20),
             );
         }
+        crate::ui::closing::end(self, fading);
         crate::platform::window_frame(
             crate::i18n::text(cx, "Extras Settings"),
             None,

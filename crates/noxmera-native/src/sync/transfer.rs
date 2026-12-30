@@ -6,7 +6,10 @@ use noxmera_core::{
 };
 
 use crate::i18n::tr;
-struct Draft {
+/// Choosing, and the drafts.
+type Shown = (bool, Option<Vec<Draft>>);
+#[derive(Clone)]
+pub(super) struct Draft {
     preview: Preview,
     selected: bool,
 }
@@ -20,11 +23,22 @@ pub(super) struct Transfer {
     name: Option<String>,
     choosing: bool,
     drafts: Option<Vec<Draft>>,
+    leaving: crate::ui::closing::Closing<Shown>,
     busy: bool,
     task: Option<Task<()>>,
     _subscriptions: Vec<gpui::Subscription>,
 }
 impl Transfer {
+    /// The window's dialog: what it is choosing or the drafts it read.
+    pub(super) const SLOT: crate::ui::closing::Slot<SyncPanel, Shown> = crate::ui::closing::Slot {
+        swap: |this, state| {
+            let (choosing, drafts) = state.unwrap_or_default();
+            let choosing = std::mem::replace(&mut this.transfer.choosing, choosing);
+            let drafts = std::mem::replace(&mut this.transfer.drafts, drafts);
+            (choosing || drafts.is_some()).then_some((choosing, drafts))
+        },
+        closing: |this| &mut this.transfer.leaving,
+    };
     pub(super) fn new(cx: &mut Context<SyncPanel>) -> Self {
         let component = cx.new(|cx| Select::without_search("Sync configuration", cx));
         component.update(cx, |select, cx| {
@@ -66,6 +80,7 @@ impl Transfer {
             name: None,
             choosing: false,
             drafts: None,
+            leaving: Default::default(),
             busy: false,
             task: None,
             _subscriptions: subscriptions,
@@ -420,10 +435,7 @@ impl SyncPanel {
                 )))
             })
     }
-    pub(super) fn transfer_modal(
-        &mut self,
-        cx: &mut Context<Self>,
-    ) -> Option<gpui::Stateful<gpui::Div>> {
+    pub(super) fn transfer_modal(&mut self, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
         if !self.transfer.choosing && self.transfer.drafts.is_none() {
             return None;
         }
@@ -572,7 +584,7 @@ impl SyncPanel {
                     .map(|e| div().text_size(crate::ui::typography::sm()).child(e)),
             )
             .child(buttons);
-        Some(
+        Some(crate::ui::closing::untouchable(
             div()
                 .id("sync-transfer-modal")
                 .track_focus(&self.transfer.focus)
@@ -580,7 +592,7 @@ impl SyncPanel {
                 .inset_0()
                 .p_4()
                 .occlude()
-                .bg(crate::ui::panels::modal_scrim())
+                .child(crate::ui::panels::modal_dim(cx))
                 .flex()
                 .items_center()
                 .justify_center()
@@ -601,8 +613,8 @@ impl SyncPanel {
                     cx.stop_propagation();
                     cx.notify();
                 }))
-                .child(dialog),
-        )
+                .child(crate::ui::motion::dialog(dialog, cx)),
+        ))
     }
 }
 

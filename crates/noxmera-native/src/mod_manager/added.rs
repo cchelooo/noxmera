@@ -71,7 +71,24 @@ impl ModManager {
         lines
     }
 
-    pub(super) fn render_skipped(&self, cx: &mut Context<Self>) -> Option<gpui::Div> {
+    /// The note as it comes and goes.
+    pub(super) fn skipped_notice(
+        &mut self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui::AnyElement> {
+        use crate::ui::closing::{bar, slot};
+        bar(
+            self,
+            "mods-skipped-notice",
+            slot!(skipped, skipped_leaving),
+            0.,
+            window,
+            cx,
+            |this, cx| this.render_skipped(cx),
+        )
+    }
+    fn render_skipped(&self, cx: &mut Context<Self>) -> Option<gpui::Div> {
         let result = self.skipped.as_ref()?;
         let palette = theme::palette(cx);
         let count = result.existing.len() + result.refused.len();
@@ -117,7 +134,9 @@ impl ModManager {
                             lines
                                 .into_iter()
                                 .map(|line| div().text_color(rgb(palette.muted)).child(line)),
-                        ),
+                        )
+                        .with_scrollbars()
+                        .hide_scrollbars(true),
                 )
                 .child(
                     crate::ui::button::bare_control(

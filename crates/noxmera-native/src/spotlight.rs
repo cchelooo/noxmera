@@ -367,11 +367,16 @@ impl Render for Spotlight {
                                     .justify_between()
                                     .gap_3()
                                     .border_0()
-                                    .bg(rgb(if index == this.active {
-                                        p.selection
-                                    } else {
-                                        p.panel
-                                    }))
+                                    .map(|row| {
+                                        let key = format!("{} {}", entry.title, entry.detail);
+                                        crate::ui::motion::row(
+                                            row,
+                                            &key,
+                                            index == this.active,
+                                            p.panel,
+                                            cx,
+                                        )
+                                    })
                                     .children(entry.icon.as_ref().map(|(icon, loader)| {
                                         crate::instance_icons::render(
                                             icon.as_deref(),

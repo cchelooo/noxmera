@@ -40,6 +40,7 @@ mod status_tests;
 mod tests;
 /// A read faster than this swaps the rows without showing "Loading…".
 const SLOW_LOADING: std::time::Duration = std::time::Duration::from_millis(250);
+#[derive(Clone)]
 struct Row {
     entry: ModEntry,
     image: Option<Arc<RenderImage>>,
@@ -80,13 +81,18 @@ pub struct ModManager {
     total: usize,
     busy: bool,
     question: Option<question::Question>,
+    leaving: crate::ui::closing::Closing<question::Question>,
     message: Option<String>,
     /// The last download from the catalog, while nothing else changed here.
     undo: Option<u32>,
     /// Files the last "Add" left out (`added`).
     skipped: Option<noxmera_core::mods::Added>,
+    skipped_leaving: crate::ui::closing::Closing<noxmera_core::mods::Added>,
     detail_file: Option<String>,
     detail_icon: Option<Arc<RenderImage>>,
+    /// The mod in the box and its icon, as they were last drawn.
+    detail: Option<(Row, Option<Arc<RenderImage>>)>,
+    detail_leaving: crate::ui::closing::Closing<(Row, Option<Arc<RenderImage>>)>,
     detail_task: Option<Task<()>>,
     detail_cancel: Option<Arc<std::sync::atomic::AtomicBool>>,
     detail_decode: Arc<futures::lock::Mutex<()>>,
@@ -118,6 +124,9 @@ pub struct ModManager {
     remote_task: Option<Task<()>>,
     scroll: UniformListScrollHandle,
     visible_range: std::ops::Range<usize>,
+    /// Rows leaving and coming back after a search (`sifting`: the next read answers one).
+    sift: crate::ui::sift::Sift<Row>,
+    sifting: bool,
     view_width: f32,
     view_height: f32,
 }
@@ -186,6 +195,7 @@ impl ModManager {
             if this.search.changed(cx) {
                 this.selected.clear();
                 this.anchor = None;
+                this.sifting = true;
                 this.refresh(0, cx);
             }
         });
@@ -221,11 +231,15 @@ impl ModManager {
             total: 0,
             busy: false,
             question: None,
+            leaving: Default::default(),
             message: None,
             undo: None,
             skipped: None,
+            skipped_leaving: Default::default(),
             detail_file: None,
             detail_icon: None,
+            detail: None,
+            detail_leaving: Default::default(),
             detail_task: None,
             detail_cancel: None,
             detail_decode: Arc::new(futures::lock::Mutex::new(())),
@@ -252,6 +266,8 @@ impl ModManager {
             remote_task: None,
             scroll: UniformListScrollHandle::new(),
             visible_range: 0..0,
+            sift: Default::default(),
+            sifting: false,
             view_width: 0.,
             view_height: 0.,
         };
@@ -362,14 +378,16 @@ impl ModManager {
             )
             .when_some(self.message.as_ref(), |view, message| {
                 let label = crate::i18n::text(cx, message);
-                view.child(
+                view.child(crate::ui::motion::notice(
+                    message,
                     div()
                         .id("mods-status")
                         .role(Role::Label)
                         .aria_label(label.clone())
                         .text_color(rgb(p.warning))
                         .child(label),
-                )
+                    cx,
+                ))
             })
             .when_some(self.undo.filter(|_| !self.busy), |view, id| {
                 view.child(
@@ -418,6 +436,10 @@ impl ModManager {
         self.cancel_icons();
         self.icon_range = 0..0;
         self.clear_images(cx);
+        // Nor what is on its way out keeps a picture.
+        self.detail = None;
+        self.detail_leaving = Default::default();
+        self.sift = Default::default();
     }
     fn clear_images(&mut self, cx: &mut gpui::App) {
         self.clear_detail(cx);
@@ -680,6 +702,12 @@ impl ModManager {
         };
         let anchor = name_at(&self.rows, self.anchor);
         let cursor = name_at(&self.rows, self.cursor);
+        let sifting = std::mem::take(&mut self.sifting) && crate::ui::motion::on(cx);
+        let shown = sifting.then(|| {
+            let rows = self.rows.iter();
+            let rows = rows.map(|row| (row.entry.file_name.clone(), row.clone()));
+            (crate::ui::sift::View::of(&self.scroll), rows.collect())
+        });
         let mut images: std::collections::HashMap<String, Row> = self
             .rows
             .drain(..)
@@ -696,6 +724,12 @@ impl ModManager {
                 Row { entry, image }
             })
             .collect();
+        if let Some(shown) = shown {
+            let rows = self.rows.iter().map(|row| row.entry.file_name.clone());
+            let now = (shown.0, rows.collect());
+            let layout = crate::ui::sift::Layout::rows(row_height());
+            self.sift.turn(layout, shown, now, cx);
+        }
         self.total = page.total;
         self.offset = 0;
         if self.rows.is_empty() && self.total > 0 {
@@ -1018,6 +1052,110 @@ impl ModManager {
         );
     }
 }
+/// What a row looks like, for the ones in the list and the ones leaving it.
+fn row_height() -> f32 {
+    crate::ui::typography::grow(48.)
+}
+fn row_shape<E: Styled>(row: E, cx: &gpui::App) -> E {
+    let palette = theme::palette(cx);
+    row.w_full()
+        .h(px(row_height()))
+        .flex()
+        .items_center()
+        .gap_2()
+        .px_2()
+        .py_1()
+        .rounded_none()
+        .border_0()
+        .border_b_1()
+        .border_color(rgb(palette.border))
+        .bg(rgb(palette.elevated))
+}
+fn row_icon(row: &Row, cx: &gpui::App) -> gpui::Div {
+    let icon = div()
+        .size(px(30.0))
+        .flex_shrink_0()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded_none()
+        .overflow_hidden()
+        .bg(rgb(theme::palette(cx).selection));
+    match &row.image {
+        Some(image) => icon.child(img(image.clone()).size(px(30.0))),
+        None => {
+            let first = row.entry.name.chars().next().unwrap_or('?');
+            icon.child(first.to_uppercase().to_string())
+        }
+    }
+}
+fn row_mark(entry: &ModEntry, locked: bool) -> crate::ui::tick::Tick {
+    // The same file, enabled or not.
+    let file = entry.file_name.trim_end_matches(".disabled").to_owned();
+    crate::ui::tick::tick(file, entry.enabled, crate::ui::tick::Tone::Item).disabled(locked)
+}
+/// The version, date and author, those of `shown`.
+fn row_columns<E: ParentElement>(
+    mut view: E,
+    entry: &ModEntry,
+    [version, modified, author]: [bool; 3],
+    cx: &gpui::App,
+) -> E {
+    let muted = rgb(theme::palette(cx).muted);
+    let or_dash = |text: &String| match text.is_empty() {
+        true => "—".to_owned(),
+        false => text.clone(),
+    };
+    if version {
+        view = view.child(
+            cell(
+                or_dash(&entry.version),
+                columns::width(columns::VERSION_WIDTH),
+            )
+            .text_size(crate::ui::typography::xs()),
+        );
+    }
+    if modified {
+        view = view.child(
+            cell(date(entry.modified), columns::width(columns::DATE_WIDTH))
+                .text_size(crate::ui::typography::xs())
+                .text_color(muted),
+        );
+    }
+    if author {
+        view = view.child(
+            cell(
+                or_dash(&entry.authors),
+                columns::width(columns::AUTHOR_WIDTH),
+            )
+            .text_size(crate::ui::typography::xs())
+            .text_color(muted),
+        );
+    }
+    view
+}
+/// A row a search left out, going away: only its looks.
+fn gone_row(row: &Row, locked: bool, shown: [bool; 3], cx: &gpui::App) -> gpui::AnyElement {
+    let status = div()
+        .w(px(columns::width(columns::STATUS_WIDTH)))
+        .flex_shrink_0()
+        .flex()
+        .justify_center()
+        .child(row_mark(&row.entry, locked));
+    let icon = div()
+        .w(px(columns::width(columns::ICON_WIDTH)))
+        .flex_shrink_0()
+        .child(row_icon(row, cx));
+    let name = div()
+        .flex_1()
+        .min_w_0()
+        .overflow_hidden()
+        .text_ellipsis()
+        .font_weight(gpui::FontWeight::MEDIUM)
+        .child(row.entry.name.clone());
+    let view = row_shape(div(), cx).child(status).child(icon).child(name);
+    row_columns(view, &row.entry, shown, cx).into_any_element()
+}
 fn cell(text: String, width: f32) -> gpui::Div {
     div()
         .w(px(width))
@@ -1256,10 +1394,25 @@ impl Render for ModManager {
             .border_color(rgb(palette.border))
             .rounded_none()
             .overflow_hidden()
-            .children(self.render_skipped(cx))
+            .children(self.skipped_notice(window, cx))
             .child(header);
-        let table = if self.rows.is_empty() {
-            table.child(
+        let shown = [version, date_column, author];
+        self.sift.tick(window, cx);
+        let gone = self
+            .sift
+            .gone(|row| gone_row(row, status_locked, shown, cx));
+        let cleared = self.sift.cleared();
+        // The rows a search leaves out fade under the list, where they were.
+        let body = div()
+            .relative()
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .child(div().absolute().inset_0().overflow_hidden().children(gone));
+        let body = if self.rows.is_empty() {
+            body.child(
                 div()
                     .flex_1()
                     .min_w_0()
@@ -1269,6 +1422,7 @@ impl Render for ModManager {
                     .items_center()
                     .justify_center()
                     .text_color(rgb(palette.muted))
+                    .opacity(cleared)
                     // A fast first read shows nothing rather than flashing "Loading…".
                     .when(!self.loading || self.slow_loading || self.busy, |empty| {
                         empty.child(crate::ui::progress::busy_or(
@@ -1291,7 +1445,7 @@ impl Render for ModManager {
                     }),
             )
         } else {
-            table.child(
+            body.child(
                 uniform_list(
                     "mods-list",
                     self.rows.len(),
@@ -1305,28 +1459,7 @@ impl Render for ModManager {
                             .map(|index| {
                                 let row = &this.rows[index];
                                 let selected = this.selected.contains(&row.entry.file_name);
-                                let mut icon = div()
-                                    .size(px(30.0))
-                                    .flex_shrink_0()
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .rounded_none()
-                                    .overflow_hidden()
-                                    .bg(rgb(palette.selection));
-                                icon = if let Some(image) = &row.image {
-                                    icon.child(img(image.clone()).size(px(30.0)))
-                                } else {
-                                    icon.child(
-                                        row.entry
-                                            .name
-                                            .chars()
-                                            .next()
-                                            .unwrap_or('?')
-                                            .to_uppercase()
-                                            .to_string(),
-                                    )
-                                };
+                                let icon = row_icon(row, cx);
                                 let label = crate::i18n::localized_format!(
                                     cx,
                                     "Select {}",
@@ -1406,33 +1539,9 @@ impl Render for ModManager {
                                 .child(
                                     div()
                                         .debug_selector(move || format!("mod-status-mark-{index}"))
-                                        .size(px(20.))
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        .border_1()
-                                        .border_color(rgb(if status_locked {
-                                            palette.disabled
-                                        } else if enabled {
-                                            palette.action
-                                        } else {
-                                            palette.muted
-                                        }))
-                                        .bg(rgb(if enabled {
-                                            palette.action_bg
-                                        } else {
-                                            palette.panel
-                                        }))
-                                        .text_color(rgb(if status_locked {
-                                            palette.disabled
-                                        } else {
-                                            palette.action
-                                        }))
-                                        .text_size(px(crate::ui::typography::BODY_SIZE))
-                                        .line_height(px(18.))
-                                        .child(if enabled { "✓" } else { "" }),
+                                        .child(row_mark(&row.entry, status_locked)),
                                 );
-                                div()
+                                let row_view = div()
                                     .id(("mod-row", index))
                                     .debug_selector(move || format!("mod-row-{index}"))
                                     .role(Role::Button)
@@ -1445,7 +1554,7 @@ impl Render for ModManager {
                                         |row| row.border_1().border_color(rgb(palette.focus)),
                                     )
                                     .cursor_pointer()
-                                    .hover(|style| style.bg(rgb(palette.hover)))
+                                    .map(|row| crate::ui::motion::lit(row, rgb(palette.hover), cx))
                                     .focus_visible(|style| style.border_color(rgb(palette.focus)))
                                     .map(|row| {
                                         crate::ui::file_drag::draggable(row, drag_label, drag_paths)
@@ -1487,22 +1596,19 @@ impl Render for ModManager {
                                             });
                                         }
                                     })
-                                    .w_full()
-                                    .h(px(crate::ui::typography::grow(48.)))
-                                    .flex()
-                                    .items_center()
-                                    .gap_2()
-                                    .px_2()
-                                    .py_1()
-                                    .rounded_none()
-                                    .border_0()
-                                    .border_b_1()
-                                    .border_color(rgb(palette.border))
-                                    .bg(rgb(if selected {
-                                        palette.selection
-                                    } else {
-                                        palette.elevated
-                                    }))
+                                    .map(|view| {
+                                        // The same file, enabled or not.
+                                        let file =
+                                            row.entry.file_name.trim_end_matches(".disabled");
+                                        let rest = theme::palette(cx).elevated;
+                                        crate::ui::motion::row(
+                                            row_shape(view, cx),
+                                            file,
+                                            selected,
+                                            rest,
+                                            cx,
+                                        )
+                                    })
                                     .child(status)
                                     .child(
                                         div()
@@ -1546,43 +1652,7 @@ impl Render for ModManager {
                                                 )
                                             }),
                                     )
-                                    .when(version, |row_view| {
-                                        row_view.child(
-                                            cell(
-                                                if row.entry.version.is_empty() {
-                                                    "—".into()
-                                                } else {
-                                                    row.entry.version.clone()
-                                                },
-                                                columns::width(columns::VERSION_WIDTH),
-                                            )
-                                            .text_size(crate::ui::typography::xs()),
-                                        )
-                                    })
-                                    .when(date_column, |row_view| {
-                                        row_view.child(
-                                            cell(
-                                                date(row.entry.modified),
-                                                columns::width(columns::DATE_WIDTH),
-                                            )
-                                            .text_size(crate::ui::typography::xs())
-                                            .text_color(rgb(palette.muted)),
-                                        )
-                                    })
-                                    .when(author, |row_view| {
-                                        row_view.child(
-                                            cell(
-                                                if row.entry.authors.is_empty() {
-                                                    "—".into()
-                                                } else {
-                                                    row.entry.authors.clone()
-                                                },
-                                                columns::width(columns::AUTHOR_WIDTH),
-                                            )
-                                            .text_size(crate::ui::typography::xs())
-                                            .text_color(rgb(palette.muted)),
-                                        )
-                                    })
+                                    .map(|view| row_columns(view, &row.entry, shown, cx))
                                     .aria_description(format!(
                                         "{} | {} | {} | {} | {} | {}",
                                         row.entry.version,
@@ -1601,7 +1671,8 @@ impl Render for ModManager {
                                             .as_deref()
                                             .or(row.entry.warning.as_deref())
                                             .unwrap_or(&row.entry.description)
-                                    ))
+                                    ));
+                                this.sift.place(&row.entry.file_name, row_view)
                             })
                             .collect()
                     }),
@@ -1615,6 +1686,7 @@ impl Render for ModManager {
                 )),
             )
         };
+        let table = table.child(body);
         div()
             .track_focus(&self.focus)
             .key_context("EditorList")
@@ -1706,7 +1778,7 @@ impl Render for ModManager {
                             .flex_col()
                             .gap_2()
                             .child(table)
-                            .children(self.render_detail(cx, detail_height))
+                            .children(self.detail_box(detail_height, window, cx))
                             .when(!self.shared_search, |column| {
                                 column.child(
                                     div()
@@ -1720,7 +1792,12 @@ impl Render for ModManager {
                     )
                     .child(actions),
             )
-            .children(self.render_question(cx))
+            .children(crate::ui::closing::draw(
+                self,
+                crate::ui::closing::slot!(question, leaving),
+                cx,
+                |this, cx| this.render_question(cx),
+            ))
             .children(self.render_menu(cx))
     }
 }

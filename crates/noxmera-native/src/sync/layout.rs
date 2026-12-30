@@ -138,14 +138,24 @@ pub fn tab<T: 'static>(
 }
 /// Tabs and their option list touching, so the list reads as the tab's panel
 /// (the window body's gap would otherwise separate them).
-pub fn tabbed(tabs: impl IntoElement, list: impl IntoElement) -> Div {
+pub fn tabbed(
+    tabs: impl IntoElement,
+    tab: impl Into<ElementId>,
+    list: impl IntoElement,
+    cx: &App,
+) -> Div {
     div()
         .flex()
         .flex_col()
         .flex_1()
         .min_h_0()
         .child(tabs)
-        .child(list)
+        .child(crate::ui::motion::page(
+            tab,
+            rgb(crate::theme::palette(cx).panel),
+            list,
+            cx,
+        ))
 }
 /// Default size of every Sync settings window (the user's own size is remembered).
 pub const WINDOW_SIZE: (f32, f32) = (860., 640.);
@@ -179,7 +189,7 @@ pub fn apply_progress(
         completed,
         total
     );
-    gpui::deferred(
+    crate::ui::closing::deferred(
         div()
             .absolute()
             .inset_0()
@@ -187,8 +197,8 @@ pub fn apply_progress(
             .flex()
             .items_center()
             .justify_center()
-            .bg(crate::ui::panels::modal_scrim())
-            .child(
+            .child(crate::ui::panels::modal_dim(cx))
+            .child(crate::ui::motion::dialog(
                 div()
                     .w(px(420.))
                     .max_w_full()
@@ -218,7 +228,8 @@ pub fn apply_progress(
                         Some(fraction),
                         cx,
                     )),
-            ),
+                cx,
+            )),
     )
     .with_priority(30)
 }

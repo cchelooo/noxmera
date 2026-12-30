@@ -141,10 +141,14 @@ impl Render for Connection {
             ));
         }
         root.children(self.message.clone().map(|message| {
-            div()
-                .text_size(crate::ui::typography::xs())
-                .text_color(rgb(p.muted))
-                .child(crate::i18n::shown(cx, &message))
+            crate::ui::motion::notice(
+                &message,
+                div()
+                    .text_size(crate::ui::typography::xs())
+                    .text_color(rgb(p.muted))
+                    .child(crate::i18n::shown(cx, &message)),
+                cx,
+            )
         }))
     }
 }

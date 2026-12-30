@@ -10,6 +10,7 @@ use noxmera_core::mods::{Aftermath, review::Trouble, toggle_unused};
 #[cfg(test)]
 mod tests;
 
+#[derive(Clone)]
 pub(super) struct Question {
     pub(super) change: LiveChange,
     /// Minecraft was open when it was asked.
@@ -237,10 +238,7 @@ impl ModManager {
             )
     }
 
-    pub(super) fn render_question(
-        &self,
-        cx: &mut Context<Self>,
-    ) -> Option<gpui::Stateful<gpui::Div>> {
+    pub(super) fn render_question(&self, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
         let question = self.question.as_ref()?;
         let p = theme::palette(cx);
         let leaving: &[String] = match &question.change {
@@ -457,15 +455,15 @@ impl ModManager {
                     .child(cancel)
                     .child(confirm),
             );
-        Some(
+        Some(crate::ui::closing::untouchable(
             crate::ui::panels::modal_blocker(|_, _, _| {}, cx)
-                .bg(crate::ui::panels::modal_scrim())
+                .child(crate::ui::panels::modal_dim(cx))
                 .flex()
                 .items_center()
                 .justify_center()
                 .p_4()
-                .child(dialog),
-        )
+                .child(crate::ui::motion::dialog(dialog, cx)),
+        ))
     }
 
     /// The mods that would not load. Each says what it needs only when it is not simply

@@ -44,6 +44,9 @@ pub const FIELD_HEIGHT: f32 = 40.0;
 pub const FIELD_PADDING: f32 = 12.0;
 pub const FIELD_TEXT_SIZE: f32 = 14.0;
 pub const FIELD_LINE_HEIGHT: f32 = 20.0;
+/// The ring around the focused field: its width and how much of the focus color it takes.
+const FOCUS_RING_WIDTH: f32 = 2.0;
+const FOCUS_RING: f32 = 0.25;
 type ValueObserver = Box<dyn Fn(&str)>;
 
 pub struct TextInput {
@@ -68,6 +71,8 @@ pub struct TextInput {
     focus_subscriptions: Option<[gpui::Subscription; 2]>,
     /// Rewrites the value when the field loses focus (memory fields round to a step).
     normalizer: Option<fn(&str) -> Option<String>>,
+    /// How much of the focus ring shows.
+    ring: crate::ui::motion::Level,
 }
 
 impl TextInput {
@@ -98,6 +103,7 @@ impl TextInput {
             composition_start: None,
             focus_subscriptions: None,
             normalizer: None,
+            ring: Default::default(),
         }
     }
     /// When the field loses focus, `normalize` may replace what was typed.
@@ -861,6 +867,12 @@ impl Render for TextInput {
                 }),
             ]);
         }
+        // The ring grows out of the edge with the focus and sinks back into it.
+        let focused = self.focus_handle.is_focused(window);
+        let shown = self.ring.follow(focused, window, cx);
+        let toward = |from: u32, amount: f32| {
+            crate::ui::motion::mix(rgb(from), rgb(palette.focus), amount * shown)
+        };
         // A scrolled panel brings it into view when the keyboard reaches it.
         crate::ui::zone::revealable(div())
             .flex()
@@ -897,8 +909,16 @@ impl Render for TextInput {
             .text_color(rgb(palette.text))
             .rounded_none()
             .border_1()
-            .border_color(rgb(palette.border))
-            .focus(move |style| style.border_color(rgb(palette.focus)))
+            .border_color(toward(palette.border, 1.))
+            .when(shown > 0., |field| {
+                field.shadow(vec![gpui::BoxShadow {
+                    color: toward(palette.background, FOCUS_RING).into(),
+                    offset: Default::default(),
+                    blur_radius: px(0.),
+                    spread_radius: px(FOCUS_RING_WIDTH * shown),
+                    inset: false,
+                }])
+            })
             .h(px(if self.compact_height {
                 crate::ui::button::COMPACT_HEIGHT
             } else {

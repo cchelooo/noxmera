@@ -273,7 +273,7 @@ impl Render for ShortcutsWindow {
             )))
             .child(list)
             .children(self.message.clone().map(|message| {
-                div().text_size(crate::ui::typography::sm()).text_color(rgb(p.danger)).child(crate::i18n::shown(cx, &message))
+                crate::ui::motion::notice(&message, div().text_size(crate::ui::typography::sm()).text_color(rgb(p.danger)).child(crate::i18n::shown(cx, &message)), cx)
             }))
             .child(div().text_size(crate::ui::typography::sm()).child(tr(cx, "Fixed", "Fijos")))
             .child(fixed);

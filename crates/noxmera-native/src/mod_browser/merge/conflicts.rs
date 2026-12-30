@@ -607,18 +607,18 @@ impl ModBrowser {
                     }),
             );
         Some(
-            gpui::deferred(
+            crate::ui::closing::deferred(
                 div()
                     .id("merge-conflicts-backdrop")
                     .absolute()
                     .inset_0()
                     .occlude()
-                    .bg(crate::ui::panels::modal_scrim())
+                    .child(crate::ui::panels::modal_dim(cx))
                     .flex()
                     .items_center()
                     .justify_center()
                     .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .child(panel),
+                    .child(crate::ui::motion::dialog(panel, cx)),
             )
             .priority(2),
         )

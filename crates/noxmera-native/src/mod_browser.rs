@@ -88,6 +88,8 @@ pub struct ModBrowser {
     provider: Provider,
     sort: SortOrder,
     rows: crate::ui::paging::PageCache<Row>,
+    /// The first results of a search, coming one after another.
+    arriving: crate::ui::sift::Sift<()>,
     selected: Option<Project>,
     select_latest_pending: bool,
     replacement_pending: Option<ReplacementRequest>,
@@ -110,6 +112,7 @@ pub struct ModBrowser {
     loading: bool,
     loading_details: bool,
     working: bool,
+    conflicts_leaving: crate::ui::closing::Closing<()>,
     installing: bool,
     download_control: Option<DownloadControl>,
     download_progress: Option<DownloadProgress>,
@@ -302,6 +305,7 @@ impl ModBrowser {
             provider: Provider::Modrinth,
             sort: SortOrder::Relevance,
             rows: crate::ui::paging::PageCache::new(PAGE_SIZE),
+            arriving: Default::default(),
             selected: None,
             select_latest_pending: false,
             replacement_pending: None,
@@ -324,6 +328,7 @@ impl ModBrowser {
             loading: true,
             loading_details: false,
             working: false,
+            conflicts_leaving: Default::default(),
             installing: false,
             download_control: None,
             download_progress: None,
@@ -541,6 +546,10 @@ impl ModBrowser {
                 match result {
                     Ok(page) => {
                         this.total = page.total;
+                        if offset == 0 {
+                            let found = page.projects.iter().map(|found| found.id.clone());
+                            this.arriving.fill(found, cx);
+                        }
                         this.icon_task = None;
                         for row in this.rows.insert(
                             offset,

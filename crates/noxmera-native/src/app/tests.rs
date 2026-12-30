@@ -99,7 +99,7 @@ fn ctrl_k_opens_quick_search_that_redirects_and_closes_with_escape(cx: &mut gpui
     cx.simulate_input(view.into(), "surv");
     cx.run_until_parked();
     view.read_with(cx, |this, cx| {
-        let (spotlight, _) = this.spotlight.as_ref().unwrap();
+        let spotlight = this.spotlight.as_ref().unwrap();
         let spotlight = spotlight.read(cx);
         assert_eq!(spotlight.input_value(cx), "surv");
         assert_eq!(
@@ -1259,6 +1259,7 @@ fn instance_menu_lists_prism_like_actions_with_delete_last(cx: &mut gpui::TestAp
     view.update(cx, |this, window, cx| {
         this.open_menu(
             "Fixture".into(),
+            MenuOn::Card,
             crate::ui::list_menu::ListMenu::at(gpui::point(px(100.), px(100.))),
             window,
             cx,
@@ -1290,6 +1291,142 @@ fn instance_menu_lists_prism_like_actions_with_delete_last(cx: &mut gpui::TestAp
     // Compact rows: the whole menu fits well inside a 640 px window.
     let menu = visual.debug_bounds("list-context-menu").unwrap();
     assert!(menu.size.height < px(400.));
+}
+
+#[gpui::test]
+fn an_instance_stays_lit_under_its_menu_which_fades_in_and_out(cx: &mut gpui::TestAppContext) {
+    let root = tempfile::tempdir().unwrap();
+    let store = InstanceStore::new(noxmera_core::LauncherPaths::new(root.path()));
+    store
+        .create(&noxmera_core::Instance::new(
+            "Fixture".into(),
+            "1.21.1".into(),
+        ))
+        .unwrap();
+    cx.update(|cx| {
+        cx.set_global(theme::Theme::default_at(root.path()));
+        cx.set_global(crate::settings::Preferences(Default::default()));
+        crate::ui::input::init(cx);
+        crate::ui::motion::enable(cx);
+    });
+    let view = cx.open_window(gpui::size(px(960.), px(640.)), |_, cx| {
+        let runtime = NetworkRuntime::new().unwrap();
+        let accounts = cx.new(|cx| {
+            Accounts::fixture(
+                noxmera_core::accounts::AccountStore::new(store.paths().clone()),
+                runtime.clone(),
+                cx,
+            )
+        });
+        Launcher::with_accounts(store.clone(), runtime, accounts, cx)
+    });
+    let mut visual = gpui::VisualTestContext::from_window(view.into(), cx);
+    let cx = &mut visual;
+    // The strongest color of its kind painted on something this wide, 0–1.
+    fn painted(cx: &mut gpui::VisualTestContext, width: f32, color: u32) -> f32 {
+        let color: gpui::Hsla = rgb(color).into();
+        cx.update(|window, _| {
+            let width = width * window.scale_factor();
+            window
+                .painted_quads()
+                .iter()
+                .filter(|quad| (quad.bounds.size.width.as_f32() - width).abs() < 1.)
+                .filter_map(|quad| quad.background.as_solid())
+                .filter(|it| (it.h, it.s, it.l) == (color.h, color.s, color.l))
+                .map(|it| it.a)
+                .fold(0., f32::max)
+        })
+    }
+    fn frames(cx: &mut gpui::VisualTestContext, count: usize) {
+        for _ in 0..count {
+            cx.run_until_parked();
+            cx.executor()
+                .advance_clock(std::time::Duration::from_millis(16));
+            cx.update(|window, cx| window.simulate_next_frame(cx));
+            cx.update(|window, cx| window.draw(cx).clear(cx));
+        }
+    }
+    frames(cx, 30);
+    let (hover, elevated) = cx.update(|_, cx| {
+        let p = theme::palette(cx);
+        (p.hover, p.elevated)
+    });
+    let card = super::instance_groups::CARD;
+    assert_eq!(painted(cx, card, hover), 0.);
+    let open = |cx: &mut gpui::VisualTestContext, at: f32| {
+        view.update(cx, |this, window, cx| {
+            let menu = crate::ui::list_menu::ListMenu::at(gpui::point(px(at), px(300.)));
+            this.open_menu("Fixture".into(), MenuOn::Card, menu, window, cx);
+        })
+        .unwrap();
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+    };
+    open(cx, 500.);
+    // The pointer is nowhere near: the card is lit because its menu is open.
+    assert_eq!(painted(cx, card, hover), 1.);
+    let place = cx.debug_bounds("list-context-menu").unwrap();
+    assert_eq!(painted(cx, 200., elevated), 0.);
+    frames(cx, 3);
+    let halfway = painted(cx, 200., elevated);
+    assert!(halfway > 0.2 && halfway < 0.6, "{halfway}");
+    frames(cx, 20);
+    assert_eq!(painted(cx, 200., elevated), 1.);
+    assert_eq!(cx.debug_bounds("list-context-menu").unwrap(), place);
+
+    view.update(cx, |this, _, cx| {
+        this.menu = None;
+        cx.notify();
+    })
+    .unwrap();
+    frames(cx, 3);
+    let leaving = painted(cx, 200., elevated);
+    assert!(leaving > 0. && leaving < 0.7, "{leaving}");
+    assert!(cx.debug_bounds("list-context-menu").is_none());
+    frames(cx, 25);
+    assert_eq!(painted(cx, 200., elevated), 0.);
+    assert_eq!(painted(cx, card, hover), 0.);
+    // Right click again and again, on the same spot or a little further, without a frame in
+    // between or halfway: each one starts from nothing, with nothing left of the one before.
+    for at in [500., 500., 520., 505.] {
+        open(cx, at);
+        assert_eq!(painted(cx, 200., elevated), 0., "at {at}");
+        frames(cx, 4);
+        assert!(painted(cx, 200., elevated) > 0.2);
+    }
+    // Right click over the open menu, where it covers the card: it opens there.
+    let cards = cx.debug_bounds("instance-cards").unwrap();
+    let corner = cards.origin + gpui::point(px(70.), px(90.));
+    view.update(cx, |this, _, cx| {
+        this.menu = None;
+        cx.notify();
+    })
+    .unwrap();
+    frames(cx, 20);
+    for at in [corner, corner + gpui::point(px(20.), px(15.))] {
+        cx.simulate_mouse_down(at, gpui::MouseButton::Right, Default::default());
+        cx.simulate_mouse_up(at, gpui::MouseButton::Right, Default::default());
+        frames(cx, 3);
+        assert!(painted(cx, 200., elevated) < 0.6);
+        frames(cx, 20);
+        let menu = cx.debug_bounds("list-context-menu").unwrap();
+        assert!((menu.left() - at.x).abs() < px(2.), "{menu:?} for {at:?}");
+        assert_eq!(painted(cx, card, hover), 1., "lit, not pressed");
+    }
+    // Closed halfway, it goes out from there instead of lighting up first.
+    open(cx, 500.);
+    frames(cx, 4);
+    let halfway = painted(cx, 200., elevated);
+    view.update(cx, |this, _, cx| {
+        this.menu = None;
+        cx.notify();
+    })
+    .unwrap();
+    frames(cx, 1);
+    let leaving = painted(cx, 200., elevated);
+    assert!(
+        leaving > 0. && leaving <= halfway,
+        "{leaving} after {halfway}"
+    );
 }
 
 #[gpui::test]

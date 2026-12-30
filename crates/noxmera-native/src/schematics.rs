@@ -73,6 +73,7 @@ struct Menu {
     paste: Vec<PathBuf>,
 }
 
+#[derive(Clone)]
 enum Dialog {
     NewFolder(Entity<TextInput>),
     Rename {
@@ -97,6 +98,8 @@ pub struct SchematicManager {
     /// Indices into `entries` that match the search, in display order.
     visible: Vec<usize>,
     search: Search,
+    /// Rows leaving and coming back after a search.
+    sift: crate::ui::sift::Sift<(Entry, usize)>,
     shared_search: bool,
     columns: EditorColumns,
     _search_subscription: gpui::Subscription,
@@ -107,6 +110,7 @@ pub struct SchematicManager {
     task: Option<Task<()>>,
     custom: Option<String>,
     dialog: Option<Dialog>,
+    leaving: crate::ui::closing::Closing<Dialog>,
     restore_focus: bool,
     focus_dialog: bool,
     menu: Option<Menu>,
@@ -126,7 +130,7 @@ impl SchematicManager {
         let search_subscription = cx.observe(&search.input, |this: &mut Self, _, cx| {
             if this.search.changed(cx) {
                 this.search.begin();
-                this.filter();
+                this.search_rows(cx);
                 cx.notify();
             }
         });
@@ -138,6 +142,7 @@ impl SchematicManager {
             entries: vec![],
             visible: vec![],
             search,
+            sift: Default::default(),
             shared_search: false,
             columns: EditorColumns::default(),
             _search_subscription: search_subscription,
@@ -148,6 +153,7 @@ impl SchematicManager {
             task: None,
             custom: None,
             dialog: None,
+            leaving: Default::default(),
             restore_focus: false,
             focus_dialog: false,
             menu: None,
@@ -264,6 +270,182 @@ impl SchematicManager {
             this.anchor = None;
             this.filter();
         }
+    }
+    /// A row of the open folder. `columns` are its kind, its size and its date.
+    fn row_view(
+        &self,
+        row: usize,
+        entry: &Entry,
+        (kind_column, size_column, date_column): (bool, bool, bool),
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let p = theme::palette(cx);
+        let selected = self.selected.contains(&entry.name);
+        let folder = entry.kind == Kind::Folder;
+        // A selected row drags the whole selection.
+        let dragged = DraggedSchematics {
+            from: self.folder.clone(),
+            names: if selected {
+                self.selected.iter().cloned().collect()
+            } else {
+                vec![entry.name.clone()]
+            },
+        };
+        let drop_folder = folder.then(|| (self.child(&entry.name), entry.name.clone()));
+        let can_move = !self.busy && self.dialog.is_none();
+        control(
+            ("schematic", row),
+            entry.name.clone(),
+            self.busy || self.dialog.is_some(),
+            move |this, window, cx| this.select(row, window.modifiers(), cx),
+            cx,
+        )
+        .on_click(cx.listener(move |this, event: &gpui::ClickEvent, _, cx| {
+            if event.click_count() >= 2 {
+                this.open(row, cx);
+            }
+        }))
+        .on_mouse_down(
+            gpui::MouseButton::Right,
+            cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
+                // The row menu replaces the empty-space one.
+                cx.stop_propagation();
+                this.open_menu(Some(row), event.position, window, cx);
+            }),
+        )
+        .when(can_move, |item| {
+            item.on_drag(dragged, |drag, _, _, cx| cx.new(|_| drag.clone()))
+                // Out of the window, the files are copied there.
+                .external_drag_payload({
+                    let store = self.store.clone();
+                    move |drag: &DraggedSchematics, _, _| {
+                        let folder = store.path(&drag.from).ok()?;
+                        let entries: Vec<_> = drag
+                            .names
+                            .iter()
+                            .map(|name| folder.join(name))
+                            .filter_map(|path| {
+                                let directory = std::fs::metadata(&path).ok()?.is_dir();
+                                Some((path, directory))
+                            })
+                            .collect();
+                        (!entries.is_empty()).then(|| {
+                            gpui::ExternalDragPayload::Files(gpui::FileDragPaths::new(entries))
+                        })
+                    }
+                })
+        })
+        // Folder rows accept dropped rows, except themselves.
+        .map(|item| match drop_folder.clone() {
+            Some((target, own)) if can_move => {
+                let current = self.folder.clone();
+                let destination = target.clone();
+                item.can_drop(move |value, _, _| {
+                    value
+                        .downcast_ref::<DraggedSchematics>()
+                        .is_some_and(|drag| {
+                            drag.from != destination
+                                && !(drag.from == current && drag.names.contains(&own))
+                        })
+                })
+                .drag_over::<DraggedSchematics>(move |style, _, _, _| {
+                    style.bg(rgb(p.action_bg)).border_color(rgb(p.action))
+                })
+                .on_drop(cx.listener(
+                    move |this, drag: &DraggedSchematics, _, cx| {
+                        this.drop_into(target.clone(), drag, cx)
+                    },
+                ))
+            }
+            _ => item,
+        })
+        .h(px(ROW))
+        .w_full()
+        .px_2()
+        .flex()
+        .items_center()
+        .gap_2()
+        .border_0()
+        .border_b_1()
+        .border_color(rgb(p.border))
+        .tab_stop(false)
+        .when(
+            crate::ui::keyboard_focused(&self.rows_focus, window)
+                && self.cursor.or(self.anchor).unwrap_or(0) == row,
+            |item| item.border_1().border_color(rgb(p.focus)),
+        )
+        // Folders keep their own surface; files alternate.
+        .map(|item| {
+            let rest = if folder {
+                p.elevated
+            } else if row.is_multiple_of(2) {
+                p.panel
+            } else {
+                p.background
+            };
+            crate::ui::motion::row(item, &entry.name, selected, rest, cx)
+        })
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .overflow_hidden()
+                .text_ellipsis()
+                .when(folder, |name| name.font_weight(gpui::FontWeight::BOLD))
+                .when(entry.kind == Kind::Other, |name| {
+                    name.text_color(rgb(p.muted))
+                })
+                .child(if folder {
+                    format!("{}/", entry.name)
+                } else {
+                    entry.name.clone()
+                }),
+        )
+        .when(kind_column, |view| {
+            view.child(
+                cell(crate::i18n::text(cx, entry.kind.label()), 130.)
+                    .text_size(crate::ui::typography::xs())
+                    .text_color(rgb(p.muted)),
+            )
+        })
+        .when(size_column, |view| {
+            view.child(
+                cell(
+                    if folder {
+                        "—".into()
+                    } else {
+                        size(entry.size)
+                    },
+                    80.,
+                )
+                .text_size(crate::ui::typography::xs()),
+            )
+        })
+        .when(date_column, |view| {
+            view.child(
+                cell(date(entry.modified), 130.)
+                    .text_size(crate::ui::typography::xs())
+                    .text_color(rgb(p.muted)),
+            )
+        })
+        .into_any_element()
+    }
+    /// Answers a search: the rows it leaves out go and the ones that stay close the gap.
+    fn search_rows(&mut self, cx: &gpui::App) {
+        use crate::ui::sift::{Layout, View};
+        let view = View::of(&self.scroll);
+        let shown = |this: &Self| {
+            let entries = this.visible.iter().map(|&index| &this.entries[index]);
+            entries.cloned().enumerate().collect::<Vec<_>>()
+        };
+        let old = shown(self).into_iter();
+        let old = old.map(|(row, entry)| (entry.name.clone(), (entry, row)));
+        self.filter();
+        let new = shown(self).into_iter().map(|(_, entry)| entry.name);
+        let (old, new) = (old.collect(), new.collect());
+        self.sift
+            .turn(Layout::rows(ROW), (view, old), (view, new), cx);
     }
     fn filter(&mut self) {
         let query = noxmera_core::search::Query::new(&self.search.query);
@@ -1136,16 +1318,21 @@ impl SchematicManager {
                                             .text_ellipsis()
                                             .flex()
                                             .items_center()
-                                            .child(label)
-                                            .bg(rgb(
-                                                if chosen == Some(index) {
-                                                    p.selection
-                                                } else if index % 2 == 0 {
+                                            .map(|row| {
+                                                let rest = if index % 2 == 0 {
                                                     p.panel
                                                 } else {
                                                     p.background
-                                                },
-                                            ))
+                                                };
+                                                crate::ui::motion::row(
+                                                    row,
+                                                    folder,
+                                                    chosen == Some(index),
+                                                    rest,
+                                                    cx,
+                                                )
+                                            })
+                                            .child(label)
                                         })
                                         .collect()
                                 }),
@@ -1164,16 +1351,16 @@ impl SchematicManager {
             Dialog::Move { .. } => "Move here",
         };
         Some(
-            gpui::deferred(
+            crate::ui::closing::deferred(
                 div()
                     .absolute()
                     .inset_0()
                     .occlude()
-                    .bg(crate::ui::panels::modal_scrim())
+                    .child(crate::ui::panels::modal_dim(cx))
                     .flex()
                     .items_center()
                     .justify_center()
-                    .child(
+                    .child(crate::ui::motion::dialog(
                         div()
                             .id("schematics-dialog")
                             .role(Role::Dialog)
@@ -1230,7 +1417,8 @@ impl SchematicManager {
                                         .flex_1(),
                                     ),
                             ),
-                    ),
+                        cx,
+                    )),
             )
             .priority(2)
             .into_any_element(),
@@ -1266,6 +1454,8 @@ fn date(seconds: u64) -> String {
         .unwrap_or_else(|| "—".into())
 }
 
+/// Height of a row in the list.
+const ROW: f32 = 36.;
 impl Focusable for SchematicManager {
     fn focus_handle(&self, _: &gpui::App) -> FocusHandle {
         self.focus.clone()
@@ -1298,6 +1488,11 @@ impl Render for SchematicManager {
         let kind_column = table_width >= 360.;
         let size_column = table_width >= 460.;
         let date_column = table_width >= 600.;
+        let columns = (kind_column, size_column, date_column);
+        self.sift.tick(window, cx);
+        let gone = self
+            .sift
+            .gone(|(entry, row)| self.row_view(*row, entry, columns, window, cx));
         let action_columns = ((width + 8.) / 128.).floor().max(1.) as usize;
         let action_height = (8_usize.div_ceil(action_columns) as f32 * 48. + 48.).min(174.);
         let pane = cx.entity().downgrade();
@@ -1409,7 +1604,8 @@ impl Render for SchematicManager {
                     )),
             );
         if let Some(message) = &self.message {
-            actions = actions.child(
+            actions = actions.child(crate::ui::motion::notice(
+                message,
                 div()
                     .id("schematics-status")
                     .role(Role::Label)
@@ -1417,7 +1613,8 @@ impl Render for SchematicManager {
                     .text_size(crate::ui::typography::sm())
                     .text_color(rgb(p.muted))
                     .child(crate::i18n::text(cx, message.as_str())),
-            );
+                cx,
+            ));
         }
         let header = div()
             .h(px(32.))
@@ -1468,230 +1665,69 @@ impl Render for SchematicManager {
                 }),
             )
             .child(header)
-            .when(empty, |table| {
-                table.child(div().flex_1().p_4().text_color(rgb(p.muted)).child(
-                    crate::ui::progress::busy_or(
-                        self.busy,
-                        "schematics-loading",
-                        crate::i18n::text(
-                            cx,
-                            if self.busy {
-                                "Cargando…"
-                            } else if !self.search.query.trim().is_empty() {
-                                "Sin resultados"
-                            } else {
-                                "Empty folder. Add schematic files or drop them here."
-                            },
-                        ),
-                        cx,
-                    ),
-                ))
-            })
-            .when(!empty, |table| {
-                table.child(
-                    uniform_list(
-                        "schematics-list",
-                        self.visible.len(),
-                        cx.processor(move |this, range: std::ops::Range<usize>, window, cx| {
-                            let p = theme::palette(cx);
-                            range
-                                .map(|row| {
-                                    let entry = &this.entries[this.visible[row]];
-                                    let selected = this.selected.contains(&entry.name);
-                                    let folder = entry.kind == Kind::Folder;
-                                    // A selected row drags the whole selection.
-                                    let dragged = DraggedSchematics {
-                                        from: this.folder.clone(),
-                                        names: if selected {
-                                            this.selected.iter().cloned().collect()
-                                        } else {
-                                            vec![entry.name.clone()]
-                                        },
-                                    };
-                                    let drop_folder = folder
-                                        .then(|| (this.child(&entry.name), entry.name.clone()));
-                                    let can_move = !this.busy && this.dialog.is_none();
-                                    control(
-                                        ("schematic", row),
-                                        entry.name.clone(),
-                                        this.busy || this.dialog.is_some(),
-                                        move |this, window, cx| {
-                                            this.select(row, window.modifiers(), cx)
-                                        },
-                                        cx,
-                                    )
-                                    .on_click(cx.listener(
-                                        move |this, event: &gpui::ClickEvent, _, cx| {
-                                            if event.click_count() >= 2 {
-                                                this.open(row, cx);
-                                            }
-                                        },
-                                    ))
-                                    .on_mouse_down(
-                                        gpui::MouseButton::Right,
-                                        cx.listener(
-                                            move |this,
-                                                  event: &gpui::MouseDownEvent,
-                                                  window,
-                                                  cx| {
-                                                // The row menu replaces the empty-space one.
-                                                cx.stop_propagation();
-                                                this.open_menu(
-                                                    Some(row),
-                                                    event.position,
-                                                    window,
-                                                    cx,
-                                                );
-                                            },
-                                        ),
-                                    )
-                                    .when(can_move, |item| {
-                                        item.on_drag(dragged, |drag, _, _, cx| {
-                                            cx.new(|_| drag.clone())
-                                        })
-                                        // Out of the window, the files are copied there.
-                                        .external_drag_payload({
-                                            let store = this.store.clone();
-                                            move |drag: &DraggedSchematics, _, _| {
-                                                let folder = store.path(&drag.from).ok()?;
-                                                let entries: Vec<_> = drag
-                                                    .names
-                                                    .iter()
-                                                    .map(|name| folder.join(name))
-                                                    .filter_map(|path| {
-                                                        let directory =
-                                                            std::fs::metadata(&path).ok()?.is_dir();
-                                                        Some((path, directory))
-                                                    })
-                                                    .collect();
-                                                (!entries.is_empty()).then(|| {
-                                                    gpui::ExternalDragPayload::Files(
-                                                        gpui::FileDragPaths::new(entries),
-                                                    )
-                                                })
-                                            }
-                                        })
-                                    })
-                                    // Folder rows accept dropped rows, except themselves.
-                                    .map(|item| match drop_folder.clone() {
-                                        Some((target, own)) if can_move => {
-                                            let current = this.folder.clone();
-                                            let destination = target.clone();
-                                            item.can_drop(move |value, _, _| {
-                                                value
-                                                    .downcast_ref::<DraggedSchematics>()
-                                                    .is_some_and(|drag| {
-                                                        drag.from != destination
-                                                            && !(drag.from == current
-                                                                && drag.names.contains(&own))
-                                                    })
-                                            })
-                                            .drag_over::<DraggedSchematics>(
-                                                move |style, _, _, _| {
-                                                    style
-                                                        .bg(rgb(p.action_bg))
-                                                        .border_color(rgb(p.action))
-                                                },
-                                            )
-                                            .on_drop(
-                                                cx.listener(
-                                                    move |this, drag: &DraggedSchematics, _, cx| {
-                                                        this.drop_into(target.clone(), drag, cx)
-                                                    },
-                                                ),
-                                            )
-                                        }
-                                        _ => item,
-                                    })
-                                    .h(px(36.))
-                                    .w_full()
-                                    .px_2()
-                                    .flex()
-                                    .items_center()
-                                    .gap_2()
-                                    .border_0()
-                                    .border_b_1()
-                                    .border_color(rgb(p.border))
-                                    .tab_stop(false)
-                                    .when(
-                                        crate::ui::keyboard_focused(&this.rows_focus, window)
-                                            && this.cursor.or(this.anchor).unwrap_or(0) == row,
-                                        |item| item.border_1().border_color(rgb(p.focus)),
-                                    )
-                                    // Folders keep their own surface; files alternate.
-                                    .bg(rgb(if selected {
-                                        p.selection
-                                    } else if folder {
-                                        p.elevated
-                                    } else if row % 2 == 0 {
-                                        p.panel
-                                    } else {
-                                        p.background
-                                    }))
-                                    .child(
-                                        div()
-                                            .flex_1()
-                                            .min_w_0()
-                                            .overflow_hidden()
-                                            .text_ellipsis()
-                                            .when(folder, |name| {
-                                                name.font_weight(gpui::FontWeight::BOLD)
-                                            })
-                                            .when(entry.kind == Kind::Other, |name| {
-                                                name.text_color(rgb(p.muted))
-                                            })
-                                            .child(if folder {
-                                                format!("{}/", entry.name)
-                                            } else {
-                                                entry.name.clone()
-                                            }),
-                                    )
-                                    .when(kind_column, |view| {
-                                        view.child(
-                                            cell(crate::i18n::text(cx, entry.kind.label()), 130.)
-                                                .text_size(crate::ui::typography::xs())
-                                                .text_color(rgb(p.muted)),
-                                        )
-                                    })
-                                    .when(size_column, |view| {
-                                        view.child(
-                                            cell(
-                                                if folder {
-                                                    "—".into()
-                                                } else {
-                                                    size(entry.size)
-                                                },
-                                                80.,
-                                            )
-                                            .text_size(crate::ui::typography::xs()),
-                                        )
-                                    })
-                                    .when(
-                                        date_column,
-                                        |view| {
-                                            view.child(
-                                                cell(date(entry.modified), 130.)
-                                                    .text_size(crate::ui::typography::xs())
-                                                    .text_color(rgb(p.muted)),
-                                            )
-                                        },
-                                    )
-                                })
-                                .collect()
-                        }),
-                    )
+            .child(
+                div()
+                    .relative()
                     .flex_1()
                     .min_h_0()
-                    .with_tracked_scrollbars(&self.scroll)
-                    .track_focus(&self.rows_focus)
-                    .on_key_down(cx.listener(
-                        |this, event: &gpui::KeyDownEvent, window, cx| {
-                            this.rows_key(event, window, cx)
-                        },
-                    )),
-                )
-            });
-        let dialog = self.dialog(window, cx);
+                    .flex()
+                    .flex_col()
+                    .child(div().absolute().inset_0().overflow_hidden().children(gone))
+                    .when(empty, |table| {
+                        table.child(div().flex_1().p_4().text_color(rgb(p.muted)).child(
+                            crate::ui::progress::busy_or(
+                                self.busy,
+                                "schematics-loading",
+                                crate::i18n::text(
+                                    cx,
+                                    if self.busy {
+                                        "Cargando…"
+                                    } else if !self.search.query.trim().is_empty() {
+                                        "Sin resultados"
+                                    } else {
+                                        "Empty folder. Add schematic files or drop them here."
+                                    },
+                                ),
+                                cx,
+                            ),
+                        ))
+                    })
+                    .when(!empty, |table| {
+                        table.child(
+                            uniform_list(
+                                "schematics-list",
+                                self.visible.len(),
+                                cx.processor(
+                                    move |this, range: std::ops::Range<usize>, window, cx| {
+                                        range
+                                            .map(|row| {
+                                                let entry = &this.entries[this.visible[row]];
+                                                let view =
+                                                    this.row_view(row, entry, columns, window, cx);
+                                                this.sift.place(&entry.name, view)
+                                            })
+                                            .collect()
+                                    },
+                                ),
+                            )
+                            .flex_1()
+                            .min_h_0()
+                            .with_tracked_scrollbars(&self.scroll)
+                            .track_focus(&self.rows_focus)
+                            .on_key_down(cx.listener(
+                                |this, event: &gpui::KeyDownEvent, window, cx| {
+                                    this.rows_key(event, window, cx)
+                                },
+                            )),
+                        )
+                    }),
+            );
+        let dialog = crate::ui::closing::draw(
+            self,
+            crate::ui::closing::slot!(dialog, leaving),
+            cx,
+            |this, cx| this.dialog(window, cx),
+        );
         let menu = self.render_menu(cx);
         div()
             .track_focus(&self.focus)

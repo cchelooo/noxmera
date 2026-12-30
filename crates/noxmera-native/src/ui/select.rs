@@ -82,6 +82,12 @@ pub struct Select {
     visible: Vec<usize>,
     selected: Option<String>,
     expanded: bool,
+    /// The closed list fading out, where it was open.
+    leaving: Option<crate::ui::motion::Leaving>,
+    /// How much of the list shows, and how many times it has opened.
+    shown: crate::ui::motion::Shown,
+    turn: usize,
+    opened_at: (Anchor, Pixels),
     active: usize,
     disabled: bool,
     compact: bool,
@@ -236,6 +242,10 @@ impl Select {
             visible: Vec::new(),
             selected: None,
             expanded: false,
+            leaving: None,
+            shown: Default::default(),
+            turn: 0,
+            opened_at: (Anchor::TopLeft, px(0.)),
             active: 0,
             disabled: false,
             compact: false,
@@ -258,6 +268,7 @@ impl Select {
         self.items = items;
         self.selected = selected;
         self.expanded = false;
+        self.leaving = None;
         if let Some(search) = &self.search {
             search.update(cx, |search, cx| search.set_value("", cx));
         }
@@ -280,7 +291,7 @@ impl Select {
         }
         self.disabled = disabled;
         if disabled {
-            self.expanded = false;
+            self.fold(cx);
         }
         cx.notify();
     }
@@ -293,8 +304,13 @@ impl Select {
         self.close(cx);
     }
     pub fn close(&mut self, cx: &mut Context<Self>) {
-        self.expanded = false;
+        self.fold(cx);
         cx.notify();
+    }
+    fn fold(&mut self, cx: &gpui::App) {
+        if std::mem::take(&mut self.expanded) && crate::ui::motion::on(cx) {
+            self.leaving = Some(crate::ui::motion::Leaving::from(&self.shown));
+        }
     }
     fn filter(&mut self, cx: &mut Context<Self>) {
         let query = self
@@ -354,7 +370,7 @@ impl Select {
             self.selected = Some(item.value.clone());
             cx.emit(Selection(item.value.clone()));
         }
-        self.expanded = false;
+        self.fold(cx);
         self.trigger_focus.focus(window, cx);
         cx.notify();
     }
@@ -362,8 +378,12 @@ impl Select {
         if self.disabled || self.items.is_empty() {
             return;
         }
-        self.expanded = !self.expanded;
         if self.expanded {
+            self.fold(cx);
+        } else {
+            self.expanded = true;
+            self.turn += 1;
+            self.leaving = None;
             if let Some(search) = &self.search {
                 search.update(cx, |search, cx| search.set_value("", cx));
             }
@@ -468,7 +488,12 @@ impl Render for Select {
                 .line_height(crate::ui::typography::text(FIELD_LINE_HEIGHT))
                 .text_ellipsis(),
             );
-        if self.expanded {
+        let now = cx.background_executor().now();
+        let left = self.leaving.as_mut().and_then(|it| it.left(now));
+        if left.is_none() {
+            self.leaving = None;
+        }
+        if self.expanded || left.is_some() {
             let width = self
                 .trigger_bounds
                 .get()
@@ -524,6 +549,11 @@ impl Render for Select {
                     self.active,
                 )
             };
+            // Choosing another value would move the closed list to line up with it.
+            if self.expanded {
+                self.opened_at = (anchor, top);
+            }
+            let (anchor, top) = self.opened_at;
             if self.reveal_active {
                 self.scroll.scroll_to_item_strict(
                     first,
@@ -541,7 +571,11 @@ impl Render for Select {
                 .flex()
                 .flex_col()
                 .w(width)
-                .occlude()
+                .when(self.expanded, |menu| menu.occlude())
+                .when_some(left, |menu, left| {
+                    window.request_animation_frame();
+                    menu.opacity(left)
+                })
                 .p_2()
                 .gap_2()
                 .rounded_none()
@@ -630,7 +664,9 @@ impl Render for Select {
                                         let choose = move |this: &mut Self,
                                                            window: &mut Window,
                                                            cx: &mut Context<Self>| {
-                                            this.choose(index, window, cx)
+                                            if this.expanded {
+                                                this.choose(index, window, cx)
+                                            }
                                         };
                                         // Multi-select rows: an included value shows ✓, an
                                         // excluded one ✕; "All" is checked when nothing is.
@@ -712,7 +748,12 @@ impl Render for Select {
                         .anchor(anchor)
                         .position(point(bounds.left(), top))
                         .snap_to_window_with_margin(px(8.0))
-                        .child(menu),
+                        .child(crate::ui::motion::appear_noting(
+                            ("select-opening", self.turn),
+                            menu,
+                            self.shown.clone(),
+                            cx,
+                        )),
                 )
                 .priority(1),
             );
@@ -813,6 +854,70 @@ mod tests {
                 assert_eq!(select.selected.as_deref(), Some("dark"));
             })
             .unwrap();
+    }
+
+    #[gpui::test]
+    fn a_closed_list_fades_out_where_it_was_and_no_longer_answers(cx: &mut gpui::TestAppContext) {
+        let root = tempfile::tempdir().unwrap();
+        cx.update(|cx| {
+            cx.set_global(theme::Theme::default_at(root.path()));
+            crate::ui::motion::enable(cx);
+        });
+        let handle = cx.open_window(gpui::size(px(480.), px(400.)), |_, cx| {
+            Fixture(cx.new(|cx| {
+                let mut select = Select::without_search("Theme", cx);
+                let items = ["dark", "light"].map(|it| OptionItem::new(it.into(), it.into()));
+                select.set_items(items.into(), Some("light".into()), cx);
+                select
+            }))
+        });
+        let frames = |cx: &mut gpui::TestAppContext, count: usize| {
+            for _ in 0..count {
+                cx.executor()
+                    .advance_clock(std::time::Duration::from_millis(16));
+                cx.update_window(handle.into(), |_, window, cx| {
+                    window.simulate_next_frame(cx);
+                })
+                .unwrap();
+                draw(handle, cx);
+            }
+        };
+        let list = |cx: &mut gpui::TestAppContext| {
+            handle
+                .read_with(cx, |this, cx| {
+                    let select = this.0.read(cx);
+                    let bounds = select.scroll.0.borrow().base_handle.bounds();
+                    (bounds, select.leaving.is_some())
+                })
+                .unwrap()
+        };
+        frames(cx, 2);
+        handle
+            .update(cx, |this, window, cx| {
+                this.0.update(cx, |select, cx| select.toggle(window, cx))
+            })
+            .unwrap();
+        frames(cx, 25);
+        let (open, leaving) = list(cx);
+        assert!(!leaving);
+        // "dark" is above "light": an open list would line up with it instead.
+        handle
+            .update(cx, |this, window, cx| {
+                this.0.update(cx, |select, cx| select.choose(0, window, cx))
+            })
+            .unwrap();
+        frames(cx, 2);
+        assert_eq!(list(cx), (open, true));
+        let light = open.origin + point(px(20.), px(54.));
+        let mut visual = gpui::VisualTestContext::from_window(handle.into(), cx);
+        visual.simulate_click(light, Default::default());
+        handle
+            .read_with(cx, |this, cx| {
+                assert_eq!(this.0.read(cx).selected.as_deref(), Some("dark"))
+            })
+            .unwrap();
+        frames(cx, 25);
+        assert!(!list(cx).1);
     }
 
     #[gpui::test]

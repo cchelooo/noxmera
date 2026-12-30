@@ -453,7 +453,6 @@ impl InstanceEditor {
         let mut join = form::card(tr(cx, "Auto-join", "Entrada automática"), control, cx);
         if active {
             let server = matches!(settings.auto_join, Some(AutoJoin::Server(_)));
-            let p = theme::palette(cx);
             join = join
                 .child(
                     div().flex().gap_2().children(
@@ -464,10 +463,11 @@ impl InstanceEditor {
                         .into_iter()
                         .enumerate()
                         .map(|(index, (mode, label))| {
-                            button(
+                            crate::ui::button::choice(
                                 ("join-mode", index),
                                 label,
                                 self.busy,
+                                mode == server,
                                 move |this, _, cx| {
                                     if let Some(editor) = &mut this.editor {
                                         editor.draft.launch_settings.auto_join = Some(if mode {
@@ -480,11 +480,6 @@ impl InstanceEditor {
                                 },
                                 cx,
                             )
-                            .bg(rgb(if mode == server {
-                                p.selection
-                            } else {
-                                p.elevated
-                            }))
                         }),
                     ),
                 )

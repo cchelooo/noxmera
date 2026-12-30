@@ -89,7 +89,7 @@ pub struct ModPage {
     pub offset: usize,
 }
 /// What [`ModStore::add`] did with the selected files.
-#[derive(Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Added {
     pub added: usize,
     /// Files whose name was already in the list.

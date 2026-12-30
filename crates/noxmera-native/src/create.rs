@@ -704,29 +704,23 @@ impl Render for CreateInstance {
         }
         let mut tabs = div().flex().flex_wrap().gap_1();
         for loader in Loader::OFFERED {
-            tabs = tabs.child(
-                button(
-                    ("loader-type", loader as usize),
-                    loader.label(),
-                    self.busy,
-                    move |this, _, cx| {
-                        if this.loader == loader {
-                            return;
-                        }
-                        this.loader = loader;
-                        this.clear_preparation();
-                        this.minecraft_select
-                            .update(cx, |select, cx| select.close(cx));
-                        this.load_loader(cx);
-                    },
-                    cx,
-                )
-                .bg(rgb(if self.loader == loader {
-                    palette.selection
-                } else {
-                    palette.elevated
-                })),
-            );
+            tabs = tabs.child(crate::ui::button::choice(
+                ("loader-type", loader as usize),
+                loader.label(),
+                self.busy,
+                self.loader == loader,
+                move |this, _, cx| {
+                    if this.loader == loader {
+                        return;
+                    }
+                    this.loader = loader;
+                    this.clear_preparation();
+                    this.minecraft_select
+                        .update(cx, |select, cx| select.close(cx));
+                    this.load_loader(cx);
+                },
+                cx,
+            ));
         }
         card = card.child(Self::section("Modloader", tabs, cx));
         if self.loader != Loader::Vanilla {
@@ -800,7 +794,7 @@ impl Render for CreateInstance {
             let mut choices = div().flex().flex_col().gap_2();
             for (index, package) in self.packages.iter().enumerate() {
                 choices = choices.child(
-                    button(
+                    crate::ui::button::choice(
                         ("java-distribution", index),
                         format!(
                             "{} | {} | {} | {:.0} MiB",
@@ -810,18 +804,14 @@ impl Render for CreateInstance {
                             package.size as f64 / 1048576.0
                         ),
                         self.busy,
+                        self.selected_package == Some(index),
                         move |this, _, cx| {
                             this.selected_package = Some(index);
                             cx.notify();
                         },
                         cx,
                     )
-                    .w_full()
-                    .bg(rgb(if self.selected_package == Some(index) {
-                        palette.selection
-                    } else {
-                        palette.elevated
-                    })),
+                    .w_full(),
                 );
             }
             card = card.child(Self::section("Distribución de Java", choices, cx));

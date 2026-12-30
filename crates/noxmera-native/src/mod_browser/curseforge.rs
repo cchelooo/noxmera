@@ -101,13 +101,11 @@ impl ModBrowser {
         }
     }
 
-    pub(super) fn render_pack_success(
-        &self,
-        cx: &mut Context<Self>,
-    ) -> Option<gpui::Stateful<Div>> {
+    pub(super) fn render_pack_success(&self, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
         let message = self.pack_success.as_ref()?;
         let p = theme::palette(cx);
-        Some(
+        Some(crate::ui::motion::notice(
+            message,
             div()
                 .id("modpack-install-success")
                 .debug_selector(|| "modpack-install-success".into())
@@ -119,7 +117,8 @@ impl ModBrowser {
                 .text_size(crate::ui::typography::xs())
                 .text_color(rgb(p.action))
                 .child(crate::i18n::shown(cx, &message)),
-        )
+            cx,
+        ))
     }
 
     /// Import → a modpack file from disk: installs it with this catalog's progress,

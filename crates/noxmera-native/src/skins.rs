@@ -34,6 +34,7 @@ struct CapeRow {
     texture: Option<Arc<image::RgbaImage>>,
     thumbnail: Option<Arc<RenderImage>>,
 }
+#[derive(Clone)]
 struct ImportDialog {
     input: Entity<TextInput>,
 }
@@ -63,6 +64,8 @@ pub struct Skins {
     preview: Option<Arc<RenderImage>>,
     texture_mode: bool,
     capes_open: bool,
+    /// How open the capes are on their way, and now (0–1).
+    capes_fold: (crate::ui::motion::Stretch, f32),
     newest: bool,
     pose: Pose,
     playing: Option<usize>,
@@ -87,9 +90,11 @@ pub struct Skins {
     visible: Range<usize>,
     thumbnail_range: Range<usize>,
     dialog: Option<ImportDialog>,
+    leaving: crate::ui::closing::Closing<ImportDialog>,
     menu: Option<SkinMenu>,
     menu_focus: FocusHandle,
     library_dialog: Option<SkinDialog>,
+    library_leaving: crate::ui::closing::Closing<SkinDialog>,
     dialog_focus: FocusHandle,
     restore_focus: bool,
     drag: Option<gpui::Point<gpui::Pixels>>,
@@ -177,6 +182,7 @@ impl Skins {
             preview: None,
             texture_mode: false,
             capes_open: true,
+            capes_fold: (Default::default(), 1.),
             newest: false,
             pose: Pose::default(),
             playing: None,
@@ -198,9 +204,11 @@ impl Skins {
             visible: 0..0,
             thumbnail_range: 0..0,
             dialog: None,
+            leaving: Default::default(),
             menu: None,
             menu_focus: cx.focus_handle(),
             library_dialog: None,
+            library_leaving: Default::default(),
             dialog_focus: cx.focus_handle(),
             restore_focus: false,
             drag: None,

@@ -432,12 +432,15 @@ impl ModBrowser {
                                         .items_center()
                                         .justify_center()
                                         .gap_2()
-                                        .border_color(rgb(if selected {
-                                            p.focus
-                                        } else {
-                                            p.border
-                                        }))
-                                        .bg(rgb(if selected { p.selection } else { p.panel }))
+                                        .map(|card| {
+                                            crate::ui::motion::card(
+                                                card,
+                                                &instance.name,
+                                                selected,
+                                                p.panel,
+                                                cx,
+                                            )
+                                        })
                                         .when(disabled, |card| card.opacity(0.45))
                                         .child(
                                             crate::instance_icons::render(

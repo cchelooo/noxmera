@@ -15,19 +15,24 @@ use noxmera_core::{
     screenshots::{ScreenshotEntry, ScreenshotStore},
 };
 use std::{
+    cell::RefCell,
     collections::{HashMap, HashSet},
     ops::Range,
+    rc::Rc,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
     },
 };
 mod viewer;
+use crate::ui::{flight, motion};
 pub struct Screenshots {
     store: ScreenshotStore,
     rows: Vec<ScreenshotEntry>,
     all_rows: Vec<ScreenshotEntry>,
     search: Search,
+    /// Pictures leaving and coming on after a search.
+    sift: crate::ui::sift::Sift<Shown>,
     shared_search: bool,
     _search_subscription: gpui::Subscription,
     selection: std::collections::BTreeSet<String>,
@@ -53,14 +58,27 @@ pub struct Screenshots {
     selected: Option<usize>,
     preview: Option<Arc<RenderImage>>,
     preview_failed: bool,
+    /// The picture growing from its thumbnail, or going back to it.
+    flight: Rc<RefCell<flight::Flight>>,
+    /// The picture that just closed, until it reaches its thumbnail.
+    returning: Option<Returning>,
+    /// Where the thumbnails on screen are.
+    places: Rc<RefCell<HashMap<usize, flight::Place>>>,
     focus: gpui::FocusHandle,
     /// Right-click menu position.
     menu: Option<ListMenu>,
     menu_focus: gpui::FocusHandle,
     /// Screenshot being renamed and its name field.
     rename: Option<(String, gpui::Entity<crate::ui::input::TextInput>)>,
+    leaving: crate::ui::closing::Closing<(String, gpui::Entity<crate::ui::input::TextInput>)>,
     /// Confirmation of a finished action (copy, rename).
     notice: Option<String>,
+}
+
+struct Returning {
+    index: usize,
+    /// The large picture, freed on landing.
+    preview: Option<Arc<RenderImage>>,
 }
 
 #[derive(Clone, Copy)]
@@ -87,7 +105,7 @@ impl Screenshots {
         let search = Search::new(cx);
         let search_subscription = cx.observe(&search.input, |this: &mut Self, _, cx| {
             if this.search.changed(cx) {
-                this.filter(cx);
+                this.search_rows(cx);
                 cx.notify();
             }
         });
@@ -96,6 +114,7 @@ impl Screenshots {
             rows: vec![],
             all_rows: vec![],
             search,
+            sift: Default::default(),
             shared_search: false,
             _search_subscription: search_subscription,
             selection: Default::default(),
@@ -119,10 +138,14 @@ impl Screenshots {
             selected: None,
             preview: None,
             preview_failed: false,
+            flight: Rc::default(),
+            returning: None,
+            places: Rc::default(),
             focus: cx.focus_handle(),
             menu: None,
             menu_focus: cx.focus_handle(),
             rename: None,
+            leaving: Default::default(),
             notice: None,
         };
         this.refresh(cx);
@@ -145,6 +168,7 @@ impl Screenshots {
         self.visible = visible;
         if !visible {
             self.clear_images(cx);
+            self.sift = Default::default();
         }
         cx.notify();
     }
@@ -203,6 +227,157 @@ impl Screenshots {
             });
         }));
         cx.notify();
+    }
+    /// A picture of the grid. One that is not `here` any more is only drawn on its way out.
+    #[allow(clippy::too_many_arguments)]
+    fn cell(
+        &self,
+        i: usize,
+        entry: &ScreenshotEntry,
+        image: Option<&Arc<RenderImage>>,
+        height: f32,
+        here: bool,
+        window: &gpui::Window,
+        cx: &mut Context<Self>,
+    ) -> impl gpui::Styled + IntoElement + use<> {
+        let p = theme::palette(cx);
+        let mut preview = div()
+            .relative()
+            .w_full()
+            .h(px(height))
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(rgb(p.background));
+        let away = here
+            && self
+                .returning
+                .as_ref()
+                .is_some_and(|returning| returning.index == i);
+        preview = if away {
+            preview
+        } else if let Some(image) = image {
+            preview.child(
+                img(image.clone())
+                    .size_full()
+                    .object_fit(gpui::ObjectFit::Contain),
+            )
+        } else {
+            preview.child(
+                div()
+                    .text_size(crate::ui::typography::xs())
+                    .text_color(rgb(p.muted))
+                    .child(crate::i18n::text(
+                        cx,
+                        if self.failed.contains(&i) {
+                            "Preview unavailable"
+                        } else {
+                            "Cargando…"
+                        },
+                    )),
+            )
+        };
+        if here && motion::on(cx) {
+            preview = preview.child(self.note_place(i));
+        }
+        control(
+            ("screenshot", i),
+            entry.name.clone(),
+            self.busy,
+            move |this, window, cx| this.select(i, window, cx),
+            cx,
+        )
+        .debug_selector(move || format!("screenshot-card-{i}"))
+        .tab_stop(false)
+        .map(|card| {
+            let count = if self.selection.contains(&entry.name) {
+                self.selection.len()
+            } else {
+                1
+            };
+            let (pane, name) = (cx.entity().downgrade(), entry.name.clone());
+            crate::ui::file_drag::draggable(
+                card,
+                crate::ui::file_drag::label(&entry.name, count, cx),
+                move |cx| {
+                    pane.read_with(cx, |pane, _| pane.dragged_paths(&name))
+                        .unwrap_or_default()
+                },
+            )
+        })
+        .on_mouse_down(
+            gpui::MouseButton::Right,
+            cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
+                this.open_menu(i, event.position, window, cx);
+                cx.stop_propagation();
+            }),
+        )
+        .flex_1()
+        .min_w_0()
+        .h_full()
+        .p_0()
+        .map(|cell| {
+            let chosen = self.selection.contains(&entry.name);
+            motion::card(cell, &entry.name, chosen, p.panel, cx)
+        })
+        .when(
+            crate::ui::keyboard_focused(&self.cells_focus, window)
+                && self.cursor.or(self.anchor).unwrap_or(0) == i,
+            |cell| cell.border_2().border_color(rgb(p.focus)),
+        )
+        .overflow_hidden()
+        .flex()
+        .flex_col()
+        .aria_description(crate::i18n::text(cx, "Ampliar imagen"))
+        .child(preview)
+        .child(
+            div()
+                .w_full()
+                .px_2()
+                .py_1()
+                .text_size(crate::ui::typography::xs())
+                .text_ellipsis()
+                .overflow_hidden()
+                .child(entry.name.clone()),
+        )
+    }
+    /// Answers a search: the pictures it leaves out go, and the ones that change place go out
+    /// where they were and come on where they are.
+    fn search_rows(&mut self, cx: &mut Context<Self>) {
+        use crate::ui::sift::{Layout, View};
+        let view = View::of(&self.scroll);
+        let (columns, height) = geometry(self.width);
+        let step = step(view.width, columns);
+        let old = self.rows.iter().cloned().enumerate();
+        let old: Vec<_> = old
+            .map(|(i, entry)| {
+                let image = self.images.get(&i).cloned();
+                (entry.name.clone(), (entry, i, image, step - 12.))
+            })
+            .collect();
+        let mut images = std::mem::take(&mut self.images);
+        let scroll = self.scroll.clone();
+        self.filter(cx);
+        View::rewind(&scroll);
+        self.scroll = scroll;
+        // The pictures that stay are not read again.
+        let places = self.rows.iter().enumerate();
+        let places: HashMap<_, _> = places.map(|(i, entry)| (entry.name.clone(), i)).collect();
+        for (name, (_, i, ..)) in &old {
+            if let Some(image) = images.remove(i) {
+                match places.get(name) {
+                    Some(&now) => drop(self.images.insert(now, image)),
+                    None => crate::images::release(image, cx),
+                }
+            }
+        }
+        let layout = Layout {
+            row: height + 48.,
+            columns,
+            step,
+        };
+        let new = self.rows.iter().map(|entry| entry.name.clone()).collect();
+        self.sift.turn(layout, (view, old), (view.top(), new), cx);
     }
     fn filter(&mut self, cx: &mut Context<Self>) {
         self.clear_images(cx);
@@ -792,16 +967,16 @@ impl Screenshots {
         let p = theme::palette(cx);
         let title = tr(cx, "Rename screenshot", "Renombrar captura");
         Some(
-            gpui::deferred(
+            crate::ui::closing::deferred(
                 div()
                     .absolute()
                     .inset_0()
                     .occlude()
-                    .bg(crate::ui::panels::modal_scrim())
+                    .child(crate::ui::panels::modal_dim(cx))
                     .flex()
                     .items_center()
                     .justify_center()
-                    .child(
+                    .child(crate::ui::motion::dialog(
                         div()
                             .id("screenshots-rename")
                             .debug_selector(|| "screenshots-rename".into())
@@ -859,12 +1034,19 @@ impl Screenshots {
                                         .flex_1(),
                                     ),
                             ),
-                    ),
+                        cx,
+                    )),
             )
             .priority(4)
             .into_any_element(),
         )
     }
+}
+/// A picture as it was: its entry, its place among the rest, its thumbnail and its width.
+type Shown = (ScreenshotEntry, usize, Option<Arc<RenderImage>>, f32);
+/// How far apart the columns start.
+fn step(width: f32, columns: usize) -> f32 {
+    (width.max(1.) + 12.) / columns as f32
 }
 fn geometry(width: f32) -> (usize, f32) {
     let width = width.max(1.);
@@ -881,10 +1063,19 @@ impl Render for Screenshots {
     fn render(&mut self, window: &mut gpui::Window, cx: &mut Context<Self>) -> impl IntoElement {
         crate::ui::list_menu::ListMenu::close_if_gone(&mut self.menu, |menu| menu);
         if self.selected.is_some() {
-            return self.viewer(window, cx);
+            let background = rgb(theme::palette(cx).background);
+            let viewer = self.viewer(window, cx);
+            return motion::page("screenshot-viewer", background, viewer, cx);
         }
+        self.places.borrow_mut().clear();
         let p = theme::palette(cx);
         let (columns, height) = geometry(self.width);
+        self.sift.tick(window, cx);
+        let gone = self.sift.gone(|(entry, i, image, width)| {
+            let cell = self.cell(*i, entry, image.as_ref(), height, false, window, cx);
+            let place = div().w(px(*width)).h(px(height + 36.)).flex();
+            place.child(cell).into_any_element()
+        });
         let pane = cx.entity().downgrade();
         let mut root = div()
             .track_focus(&self.focus)
@@ -984,145 +1175,58 @@ impl Render for Screenshots {
                     )),
             )
             .child(
-                gpui::uniform_list(
-                    "screenshots-grid",
-                    self.rows.len().div_ceil(columns),
-                    cx.processor(move |this, range: Range<usize>, window, cx| {
-                        let visible =
-                            range.start * columns..(range.end * columns).min(this.rows.len());
-                        this.visible_items = visible;
-                        cx.defer_in(window, |this, _, cx| {
-                            this.ensure_images(this.visible_items.clone(), cx)
-                        });
-                        range
-                            .map(|row| {
-                                let mut strip =
-                                    div().w_full().h(px(height + 48.)).flex().gap_3().pb_3();
-                                for column in 0..columns {
-                                    let i = row * columns + column;
-                                    let Some(entry) = this.rows.get(i) else {
-                                        strip = strip.child(div().flex_1().min_w_0());
-                                        continue;
-                                    };
-                                    let mut preview = div()
-                                        .w_full()
-                                        .h(px(height))
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        .bg(rgb(p.background));
-                                    preview = if let Some(image) = this.images.get(&i) {
-                                        preview.child(
-                                            img(image.clone())
-                                                .size_full()
-                                                .object_fit(gpui::ObjectFit::Contain),
-                                        )
-                                    } else {
-                                        preview.child(
-                                            div()
-                                                .text_size(crate::ui::typography::xs())
-                                                .text_color(rgb(p.muted))
-                                                .child(crate::i18n::text(
-                                                    cx,
-                                                    if this.failed.contains(&i) {
-                                                        "Preview unavailable"
-                                                    } else {
-                                                        "Cargando…"
-                                                    },
-                                                )),
-                                        )
-                                    };
-                                    strip = strip.child(
-                                        control(
-                                            ("screenshot", i),
-                                            entry.name.clone(),
-                                            this.busy,
-                                            move |this, window, cx| this.select(i, window, cx),
-                                            cx,
-                                        )
-                                        .debug_selector(move || format!("screenshot-card-{i}"))
-                                        .tab_stop(false)
-                                        .map(|card| {
-                                            let count = if this.selection.contains(&entry.name) {
-                                                this.selection.len()
-                                            } else {
-                                                1
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .flex_col()
+                    .child(div().absolute().inset_0().overflow_hidden().children(gone))
+                    .child(
+                        gpui::uniform_list(
+                            "screenshots-grid",
+                            self.rows.len().div_ceil(columns),
+                            cx.processor(move |this, range: Range<usize>, window, cx| {
+                                let visible = range.start * columns
+                                    ..(range.end * columns).min(this.rows.len());
+                                this.visible_items = visible;
+                                cx.defer_in(window, |this, _, cx| {
+                                    this.ensure_images(this.visible_items.clone(), cx)
+                                });
+                                range
+                                    .map(|row| {
+                                        let mut strip = div()
+                                            .w_full()
+                                            .h(px(height + 48.))
+                                            .flex()
+                                            .gap_3()
+                                            .pb_3();
+                                        for column in 0..columns {
+                                            let i = row * columns + column;
+                                            let Some(entry) = this.rows.get(i) else {
+                                                strip = strip.child(div().flex_1().min_w_0());
+                                                continue;
                                             };
-                                            let (pane, name) =
-                                                (cx.entity().downgrade(), entry.name.clone());
-                                            crate::ui::file_drag::draggable(
-                                                card,
-                                                crate::ui::file_drag::label(&entry.name, count, cx),
-                                                move |cx| {
-                                                    pane.read_with(cx, |pane, _| pane.dragged_paths(&name))
-                                                        .unwrap_or_default()
-                                                },
-                                            )
-                                        })
-                                        .on_mouse_down(
-                                            gpui::MouseButton::Right,
-                                            cx.listener(
-                                                move |this,
-                                                      event: &gpui::MouseDownEvent,
-                                                      window,
-                                                      cx| {
-                                                    this.open_menu(i, event.position, window, cx);
-                                                    cx.stop_propagation();
-                                                },
-                                            ),
-                                        )
-                                        .flex_1()
-                                        .min_w_0()
-                                        .h_full()
-                                        .p_0()
-                                        .bg(rgb(if this.selection.contains(&entry.name) {
-                                            p.selection
-                                        } else {
-                                            p.panel
-                                        }))
-                                        .border_color(rgb(
-                                            if this.selection.contains(&entry.name) {
-                                                p.focus
-                                            } else {
-                                                p.border
-                                            },
-                                        ))
-                                        .when(
-                                            crate::ui::keyboard_focused(&this.cells_focus, window)
-                                                && this.cursor.or(this.anchor).unwrap_or(0) == i,
-                                            |cell| cell.border_2().border_color(rgb(p.focus)),
-                                        )
-                                        .overflow_hidden()
-                                        .flex()
-                                        .flex_col()
-                                        .aria_description(crate::i18n::text(cx, "Ampliar imagen"))
-                                        .child(preview)
-                                        .child(
-                                            div()
-                                                .w_full()
-                                                .px_2()
-                                                .py_1()
-                                                .text_size(crate::ui::typography::xs())
-                                                .text_ellipsis()
-                                                .overflow_hidden()
-                                                .child(entry.name.clone()),
-                                        ),
-                                    );
-                                }
-                                strip
-                            })
-                            .collect()
-                    }),
-                )
-                .flex_1()
-                .min_h_0()
-                .with_tracked_scrollbars(&self.scroll)
-                .track_focus(&self.cells_focus)
-                .on_key_down(cx.listener(
-                    |this, event: &gpui::KeyDownEvent, window, cx| {
-                        this.cells_key(event, window, cx)
-                    },
-                )),
+                                            let image = this.images.get(&i);
+                                            let cell = this
+                                                .cell(i, entry, image, height, true, window, cx);
+                                            strip = strip.child(this.sift.shift(&entry.name, cell));
+                                        }
+                                        strip
+                                    })
+                                    .collect()
+                            }),
+                        )
+                        .flex_1()
+                        .min_h_0()
+                        .with_tracked_scrollbars(&self.scroll)
+                        .track_focus(&self.cells_focus)
+                        .on_key_down(cx.listener(
+                            |this, event: &gpui::KeyDownEvent, window, cx| {
+                                this.cells_key(event, window, cx)
+                            },
+                        )),
+                    ),
             )
             .when(!self.shared_search, |view| {
                 view.child(
@@ -1157,26 +1261,36 @@ impl Render for Screenshots {
             );
         }
         if let Some(message) = &self.message {
-            root = root.child(
+            root = root.child(crate::ui::motion::notice(
+                message,
                 div()
                     .text_size(crate::ui::typography::sm())
                     .text_color(rgb(p.warning))
                     .child(crate::i18n::text(cx, message)),
-            );
+                cx,
+            ));
         }
         if let Some(notice) = &self.notice {
-            root = root.child(
+            root = root.child(crate::ui::motion::notice(
+                notice,
                 div()
                     .debug_selector(|| "screenshots-notice".into())
                     .text_size(crate::ui::typography::sm())
                     .text_color(rgb(p.muted))
                     .child(crate::i18n::shown(cx, &notice)),
-            );
+                cx,
+            ));
         }
         root = root
+            .children(self.render_returning(cx))
             .children(self.render_menu(cx))
-            .children(self.render_rename(window, cx));
-        root
+            .children(crate::ui::closing::draw(
+                self,
+                crate::ui::closing::slot!(rename, leaving),
+                cx,
+                |this, cx| this.render_rename(window, cx),
+            ));
+        root.into_any_element()
     }
 }
 #[cfg(test)]

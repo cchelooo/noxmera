@@ -866,6 +866,7 @@ fn drafts_validate_then_apply_across_pages_and_cancel_preserves_saved_settings(
             this.draft.check_updates = false;
             this.drawing_selects[0].update(cx, |_, cx| cx.emit(Selection("gpu".into())));
             this.drawing_selects[1].update(cx, |_, cx| cx.emit(Selection("60".into())));
+            this.drawing_selects[2].update(cx, |_, cx| cx.emit(Selection("off".into())));
             this.game_inputs[0].update(cx, |input, cx| input.set_value("1280", cx));
             this.game_inputs[1].update(cx, |input, cx| input.set_value("720", cx));
             this.game_inputs[2].update(cx, |input, cx| input.set_value("768", cx));
@@ -912,6 +913,10 @@ fn drafts_validate_then_apply_across_pages_and_cancel_preserves_saved_settings(
         noxmera_core::launcher_settings::Renderer::Gpu
     );
     assert_eq!(saved.max_fps, 60);
+    assert_eq!(
+        saved.animations,
+        noxmera_core::launcher_settings::Animations::Off
+    );
     assert_eq!(saved.minecraft.window.width, 1280);
     assert_eq!(saved.minecraft.window.height, 720);
     assert!(!saved.minecraft.console.show_on_launch);

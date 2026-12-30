@@ -246,6 +246,7 @@ impl Profile {
     }
 }
 
+#[derive(Clone)]
 pub struct Preview {
     pub component: Component,
     pub result: Result<Profile, String>,

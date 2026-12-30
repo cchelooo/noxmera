@@ -1,12 +1,13 @@
 //! Local library actions; these never apply changes to the Minecraft account.
 use super::*;
 use crate::ui::scrollbars::ScrollbarExt as _;
-use gpui::{Deferred, Pixels, Point, deferred};
+use gpui::{Deferred, Pixels, Point};
 
 pub(super) struct SkinMenu {
-    id: String,
+    pub(super) id: String,
     pub(super) position: crate::ui::list_menu::ListMenu,
 }
+#[derive(Clone)]
 pub(super) enum SkinDialog {
     Rename {
         id: String,
@@ -299,10 +300,14 @@ impl Skins {
         }
         panel = panel
             .children(self.message.as_ref().map(|m| {
-                div()
-                    .text_size(crate::ui::typography::sm())
-                    .text_color(rgb(p.warning))
-                    .child(crate::i18n::text(cx, m))
+                crate::ui::motion::notice(
+                    m,
+                    div()
+                        .text_size(crate::ui::typography::sm())
+                        .text_color(rgb(p.warning))
+                        .child(crate::i18n::text(cx, m)),
+                    cx,
+                )
             }))
             .child(
                 div()
@@ -334,13 +339,13 @@ impl Skins {
                     )),
             );
         Some(
-            deferred(
+            crate::ui::closing::deferred(
                 div()
                     .id("skin-library-backdrop")
                     .absolute()
                     .inset_0()
                     .occlude()
-                    .bg(crate::ui::panels::modal_scrim())
+                    .child(crate::ui::panels::modal_dim(cx))
                     .p_4()
                     .flex()
                     .items_center()
@@ -356,7 +361,7 @@ impl Skins {
                             cx.stop_propagation();
                         }
                     }))
-                    .child(panel),
+                    .child(crate::ui::motion::dialog(panel, cx)),
             )
             .priority(3),
         )

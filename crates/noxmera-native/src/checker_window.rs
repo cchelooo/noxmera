@@ -605,10 +605,14 @@ impl Render for CheckerWindow {
             )
             .child(list)
             .children(self.message.clone().map(|message| {
-                div()
-                    .text_size(crate::ui::typography::sm())
-                    .text_color(rgb(p.danger))
-                    .child(crate::i18n::text(cx, message.as_str()))
+                crate::ui::motion::notice(
+                    &message,
+                    div()
+                        .text_size(crate::ui::typography::sm())
+                        .text_color(rgb(p.danger))
+                        .child(crate::i18n::text(cx, message.as_str())),
+                    cx,
+                )
             }))
             .child(actions);
         crate::platform::window_frame(

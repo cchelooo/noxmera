@@ -280,9 +280,13 @@ impl ImportPanel {
             ));
         }
         view.children(message.map(|message| {
-            div()
-                .text_size(crate::ui::typography::sm())
-                .child(crate::i18n::shown(cx, &message))
+            crate::ui::motion::notice(
+                &message,
+                div()
+                    .text_size(crate::ui::typography::sm())
+                    .child(crate::i18n::shown(cx, &message)),
+                cx,
+            )
         }))
     }
 }

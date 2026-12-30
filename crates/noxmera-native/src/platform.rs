@@ -51,6 +51,28 @@ pub fn titlebar_options(options: &mut gpui::WindowOptions) {
     #[cfg(not(target_os = "macos"))]
     let _ = options;
 }
+/// Whether the person turned the system's own animations off (Windows: Settings →
+/// Accessibility → Visual effects → Animation effects).
+pub fn animations_disabled() -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            SPI_GETCLIENTAREAANIMATION, SystemParametersInfoW,
+        };
+        let mut animated: windows_sys::core::BOOL = 1;
+        // SAFETY: this query writes one BOOL through the pointer, which is `animated`.
+        let answered = unsafe {
+            SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, (&raw mut animated).cast(), 0)
+        };
+        answered != 0 && animated == 0
+    }
+    #[cfg(target_os = "macos")]
+    {
+        objc2_app_kit::NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    false
+}
 /// Where deleted files go, with the name each system shows for it.
 pub fn trash(cx: &gpui::App) -> &'static str {
     let (english, spanish) = if cfg!(target_os = "windows") {

@@ -108,6 +108,7 @@ pub struct LitematicaSettings {
     pause_task: Option<Task<()>>,
     apply_existing: bool,
     progress: Option<ApplyProgress>,
+    progress_leaving: crate::ui::closing::Closing<ApplyProgress>,
     busy: bool,
     message: Option<String>,
     task: Option<Task<()>>,
@@ -160,6 +161,7 @@ impl LitematicaSettings {
             pause_task: None,
             apply_existing: false,
             progress: None,
+            progress_leaving: Default::default(),
             busy: false,
             message: None,
             task: None,
@@ -690,7 +692,9 @@ impl LitematicaSettings {
                 let (category, name) = (row.category, row.name.clone());
                 cell = cell.child(
                     checkbox(
-                        ("litematica-bool", index),
+                        gpui::ElementId::Name(
+                            format!("litematica-bool-{category:?}-{name}").into(),
+                        ),
                         "",
                         enabled,
                         busy,
@@ -909,7 +913,7 @@ impl Render for LitematicaSettings {
                     ),
                 ))
             })
-            .child(crate::sync::layout::tabbed(tabs,
+            .child(crate::sync::layout::tabbed(tabs, self.category,
                 self.zones.list(gpui::uniform_list(
                     "litematica-options",
                     rows,
@@ -919,8 +923,8 @@ impl Render for LitematicaSettings {
                 ), &self.scroll, self.recording.is_some())
                 .flex_1()
                 .min_h_0()
-                .px_2().border_1().border_t_0().border_color(rgb(palette.border)).bg(rgb(palette.panel)).with_tracked_scrollbars(&self.scroll)))
-            .children(self.message.clone().map(|m| div().text_size(crate::ui::typography::sm()).child(m)))
+                .px_2().border_1().border_t_0().border_color(rgb(palette.border)).bg(rgb(palette.panel)).with_tracked_scrollbars(&self.scroll), cx))
+            .children(self.message.clone().map(|m| crate::ui::motion::notice(&m, div().text_size(crate::ui::typography::sm()).child(m.clone()), cx)))
             .child(
                 crate::sync::layout::footer()
                     .child(crate::sync::layout::footer_zone(&self.zones.footer)
@@ -957,6 +961,11 @@ impl Render for LitematicaSettings {
                         cx,
                     )),
             );
+        let fading = crate::ui::closing::begin(
+            self,
+            crate::ui::closing::slot!(progress, progress_leaving),
+            cx,
+        );
         if let Some(progress) = &self.progress {
             root = root.child(crate::sync::layout::apply_progress(
                 progress.completed,
@@ -965,6 +974,7 @@ impl Render for LitematicaSettings {
                 cx,
             ));
         }
+        crate::ui::closing::end(self, fading);
         crate::platform::window_frame(
             crate::i18n::text(cx, "Litematica Settings"),
             None,

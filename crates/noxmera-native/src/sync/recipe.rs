@@ -181,6 +181,7 @@ fn saved_message(report: Option<&core::ApplyReport>, cx: &gpui::App) -> String {
 }
 /// A list setting (keys, sizes, panels) open in the dialog. `value` is a copy, so closing
 /// without accepting changes nothing.
+#[derive(Clone)]
 struct Edit {
     index: usize,
     value: Value,
@@ -203,9 +204,11 @@ pub struct RecipeSettings {
     apply_existing: bool,
     busy: bool,
     progress: Option<ApplyProgress>,
+    progress_leaving: crate::ui::closing::Closing<ApplyProgress>,
     message: Option<String>,
     task: Option<Task<()>>,
     editing: Option<Edit>,
+    editing_leaving: crate::ui::closing::Closing<Edit>,
     recording: Option<usize>,
     restore_focus: bool,
     #[cfg(any(target_os = "windows", target_os = "macos"))]
@@ -242,9 +245,11 @@ impl RecipeSettings {
             apply_existing: false,
             busy: false,
             progress: None,
+            progress_leaving: Default::default(),
             message: None,
             task: None,
             editing: None,
+            editing_leaving: Default::default(),
             recording: None,
             restore_focus: false,
             #[cfg(any(target_os = "windows", target_os = "macos"))]
@@ -944,7 +949,7 @@ impl RecipeSettings {
                 cx,
             ));
         }
-        gpui::deferred(
+        crate::ui::closing::deferred(
             div()
                 .absolute()
                 .inset_0()
@@ -956,12 +961,12 @@ impl RecipeSettings {
                     }
                 }))
                 .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
-                .bg(crate::ui::panels::modal_scrim())
+                .child(crate::ui::panels::modal_dim(cx))
                 .flex()
                 .items_center()
                 .justify_center()
                 .p_4()
-                .child(
+                .child(crate::ui::motion::dialog(
                     div()
                         .id("recipe-edit-dialog")
                         .debug_selector(|| "recipe-edit-dialog".into())
@@ -1010,7 +1015,8 @@ impl RecipeSettings {
                                     cx,
                                 )),
                         ),
-                ),
+                    cx,
+                )),
         )
         .with_priority(10)
         .into_any_element()
@@ -1188,6 +1194,7 @@ impl Render for RecipeSettings {
             )))
             .child(crate::sync::layout::tabbed(
                 tabs,
+                gpui::SharedString::from(self.category.clone()),
                 self.zones
                     .list(
                         gpui::uniform_list(
@@ -1208,6 +1215,7 @@ impl Render for RecipeSettings {
                     .border_color(rgb(p.border))
                     .bg(rgb(p.panel))
                     .with_tracked_scrollbars(&self.scroll),
+                cx,
             ))
             .children(
                 self.message
@@ -1250,9 +1258,20 @@ impl Render for RecipeSettings {
                         cx,
                     )),
             );
+        let fading = crate::ui::closing::begin(
+            self,
+            crate::ui::closing::slot!(editing, editing_leaving),
+            cx,
+        );
         if self.editing.is_some() {
             body = body.child(self.dialog(window, cx));
         }
+        crate::ui::closing::end(self, fading);
+        let fading = crate::ui::closing::begin(
+            self,
+            crate::ui::closing::slot!(progress, progress_leaving),
+            cx,
+        );
         if let Some(progress) = &self.progress {
             body = body.child(crate::sync::layout::apply_progress(
                 progress.completed,
@@ -1261,6 +1280,7 @@ impl Render for RecipeSettings {
                 cx,
             ));
         }
+        crate::ui::closing::end(self, fading);
         crate::platform::window_frame(
             crate::i18n::text(cx, format!("{} Settings", self.component.name())),
             None,

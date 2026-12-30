@@ -168,8 +168,31 @@ fn done_text(count: usize, on: usize, cx: &gpui::App) -> String {
 }
 
 impl InstanceEditor {
+    /// The conflicts' line as it comes and goes.
+    pub(super) fn conflicts_notice(
+        &mut self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui::AnyElement> {
+        let slot = crate::ui::closing::Slot {
+            swap: |this: &mut Self, review: Option<Vec<Finding>>| {
+                let old = std::mem::replace(&mut this.review, review.unwrap_or_default());
+                (!old.is_empty()).then_some(old)
+            },
+            closing: |this| &mut this.review_leaving,
+        };
+        crate::ui::closing::bar(
+            self,
+            "conflicts-notice",
+            slot,
+            12.,
+            window,
+            cx,
+            |this, cx| this.conflicts_bar(cx),
+        )
+    }
     /// One line in Mods; the details are in their own window.
-    pub(super) fn conflicts_bar(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
+    fn conflicts_bar(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let count = files(&self.review).len();
         if count == 0 {
             return None;
@@ -838,7 +861,7 @@ impl Render for ConflictsWindow {
             .flex_col()
             .gap_3()
             .p_4()
-            .bg(rgb(p.panel))
+            .bg(rgb(p.background))
             .text_color(rgb(p.text))
             .text_size(crate::ui::typography::text(
                 crate::ui::typography::COMPACT_SIZE,

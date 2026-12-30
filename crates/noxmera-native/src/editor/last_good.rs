@@ -692,7 +692,7 @@ impl Render for LastGoodWindow {
             .flex_col()
             .gap_3()
             .p_4()
-            .bg(rgb(p.panel))
+            .bg(rgb(p.background))
             .text_color(rgb(p.text))
             .text_size(crate::ui::typography::text(
                 crate::ui::typography::COMPACT_SIZE,
